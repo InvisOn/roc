@@ -4,7 +4,7 @@
 - **Scope:** Branch
 - **Plan row:** 6, arm32 code generator, frames, register roles
 - **Branch:** `arm32/codegen` (worktree `.workspaces/arm32-codegen`, local)
-- **Fork PR:** not yet
+- **Fork PR:** [#16](https://github.com/InvisOn/roc/pull/16)
 - **Parent:** none
 - **Base:** `arm32/elf32-objects` (part 5, `68231fc7ed`), on `arm32/encoder`
   (`6244fffad0`), on PR 12983 (`7a684b27af`), on upstream `f79ae91d2f`
@@ -375,5 +375,5 @@ oracle ran on each (results below).
   as driver-side calls; `allocVector` for vector temporaries (part 11).
 - **Check-list gap found:** tidy skips untracked files, so new files are
   `git add -N`'d before every check run.
-- **Oracle:** commits 1 to 5 passed; 6 and 7 queued. `linux-core` on the
-  head: running.
+- **Oracle:** all seven commits passed. `linux-core` on the head passed
+  (71 passed, 69 min). Pushed and opened as fork PR 16.
