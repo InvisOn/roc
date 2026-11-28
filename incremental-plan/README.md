@@ -76,7 +76,7 @@ stay out of upstream. They will change as upstream moves.
 | 4 | A32/VFP encoder and its assembler oracle | dev backend: instruction encoder | 2,896 (577 generated) | no | [#13](https://github.com/InvisOn/roc/pull/13) | `arm32/encoder` |
 | 5 | ELF32 objects, ARM relocations, 32-bit DWARF | output: object file | about 1,050 | no | [#14](https://github.com/InvisOn/roc/pull/14) | `arm32/elf32-objects` |
 | 6 | arm32 code generator, frames, register roles | dev backend: per-architecture code generator | 1,714 | no | [#16](https://github.com/InvisOn/roc/pull/16) | `arm32/codegen` |
-| 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | about 1,200 | no | not yet | `arm32/aapcs32` |
+| 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
 | 8 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
 | 9 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
 | 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | not measured | no | not yet | several, by operation family |
@@ -684,3 +684,7 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   assignment with `PhysicalArg.split`. Review N-53 to N-57: the
   classifier's word count overflowed for a composite over 1,020 bytes
   (N-54, fixed in commit 1; the reference has the same bug).
+- 2026-11-29: part 7 commits 3 and 4 (head `248413f978`): `CallBuilder`'s
+  arm32 arms and float arguments and results by register number. Review
+  N-58 to N-60. All four oracles passed; `linux-core` passed (71 passed,
+  74 min) Opened as fork PR 17.

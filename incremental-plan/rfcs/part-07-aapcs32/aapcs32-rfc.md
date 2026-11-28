@@ -3,11 +3,11 @@
 - **Status:** Accepted (all decisions, 2026-11-28)
 - **Scope:** Branch
 - **Plan row:** 7, AAPCS32 calling convention
-- **Branch:** `arm32/aapcs32` (local)
-- **Fork PR:** not yet
+- **Branch:** `arm32/aapcs32`
+- **Fork PR:** #17
 - **Parent:** none
 - **Base:** `arm32/codegen` (part 6, `8fdc7c8868`)
-- **Head:** `8c64c0cd97` (commits 1 and 2)
+- **Head:** `248413f978` (commits 1 to 4)
 
 ## Abstract
 
@@ -234,4 +234,38 @@ D1 1, D2 1, D3 1, D4 1, D5 1.
 
 ## Outcome
 
-Not started.
+Four signed commits on `arm32/aapcs32`. Each passed the
+check list, `zig fmt`, the `source` shard, its review and the relative
+oracle.
+
+| # | Commit | Content |
+|---|---|---|
+| 1 | `df2e713978` | `layout/abi/arm32.zig`, the classifier (D2) |
+| 2 | `8c64c0cd97` | `Target.arm32`, the assignment, `PhysicalArg.split` (D1, D3) |
+| 3 | `f4d5bac6bd` | `CallBuilder`'s arm32 arms (D4, D5) |
+| 4 | `248413f978` | Float arguments and results by register number |
+
+- **Size:** 1,348 lines added, 56 removed, in 8 files:
+  `CallingConvention.zig` +578, `layout/abi/call.zig` +365,
+  `layout/abi/arm32.zig` 328, `arm32/CodeGen.zig` +93, `LirCodeGen.zig`
+  +30. 190 driver arms are still compile errors.
+- **Decided during the commits:**
+  - N-53: a back-filling test with an f32 before three doubles; the
+    review had claimed this test existed before it did.
+  - N-54: the classifier's word count was a `u8` and overflowed for a
+    composite over 1,020 bytes; it is a `u32` now, with a 2,048-byte test.
+    The reference has the same bug.
+  - N-55: the C.5 split checks only that nothing is on the stack yet, as
+    the rule says.
+  - N-56: a test that `cAbi()` returns `.arm32` for the arm32 ABI.
+  - N-57: the host trampoline and the CLI still reject arm; they get arm32
+    in parts 9 and 10 (D1's text was fixed).
+  - N-58: byte tests for a memory source whose base is a destination
+    register, and for an absolute call with an `sp` move through r12.
+  - N-59: `vfp_used` is `u16` on arm32 and `void` on 64-bit targets.
+  - N-60: `hostedFloatResultReg`'s arm32 arm is `unreachable` with its
+    reason; arm32 picks the s, d or q register by size.
+- **Owed by part 10:** `addRegArgWide64`'s arm32 answer (register pairs),
+  and shape tests against `zig cc`-compiled C (R1).
+- **Oracle:** all four commits passed. `linux-core` on the head passed
+  (71 passed, 74 min). Pushed and opened as fork PR 17.
