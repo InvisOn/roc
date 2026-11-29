@@ -12,8 +12,8 @@ line	function	status	owner	kind	problem
 2593	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
 2611	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
 2612	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
-2639	generateLowLevel	check	10b	one register	check whether this call returns 64 bits
-2653	generateLowLevel	check	10b	one register	check whether this call returns 64 bits
+2639	generateLowLevel	confirmed	10b	one register	returns a U64; scalarRetReg keeps only its low word
+2653	generateLowLevel	confirmed	10b	one register	returns a U64; scalarRetReg keeps only its low word
 2663	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
 2664	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
 2695	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
@@ -40,33 +40,32 @@ line	function	status	owner	kind	problem
 3855	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
 3886	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
 3887	generateLowLevel	check	10d	size	passes 8 bytes; check that a register never holds this value
-4756	generateLowLevel	check	10b	one register	check whether this call returns 64 bits
 4997	scalarRetReg	confirmed	10a	API	movRegReg takes no width on arm32 (N-66)
-5023	callHasherWriteU64	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-5025	callHasherWriteU64	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-5030	callHasherWriteU64	check	10b	one register	check whether this call returns 64 bits
-5036	callHasherWriteBits	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-5037	callHasherWriteBits	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-5044	callHasherWriteBits	check	10b	one register	check whether this call returns 64 bits
+5023	callHasherWriteU64	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+5025	callHasherWriteU64	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+5030	callHasherWriteU64	check	10c	one register	check whether this call returns 64 bits
+5036	callHasherWriteBits	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+5037	callHasherWriteBits	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+5044	callHasherWriteBits	check	10c	one register	check whether this call returns 64 bits
 5050	callHasherWriteU128	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 5052	callHasherWriteU128	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 5053	callHasherWriteU128	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-5056	callHasherWriteU128	check	10b	one register	check whether this call returns 64 bits
+5056	callHasherWriteU128	check	10c	one register	check whether this call returns 64 bits
 7486	generateSimdStore	confirmed	part 11	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7487	generateSimdStore	confirmed	part 11	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7489	generateSimdStore	confirmed	part 11	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7504	generateSimdAppend	confirmed	part 11	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7505	generateSimdAppend	confirmed	part 11	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-7539	generateHasherLowLevel	check	10b	one register	check whether this call returns 64 bits
-7546	generateHasherLowLevel	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-7549	generateHasherLowLevel	check	10b	one register	check whether this call returns 64 bits
-7598	generateHasherLowLevel	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-7604	generateHasherLowLevel	check	10b	one register	check whether this call returns 64 bits
-7613	generateHasherLowLevel	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-7617	generateHasherLowLevel	check	10b	one register	check whether this call returns 64 bits
+7539	generateHasherLowLevel	check	10c	one register	check whether this call returns 64 bits
+7546	generateHasherLowLevel	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+7549	generateHasherLowLevel	check	10c	one register	check whether this call returns 64 bits
+7598	generateHasherLowLevel	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+7604	generateHasherLowLevel	check	10c	one register	check whether this call returns 64 bits
+7613	generateHasherLowLevel	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+7617	generateHasherLowLevel	check	10c	one register	check whether this call returns 64 bits
 7776	callStr1ToScalar	check	10d	one register	check whether this call returns 64 bits
-7951	callIntToStr	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-7952	callIntToStr	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+7951	callIntToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+7952	callIntToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7969	callDecToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7970	callDecToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7987	callFloatToStr	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
@@ -77,11 +76,11 @@ line	function	status	owner	kind	problem
 9734	callScalarToI128	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 9744	callI128PartsToFloat	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 9745	callI128PartsToFloat	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-9909	generateIntTryConversion	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-9910	generateIntTryConversion	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-9958	generateIntTryConversion	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-9979	generateIntTryConversion	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-9989	generateIntTryConversion	check	10b	size	no size given, so it is marked as an 8-byte u64
+9909	generateIntTryConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+9910	generateIntTryConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+9958	generateIntTryConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+9979	generateIntTryConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+9989	generateIntTryConversion	check	10c	size	no size given, so it is marked as an 8-byte u64
 10042	generateNumFromStr	check	10b	size	no size given, so it is marked as an 8-byte u64
 10158	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10159	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
@@ -89,7 +88,7 @@ line	function	status	owner	kind	problem
 10204	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10236	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10237	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-10246	generateFloatDecTryUnsafeConversion	check	10b	size	no size given, so it is marked as an 8-byte u64
+10246	generateFloatDecTryUnsafeConversion	check	10c	size	no size given, so it is marked as an 8-byte u64
 10258	callDecBinary	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10259	callDecBinary	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10260	callDecBinary	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
@@ -117,9 +116,9 @@ line	function	status	owner	kind	problem
 11444	emitMovRegReg	confirmed	10a	API	movRegReg takes no width on arm32 (N-66)
 11545	emitCmpReg	confirmed	10a	API	cmpRegReg takes no width on arm32
 11977	emitValueLoadStack	confirmed	10a	shift	with word_bits an I32 shifts by 0; A32 has no asr #0 and the encoder asserts. Skip the shift
+13028	generateBuiltinInternalRcHelperBody	confirmed	10d	size	reads 4 bytes for a smaller discriminant, which can pass the end of the value; read only its bytes (N-82)
 13561	generateDiscriminantAccess	confirmed	10a	one register	returns one register even when the target is u64
 13593	generateDiscriminantAccess	confirmed	10a	one register	returns one register even when the target is u64
-13597	generateDiscriminantAccess	check	10a	one register	passes the source location through; check its size against the target layout
 14220	generateTailCall	confirmed	10d	offset	a stack word advances by 8; the argument block counts one word
 14238	generateTailCall	confirmed	10d	offset	a stack word advances by 8; the argument block counts one word
 14751	generatePackedErasedFn	check	10d	one register	check whether this call returns 64 bits

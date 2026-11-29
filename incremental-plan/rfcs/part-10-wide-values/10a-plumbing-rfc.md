@@ -7,7 +7,7 @@
 - **Fork PR:** not yet (goes on top of fork stack 18, after PR 17)
 - **Parent:** `wide-values-rfc.md`
 - **Base:** `arm32/aapcs32` (part 7, `248413f978`)
-- **Head:** `fb778206e8` (commit 1, not pushed)
+- **Head:** `0db7213058` (commit 5, not pushed)
 
 ## Abstract
 
@@ -41,13 +41,13 @@ the 24-byte field-entry assert (`:17617`), then the first unwritten arm.
 
 From `assign_sites.py` on `248413f978`. The script fails if a site has no
 owner or if an ownership rule matches nothing. The owners are my reading
-of the code. With D3, they are:
+of the code. With D3, N-88, and 10b's D1 and N-94, they are:
 
-- **10a:** 85 arms, 66 uses, in 79 functions and the container
-- **10b:** 23 arms, 153 uses, in 27 functions
-- **10c:** 21 arms, 152 uses, in 26 functions
+- **10a:** 84 arms, 66 uses, in 78 functions and the container
+- **10b:** 21 arms, 150 uses, in 23 functions
+- **10c:** 23 arms, 155 uses, in 30 functions
 - **10d:** 21 arms, 67 uses, in 25 functions
-- **10e:** 14 arms, 10 uses, in 6 functions
+- **10e:** 15 arms, 10 uses, in 7 functions
 - **Part 11:** 25 arms, 22 uses, in 18 functions
 - **Total:** 189 arms and 470 uses. Some functions have sites in more than
   one PR, so the function counts overlap. Part 9's arms are in other
@@ -59,6 +59,10 @@ commit only and must be updated if the base moves.
 
 `codeRefEdges` is in 10e, not 10a. It needs new `UnitImage` reference
 kinds, which linkers and the image loader also read.
+`emitRelocatableExpectSite` is in 10e too (N-88, option 1). Its data field
+needs a relocation that the ELF writer rejects in arm32 code. The totals
+above include this move. The 79 functions in the rest of this RFC were
+counted before it.
 
 ### What 10a can compile
 
@@ -139,6 +143,17 @@ has to read it. Line numbers are for `248413f978`.
 - **The compiler's own word size:** the frame callable slot size, in
   `StackPlanExtra.statement`.
 - **API mismatches:** `movRegReg` and `cmpRegReg` take no width on arm32.
+
+**Found while writing commit 3:** `emitShiftReg` relies on x86_64 and
+aarch64 taking a full-register shift count modulo the register size. A32
+uses the count's bottom byte, so a U32 shifted by 33 would give 0. arm32's
+helper masks the count to 0-31 first.
+
+**Checked and not a problem:** `generateDiscriminantAccess` returns the
+source unchanged when it is not a tag union or a boxed one (line 13597).
+Every discriminant read found in `postcheck` has a U32 target, so it
+copies 4 bytes on every word size. Bool is a tag union, and a zero-sized
+source is the constant 0. The entry is removed from the list.
 
 **Outside the driver:** `static_data.zig` (lines 2304 and 2322) uses the
 compiler's word size for a callable's capture offset and allocation
@@ -402,12 +417,25 @@ are:
    option 1). Skip the sign-extending shift by 0.
 4. Add the arm32 value moves, word copies, conversions between locations,
    and discriminants, including the shared 64-bit pair helpers. Fix the
-   related size, one-register, fill-pattern and frame-slot problems.
+   related size, one-register, fill-pattern and frame-slot problems. Add
+   arm32's planned-slot sizes and `StmtScratch.finish` (N-81, option 1).
+   Discriminant reads from memory load only the discriminant's bytes
+   (N-82, option 1).
 5. Add the internal call arguments and parameters, with the shared word
-   count and the rest of D4's rules.
-6. Add the arm32 code references, patches and excerpts, with the new
-   methods in D5.
+   count and the rest of D4's rules. Add arm32's caller-stack base and the
+   two helpers that address or copy incoming stack arguments (N-85,
+   option 1). Callers check every location whose size is known (N-86,
+   option 1).
+6. Add the arm32 code references, patches and excerpts. The new methods
+   in D5 are `patchPcRelAddress`, which also resets an address to point at
+   itself, and `resetCall`. Byte tests cover reference-count helper
+   references, linked procedures and the exact reset bytes (N-89 and
+   N-90, option 1). `emitRelocatableExpectSite` moves to 10e (N-88,
+   option 1).
+   Four arm32 cases keep the offset reads that match aarch64's (N-92,
+   option 1). 10d updates the shared comments that name only ADR/LEA as
+   address references, to include arm32's sequence (N-93, option 1).
 
 Before each commit, its sites from `sites.tsv` and `unmarked-sites.tsv`
-are checked against the diff. A site that belongs to none of these commits is raised for a
-decision, not added without one.
+are checked against the diff. A site that belongs to none of these
+commits is raised for a decision, not added without one.

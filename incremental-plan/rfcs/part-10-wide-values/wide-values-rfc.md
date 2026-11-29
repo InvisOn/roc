@@ -314,6 +314,13 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   procedures, tail calls and entry wrappers, go to the PR where each
   function first compiles (10c, 10d or 10e). `10a-plumbing-rfc.md` lists
   them.
+- **Changed by 10b D1 and N-94 (2026-11-29):** 10b takes
+  `storeWideScalarToStackOffset` from 10c. 10c takes
+  `generateIntTryConversion`, `emitCheckedSignedLowestValue`,
+  `generateNumAbs`, `generateAbsDiff` and the hashing functions from
+  10b. `10b-wide64-rfc.md` has the reasons and the unmarked entries that
+  move. Part 8 must check that real arm32 links provide the `__aeabi_*`
+  functions 10b calls (10b D4, N-95).
 - **Consequences:** each PR gets its own step RFC with a site list and a
   measured size before code starts. 10a's step RFC assigns all 189 arms
   and 470 width uses to a PR, part 9 or part 11. These are only marked

@@ -12,6 +12,7 @@ for i, l in enumerate(L, 1):
     m = re.match(r'^(?: {8}|)(?:pub )?(?:inline )?fn (\w+)', l)
     if m: fn = m.group(1); start[fn] = i
     elif re.match(r'^ {4}return struct', l): fn = 'container'
+    elif l.startswith('test "'): fn = None  # a test is not part of the function before it
     if fn: body[fn].append(l)
     if '@compileError("arm32' in l: sites.append((i, fn, 'arm'))
     for m in PATTERN.finditer(l): sites.append((i, fn, m.group(1)))
@@ -26,13 +27,13 @@ own('part 11', '''materializeVectorConstant emitSimdSplatFromGeneral generateSim
  generateSimdMultiply generateSimdWidthChange generateSimdDot generateSimdBitmask
  generateSimdShift generateSimdRoundedShift generateSimdSum emitSimdClmulBaseline
  generateSimdClmul simdArgParts emitBasicSimdVector''')
-own('10b', '''hasherStateReg signExtendGeneral normalizeIntegerWidthInReg emitNormalizeNanBitsInReg
+own('10b', '''signExtendGeneral normalizeIntegerWidthInReg emitNormalizeNanBitsInReg
  generateIntBinop emitNarrowIntRangeFlag emitIntMulOverflowFlag emitNarrowIntRangeCheck
  emitCheckedZeroDenominator emitCheckedSignedMinDivOverflow emitCheckedSignedMinRemainderZero
  emitCheckedIntMul emitCheckedI64Mul emitCheckedU64Mul callFloatUnaryBuiltin callFloatBinaryBuiltin
- generateIntTryConversion emitPopcount64 emitPopcount64Swar emitClz64 emitCtz64
- generateBitCountScalar generateFloatBinop emitCheckedSignedLowestValue generateNumAbs generateAbsDiff''')
-own('10c', '''storeWideScalarToStackOffset bindPendingI128OverflowResult generateI128Binop
+ emitPopcount64 emitPopcount64Swar emitClz64 emitCtz64
+ generateBitCountScalar generateFloatBinop storeWideScalarToStackOffset''')
+own('10c', '''bindPendingI128OverflowResult generateI128Binop
  callI128PartsToFloat callDecBinary callI128MulWithOverflow emitCheckedI128ZeroDenominator
  emitCheckedI128SignedMinDivOverflow emitCheckedI128SignedMinRemainderZero callI128DivRem
  callI128Mod callI128Shift generateBitCount128 decScaleParts getI128Parts emitSignExtendHighReg
@@ -57,7 +58,7 @@ own('10a', '''container boolRetReg ensureStableLocationsForStmtLocals loadAndMas
  callArgBlock emitSubStackPtr freezeCallArg placeCallArguments
  markCallerStackArgBaseUsed callerStackArgBaseReg bindProcParams
  moveOneRegToReturn copyResultToReturnPointer copyValueToPointer
- emitRelocatableExpectSite emitPendingMessageAddress emitTrap
+ emitPendingMessageAddress emitTrap
  emitEntryIncomingStackCopies emitJumpPlaceholder appendAssembledRegion
  queueAssembledSymbolicRef codeRefVeneer registerAssembledRefVeneer patchAssembledRef
  appendAssembledRelocation excerptRelocations normalizeExcerptRefSite
@@ -68,6 +69,11 @@ own('10d', '''compileRcHelperCallable generateCode generateEntrypointWrapper gen
 own('10e', '''compileAllProcSpecs compileProcSpec compileProcSpecsInOrder generateCAbiCall generateStmt''')
 # Needs new UnitImage reference kinds, which linkers and the loader also read.
 own('10e', 'codeRefEdges')
+# Needs an arm32 text relocation for a data field (N-88).
+own('10e', 'emitRelocatableExpectSite')
+# 10b D1: these call 128-bit code. N-94: the hashing functions stay together.
+own('10c', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumAbs generateAbsDiff
+ hasherStateReg''')
 # Functions whose sites belong to several PRs: (function, first, last, PR).
 R = [('generateLowLevel', 2034, 2034, '10d'), ('generateLowLevel', 2062, 2062, '10d'),
      ('generateLowLevel', 2216, 2221, '10b'), ('generateLowLevel', 2329, 2414, '10d'),

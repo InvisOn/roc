@@ -736,4 +736,48 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   approved, option 1 for N-75). The D2 test also checks the arithmetic,
   the build test references the 29 functions it missed, and the helper
   asserts that its registers differ. The check list, `zig fmt` and the
-  `source` shard passed. Nothing pushed to GitHub.
+  `source` shard passed. No code pushed to GitHub. The relative oracle
+  against `248413f978` passed.
+- 2026-11-29: 10a commit 2 (E-20), `04257875e5`, after a review with no
+  findings. The check list, `zig fmt` and the `source` shard passed. Its
+  oracle against `fb778206e8` passed. No code pushed to GitHub.
+- 2026-11-29: 10a commit 3, `e0e3f4abb5`, after a review (N-77 to N-80
+  approved, option 1 for N-77 to N-79). It also has `boolRetReg`,
+  `emitTrap` and `emitJumpPlaceholder` (N-77), arm32's `emitShiftImm`
+  treats a shift by 0 as a move (N-78), the comment on LR is updated
+  (N-79), and `emitAddImm` replaces `emitAddrOf` (N-80). It finishes 43
+  of 10a's marked sites. The check list, `zig fmt` and the `source` shard
+  passed. Its oracle against `04257875e5` passed. No code pushed to
+  GitHub.
+- 2026-11-29: 10a commit 4, `24e9849ae3`, after a review (N-81 and N-82
+  option 1, N-83 and N-84 approved). arm32's planned slots and
+  `StmtScratch.finish` stay in this commit (N-81). Discriminant reads
+  from memory load only the discriminant's bytes, and 10d's similar read
+  is in `unmarked-sites.tsv` (N-82). A duplicate constant-store helper is
+  gone (N-83), and the tests use `std.testing` checks (N-84). It finishes
+  55 of 10a's marked sites. The check list, `zig fmt` and the `source`
+  shard passed. Its oracle against `e0e3f4abb5` passed. No code
+  pushed to GitHub.
+- 2026-11-29: 10a commit 5, `0db7213058`, after a review (N-85 and N-86
+  option 1, N-87 approved). It includes the two helpers that address or
+  copy incoming stack arguments (N-85). Callers also check locations
+  whose size is known (N-86), and a comment now covers arm32 (N-87). It
+  finishes 29 of 10a's marked sites. The check list, `zig fmt` and the
+  `source` shard passed. Its oracle against `24e9849ae3` passed. No code
+  pushed to GitHub.
+- 2026-11-29: 10a commit 6 is written and reviewed but not committed
+  yet. It has arm32's code references, patches and excerpts.
+  `emitRelocatableExpectSite` moves to 10e (N-88, option 1). The review
+  added tests for reference-count helper and linked references and for
+  exact reset bytes, and fixed a comment (N-89 to N-91). Four cases keep
+  their offset reads, and 10d updates the shared comments that name only
+  ADR/LEA (N-92 and N-93, option 1). It finishes 22 of 10a's marked
+  sites. The check list, `zig fmt` and the `source` shard passed. Its
+  oracle and `linux-core` have not finished.
+- 2026-11-29: 10b's step RFC (`10b-wide64-rfc.md`) accepted after a
+  review: D1 to D6 option 1, N-94 and N-95 option 1, N-96 to N-99
+  approved. 10b has 21 arms and 150 uses, and 10c has 23 and 155. All
+  hashing work moves to 10c (N-94). 10b checks that Zig's compiler-rt has
+  the `__aeabi_*` functions before it writes any division code. **Part 8
+  must check that real arm32 links provide them** (N-95). No 10b code has
+  been written.

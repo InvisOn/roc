@@ -1,0 +1,522 @@
+# 10b: word and 64-bit values
+
+- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-99)
+- **Scope:** Step
+- **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
+- **Branch:** not created
+- **Fork PR:** not yet (goes on top of 10a's)
+- **Parent:** `wide-values-rfc.md`
+- **Base:** 10a's head, once 10a is committed
+
+## Abstract
+
+10b writes arm32's integer and float operations for values of up to 64
+bits. U64, I64 and F64 stay in memory (branch D1), and each integer
+operation loads a short-lived register pair. Values of 32 bits or fewer
+use one register. Division and some conversions call `__aeabi_*`
+functions. No target selects arm32. x86_64 and aarch64 output must not
+change.
+
+Line numbers are for `248413f978`, as in `sites.tsv`.
+
+## Problem
+
+The shared integer code was written for 64-bit registers. Replacing
+`scalar_width` with `word_width` would compile on arm32, but some of the
+result would be wrong:
+
+1. **U32 and I32 overflow.** `emitNarrowIntRangeFlag` and
+   `emitNarrowIntRangeCheck` compare a 64-bit result with the type's
+   range. A 32-bit register has already lost the high bits, so a U32 or
+   I32 add, subtract or multiply that overflows could pass the check.
+2. **Shifts by 0.** `scalar_bits - 32` is 32 on a 64-bit word and 0 on
+   arm32. The arm32 encoder cannot encode a right shift by 0.
+   `emitShiftImm` already handles this (N-78), but code that uses the
+   count in other ways must be checked.
+3. **One-register 64-bit values.** `generateIntBinop` and other functions
+   put both operands in one register each. A U64 or I64 needs two.
+4. **Bit counts.** The 64-bit count helpers give 64 for a zero value.
+   The word versions give 32, so the width adjustments change, and a U32
+   cannot use the trailing-zero sentinel bit (bit 32).
+5. **Conversions.** Widening to 64 bits returns one register. On arm32 it
+   must write both words, with the sign or zero in the high one.
+6. **64-bit results.** `scalarRetReg` keeps one word. Any call that
+   returns 64 bits must save both r0 and r1.
+7. **Division.** arm32's CPU floor has no divide instruction, and
+   `arm32.CodeGen` has no divide methods.
+
+### Breakages you can run
+
+None of these has been run, because the driver's arm32 code for them does
+not exist yet. Problem 1 comes from reading the code, and the reference's
+code supports it: it uses the flags for 32-bit values. Each commit adds
+byte tests for the problems it fixes. 10e's linked tests run the code.
+
+## What this enables
+
+- **Follows directly:** 10c builds its 128-bit operations from the same
+  add, subtract and compare instructions, and uses the same calls for
+  division. 10d uses the 64-bit loads, stores and call results.
+- **Possible later, not planned:** nothing else.
+
+## Background
+
+### Sites today
+
+- **Marked:** 23 arms and 153 uses in 27 functions.
+- **Unmarked:** 27 entries in 10 functions. 14 were confirmed compile
+  errors from `addRegArgWide64`, and 13 needed checking. The review
+  confirmed two of those and removed one (N-96).
+- **After D1 and N-94:** 21 arms and 150 uses in 23 functions, and 4
+  unmarked entries. The rest of this section describes the sites before
+  that change.
+- **Largest:** `generateIntBinop` has 44 marked sites and
+  `generateLowLevel`'s 10b sections have 38.
+
+### What 10b can compile
+
+This is a name-based estimate, from the same kind of call graph as 10a's.
+A real build must confirm it.
+
+- **Six functions with marked sites need 10c code:** `generateLowLevel`,
+  which 10e compiles whole, and the five below.
+  - `generateIntBinop` (3 arms, 41 uses) reaches
+    `storeWideScalarToStackOffset` when it binds an overflow result.
+  - `generateIntTryConversion` (7 uses),
+    `emitCheckedSignedLowestValue` (4 uses) and `generateNumAbs`
+    (2 arms, 3 uses) call `getI128Parts`.
+  - `generateAbsDiff` (1 arm, 7 uses) calls `generateAbsDiff128`.
+- **Three functions with only unmarked problems also need 10c code:**
+  `generateHasherLowLevel`, `callIntToStr` and
+  `generateFloatDecTryUnsafeConversion`. Each calls `getI128Parts`.
+
+### The reference
+
+`e0fa273ebf` has working versions of most of this. `915f1df86b` (64-bit
+operations) adds 792 lines, and `bc15ab97c1` (128-bit operations and word
+division) adds 1,039, mostly for 10c. Both came before upstream's later
+changes. Three things cannot be copied as they are:
+
+- It chooses code with `isa == .arm32`, which `design.md` forbids.
+- Its notes on `__aeabi_*` are for Zig 0.16.0.
+- Upstream has since changed these functions (see the branch RFC).
+
+The checked 64-bit multiply must use the later version, which keeps its
+operands in memory and uses at most 8 of the 11 registers (`b5ae746945`).
+
+### Runtime functions
+
+Zig 0.17.1's compiler-rt source defines all eight functions below, and
+the source for each one's export was found. The export condition includes
+the ABIs of both arm32 targets, `gnueabihf` and `musleabihf` (N-96). D4's
+check must still show that a build defines all eight.
+
+- **`__aeabi_idivmod` and `__aeabi_uidivmod`:** quotient in r0,
+  remainder in r1.
+- **`__aeabi_ldivmod` and `__aeabi_uldivmod`:** the dividend is in r0:r1
+  and the divisor in r2:r3. The quotient returns in r0:r1 and the
+  remainder in r2:r3. The source of both was read.
+- **`__aeabi_l2d`, `ul2d`, `l2f` and `ul2f`:** convert 64-bit integers
+  to floats. The source declares them `arm_aapcs`, so floats return in
+  core registers, even on a hard-float target.
+
+**Where they come from:** `build.zig` builds a compiler-rt object for the
+default platform on some targets, but its cross-target lists have no
+arm32 entry. arm32's platforms and runtime files come in part 8. No real
+arm32 link has been checked (N-95, D4).
+
+**Float to integer:** wrapping conversions (`callFloatToIntWrap`) call
+Roc builtins that write the result to memory. So do the float paths that
+were read in `generateFloatDecTryUnsafeConversion`. None of these calls
+`__aeabi_*` directly (N-96).
+
+### What has been read
+
+All or part of all 27 functions with marked sites was read, including
+most of `generateIntBinop` and part of `generateLowLevel`'s 10b
+sections. Most of the hashing code and the 64-bit memory and immediate
+argument helpers were also read. **Still to read before 10b's first code
+commit:**
+
+- the rest of the functions that were only partly read, including
+  `generateFloatBinop`, `emitNormalizeNanBitsInReg`,
+  `callFloatUnaryBuiltin` and `generateIntBinop`;
+- `generateLowLevel`'s remaining 10b sections, and the rest of the
+  functions with only unmarked problems;
+- 10b functions with no listed problem (N-73). This includes the rest of
+  the float-to-integer and number-parsing paths, and calls whose results
+  are 64 bits.
+
+New problems go in `unmarked-sites.tsv`. If one changes a decision
+below, work on it stops until the owner has decided.
+
+### Size
+
+**900 to 1,400 lines with tests, with low confidence.** The reference's
+792 lines leave out most tests and word division, but include some work
+that 10c or 10d now owns. The size is measured again once the reading
+above is finished. If it is over 1,400 lines, a split is proposed.
+
+## Discussion
+
+1. **Output unchanged** for x86_64 and aarch64 (the relative oracle).
+2. **Acceptable upstream:** each commit builds on its own. Instruction
+   sets are chosen with an exhaustive `switch (isa)`. The word size is
+   checked before the layout (branch D6).
+3. **No fallbacks:** a layout that cannot reach an operation is an
+   `invariant`.
+4. **Registers:** 11 are allocatable and nothing spills, so each 64-bit
+   operation must state and test the most it uses.
+5. **Test each piece where it is written** (branch R3).
+
+### Alternatives considered
+
+- **Give U32 and I32 a 64-bit register pair so the range checks still
+  work.** Rejected because they fit in one register, and the flags
+  already report the overflow (D2).
+- **Use the reference's code as it is.** Rejected because of the three
+  problems above (constraint 2).
+
+## Decisions
+
+These are numbered within this step: "10b D1" is not the branch RFC's D1.
+
+### D1. Where the five blocked functions go
+
+- **Status:** Accepted (2026-11-29, alternative 1, with N-94)
+- **Context:** 10a's D3 says to move these functions' sites to the PR
+  where they first compile, or split out helpers that can be tested.
+  `generateIntBinop` has most of 10b's integer operations, and one
+  function blocks it. The other four call 128-bit code directly.
+- **Alternatives:**
+  1. **Move `storeWideScalarToStackOffset` to 10b, and the other four
+     functions' sites to 10c.** 10b still writes and tests the 64-bit
+     absolute value, absolute difference and lowest-value helpers those
+     four will call. Implications: the estimate says `generateIntBinop`
+     can compile whole in 10b, with its 44 sites. 10b gains 1 arm and 19
+     uses and loses 3 arms and 21 uses, for 21 arms and 151 uses in 24
+     functions. 10c has 23 arms and 154 uses in 29 functions. N-94
+     changes these counts (see the consequences). 10b also writes one
+     128-bit store (branch D2), and 10c connects the four functions to
+     their helpers.
+  2. **Move all five functions' sites to 10c.** Implications: no
+     128-bit code in 10b, but 6 arms and 62 uses move. Most of 10b's
+     integer work would either go with them or be tested only through
+     new helpers.
+  3. **Split all five into helpers that compile in 10b.** Implications:
+     more of the shared code is tested sooner, but this rearranges
+     64-bit code only so that 10b can compile it. 10c still has to
+     compile the remaining parts.
+- **Recommendation:** Alternative 1. It moves one function to 10b and
+  keeps `generateIntBinop`'s code and tests together.
+- **Consequences:**
+  - **The hashing functions all move to 10c (N-94, option 1).**
+    `generateHasherLowLevel` already compiles on 64-bit targets, so it
+    must change together with `callHasherWriteU64` and
+    `callHasherWriteBits`. `hasherStateReg` returns one register, which
+    cannot hold a 64-bit hash state on arm32. Its one use and the other
+    two functions' 6 unmarked entries move too. **10b has 21 arms and 150
+    uses in 23 functions. 10c has 23 arms and 155 uses in 30.**
+  - `assign_sites.py`, `sites.tsv`, `unmarked-sites.tsv`, the branch
+    RFC's D7 and 10a's site counts change together.
+  - `generateHasherLowLevel`, `callIntToStr` and
+    `generateFloatDecTryUnsafeConversion` first compile in 10c, so their
+    10 unmarked entries move there. So do `generateIntTryConversion`'s 5
+    and `callHasherWriteU128`'s 1, because the first moves to 10c and
+    the second handles 128-bit values. Together with the 6 above, 22
+    entries move. One more was not a problem and is removed (N-96), so
+    **10b keeps 4 of the 27.**
+  - If a real build shows another blocker, the owner decides again.
+
+### D2. How U32 and I32 overflow is found
+
+- **Status:** Accepted (2026-11-29, alternative 1, with N-97)
+- **Context:** on arm32, a 32-bit type is as wide as a register. U8, I8,
+  U16 and I16 are still narrower, so their range checks work if the
+  operands are extended first. The product of two 16-bit values still
+  needs care: 65535 * 65535 fits in an unsigned word but not a signed
+  one, so U16 must use an unsigned compare.
+- **Alternatives:**
+  1. **Use the CPU flags for a value as wide as the word, and the range
+     check for a narrower one.** Add and subtract use `adds` and `subs`
+     and their conditions. Multiply uses `umull` or `smull` and checks
+     the high word. Implications: this matches how U64 and I64 work on
+     64-bit targets, and the reference also uses flags for 32-bit
+     values. It needs two sets of tests, for narrower and word-wide
+     types.
+  2. **Compute in a 64-bit pair and compare with the range.**
+     Implications: closer to today's check, but every 32-bit add,
+     subtract and multiply needs more registers and instructions.
+  3. **Call a builtin.** Implications: less new code to generate, but a
+     call for basic arithmetic, and new runtime functions.
+- **Recommendation:** Alternative 1.
+- **Consequences:**
+  - The choice between flags and a range check depends on the word size
+    and the layout (branch D6), so 64-bit builds keep today's path.
+  - **The condition must be read before any instruction that changes
+    the flags.** Tests cover each operation in each overflow mode.
+  - **Multiply rules (N-97):** a U32 product fits when its high word is
+    0. An I32 product fits when its high word equals the low word's sign
+    (`low asr 31`). Checking for 0 would report overflow for -1 * 1 and
+    miss it for 65536 * 32768.
+  - Tests include the U32 and I32 limits, U16 65535 * 65535, the I16
+    minimum times itself, and I32 -1 * 1 and 65536 * 32768. Byte tests
+    check the generated code, and 10e's linked tests check the results.
+
+### D3. How 64-bit shifts and multiplies work
+
+- **Status:** Accepted (2026-11-29, alternative 1)
+- **Context:** shift counts are taken modulo 64. A32 register shifts use
+  the count's bottom byte. `lsl` or `lsr` by 32 to 255 gives 0, and `asr`
+  gives the sign. 10a's `emitShiftReg` masks its count to 0-31 for
+  one-word values, so it must not be used for a pair's word shifts.
+- **Alternatives:**
+  1. **Generate the code inline, as the reference does.** Mask the count
+     to 63. Combine the words using counts `n - 32` and `32 - n`, with a
+     special case for arithmetic right shifts of 32 or more. A wrapping
+     multiply uses `umull` and two `mla`s. A checked one computes all
+     128 bits, and reads its operands from memory. Implications: no
+     calls and no link dependency, but these are the hardest new
+     sequences to review. A checked multiply uses up to 8 of the 11
+     registers.
+  2. **Call `__aeabi_llsl`, `__aeabi_llsr`, `__aeabi_lasr` and
+     `__aeabi_lmul`, and a builtin for checked multiplies.**
+     Implications: less generated code, but more link dependencies.
+     `__aeabi_lmul` does not report overflow, so checked multiplies need
+     a new builtin. What the shift functions do for counts of 64 or more
+     has not been checked, so the count still needs masking.
+- **Recommendation:** Alternative 1.
+- **Consequences:**
+  - Byte tests cover shift counts held in a register. They show that the
+    generated code masks the count, not that each count gives the right
+    result.
+  - **10e's linked tests run each kind of shift with counts 0, 31, 32,
+    33, 63 and 64.** They also run checked multiplies just inside and
+    just past the limits.
+  - A test checks how many registers the checked multiply uses. Callers
+    must not hold other temporaries that would use up the rest.
+
+### D4. How division and 64-bit integer-to-float conversion work
+
+- **Status:** Accepted (2026-11-29, alternative 1, if 10b's check
+  passes, with N-95 and N-98)
+- **Context:** part 6 decided that division calls `__aeabi_*` functions
+  from the driver, because a call overwrites r0-r3. VFP has no
+  instruction that converts a 64-bit integer to a float. It can convert
+  a 32-bit one.
+- **Alternatives:**
+  1. **Call the eight `__aeabi_*` functions above for word and 64-bit
+     division, and for 64-bit integer-to-float conversion.** Convert
+     32-bit and narrower integers with VFP. Implications: no new Roc
+     builtins for this work, and it follows part 6. Object code refers
+     to the functions by symbol. The results use special registers, so
+     the driver must save them before any other call or move.
+  2. **Add Roc builtins for both.** Implications: they use the normal
+     call rules and come with Roc's builtins. But it adds runtime
+     functions, the builtins themselves may still call `__aeabi_*`, and
+     part 6's plan changes.
+  3. **Call `__aeabi_*` for division only, and convert inline.**
+     Implications: fewer runtime functions, but converting the two
+     halves and adding them rounds F32 results more than once, which
+     gives wrong results for some inputs.
+- **Recommendation:** Alternative 1, **only if 10b's check below passes
+  before any division code is written.**
+- **Consequences:**
+  - **10b's check, first (N-95, option 1):** build Zig 0.17.1's
+    compiler-rt for both arm32 targets. Check that each build defines all
+    eight functions, and link a small test object directly against it.
+    This does not show that a real Roc program links. If it fails, the
+    owner decides again.
+  - **Part 8's check:** show that the default platform, and platforms
+    with their own host, provide all eight functions in real arm32
+    links. 10e's `zig cc` test does not count, because Zig can add
+    compiler-rt itself. If a platform does not provide them, the owner
+    decides again. 10e turns arm32 on before this check.
+  - Object and shim code use relocations. Running the code in the
+    compiler's own process is part 9's work. **10b must not add an
+    arm32 path there that uses an address from the wrong machine.** Its
+    step design must say what that path does and how it compiles.
+  - One helper makes the calls. **It does not save live general
+    registers, and neither does `callBuiltin` (N-98).** The call can
+    overwrite r0-r3, which are also temporaries. An operand needed after
+    the call goes in a stack slot first, and is loaded again afterwards.
+    Signed word modulo does this with the divisor. No other live
+    temporary may be in r0-r3. A test starts with the divisor in one of
+    them.
+  - Checked division tests for zero, and for the signed minimum divided
+    by -1, before the call. The signed minimum modulo -1 is 0. For
+    unchecked division, the result of both cases must match the
+    existing targets or be ruled out by LIR. This has not been checked.
+  - Signed modulo takes the divisor's sign, as it does today.
+  - An F32 result arrives in r0 and an F64 in r0:r1. The driver moves it
+    to a VFP register. Byte tests check this, and the linked tests check
+    that F32 is rounded once.
+  - The float-to-integer paths read so far need no more `__aeabi_*`
+    functions (N-96). If the rest do, the owner decides again.
+
+### D5. How 64-bit results and arguments stay in memory
+
+- **Status:** Accepted (2026-11-29, alternative 1, with N-94 and N-96)
+- **Context:** `addRegArgWide64` is never valid on arm32 (branch D1).
+  Some callers pass it a narrow value that must first become 64 bits.
+  `scalarRetReg` keeps one word, so it cannot return a U64.
+- **Alternatives:**
+  1. **Use one helper to put a 64-bit argument in memory, and one to
+     save a 64-bit result from r0:r1.** The first extends a narrow value
+     to both words using its layout, then uses `addMemArgWide64`. An
+     immediate uses `addImmArgWide64`. A caller says its result is 64
+     bits, using the builtin's signature. Implications: the layout and
+     signature decide the width, not the value's size, and every
+     affected call must be found.
+  2. **Handle each call separately.** Implications: smaller changes at
+     first, but the sign and high-word rules are repeated, so one
+     mistake is easier to miss.
+- **Recommendation:** Alternative 1.
+- **Consequences:**
+  - Each 10b use of `addRegArgWide64` and `scalarRetReg` is recorded
+    with its value's width. `list_owned_unique` and `list_slack_unique`
+    return a U64, so both words must be saved. `box_prepare_update`
+    returns a pointer and stays one word, like a call that returns a Bool
+    (N-96).
+  - Hash states and U64 hash results are always two words, even when the
+    hashed value is narrower. 10c uses this step's helpers for them
+    (N-94).
+  - If checking shows that a call belongs to another PR, its entry moves
+    and the change is recorded.
+  - 10c's `saveCallReturnValue` uses the same result helper.
+
+### D6. How bit counts and F64 bits work
+
+- **Status:** Accepted (2026-11-29, alternative 1)
+- **Context:** the shared code counts 64 bits and then adjusts for
+  narrower types. The F64 NaN code does 64-bit masking and comparing in
+  one register.
+- **Alternatives:**
+  1. **Write one-word and pair versions for arm32.** Leading and trailing
+     counts use `clz` and `rbit`. A pair uses the second word only if
+     the first is 0. A population count is done for each word, and the
+     two are added. F64 NaN checks use both words. Implications: the
+     code matches the value's size and needs no call. It needs two
+     versions of each count.
+  2. **Zero-extend every value to a pair and always count 64 bits.**
+     Implications: today's adjustments still apply, but narrower values
+     use an extra register and more instructions.
+- **Recommendation:** Alternative 1.
+- **Consequences:**
+  - Zero gives the type's width for leading and trailing counts. U32 and
+    I32 need no trailing-zero sentinel, because `clz` gives 32 for 0.
+    Narrower types still need theirs.
+  - Tests include 0, all ones and a single bit in each word.
+  - F64 bits are normalized with both words. A NaN becomes the same bits
+    as on 64-bit targets, and infinity and -0.0 are unchanged.
+
+## Risks
+
+### R1. A 32-bit overflow is missed
+
+- **Likelihood:** Medium
+- **Impact:** High
+- **How we'd notice:** D2's byte tests, and 10e's linked tests with
+  values at the limits.
+- **Mitigation:** choose flags or a range check in one helper, and read
+  the flags before anything can change them.
+- **If it happens:** fix the helper and add the value that failed to
+  both kinds of test.
+
+### R2. The `__aeabi_*` functions are missing when linking
+
+- **Likelihood:** Unknown until part 8's check
+- **Impact:** High
+- **How we'd notice:** 10b's check shows whether Zig's compiler-rt has
+  the functions. Only part 8's check shows whether real links have them,
+  and that comes after 10e turns arm32 on.
+- **Mitigation:** part 8 must check the default platform and platforms
+  with their own host (D4).
+- **If it happens:** ask the owner to choose again. Do not add a
+  fallback.
+
+### R3. A 64-bit operation runs out of registers
+
+- **Likelihood:** Medium
+- **Impact:** Medium
+- **How we'd notice:** register-count tests, including with other live
+  values.
+- **Mitigation:** keep operands in memory and free pairs early (D3).
+- **If it happens:** reload more operands from memory. Do not add a
+  spill path without a decision.
+
+### R4. A helper has the wrong width but still compiles
+
+- **Likelihood:** Medium
+- **Impact:** High
+- **How we'd notice:** D5's list, byte tests with different high and low
+  words, and the linked tests.
+- **Mitigation:** finish the reading and record each call's width first.
+- **If it happens:** fix it, and check every other use of that helper.
+
+### R5. 64-bit output changes
+
+- **Likelihood:** Low
+- **Impact:** High
+- **How we'd notice:** the relative oracle on each commit.
+- **Mitigation:** branch D6 keeps the new path out of 64-bit builds.
+- **If it happens:** stop and fix the commit that caused it.
+
+## Testing
+
+- **Build test:** references every non-generic 10b function that can
+  compile, and calls the generic ones. This includes each 64-bit helper
+  that 10c will connect (D1).
+- **Byte tests:**
+  - add, subtract and multiply for every integer width, in each overflow
+    mode, with values from memory and from immediates;
+  - 64-bit carries and borrows between words, and signed and unsigned
+    comparisons that depend on each word;
+  - each kind of shift, division and modulo, with the checks before
+    division;
+  - sign and zero extension, wrapping and integer-to-float conversions,
+    with different high and low words;
+  - bit counts, F32 and F64 arithmetic, and F64 NaN bits;
+  - all five float comparisons for F32 and F64. 10e's linked tests run
+    each one with NaN on the left, on the right and on both sides
+    (N-99);
+  - 64-bit arguments that need a register pair, skip a register or go on
+    the stack, and 64-bit call results.
+- **Deliberate mistakes:** the review of each commit tries some in a
+  scratch copy. They include a wrong carry instruction, swapped words, a
+  flag read too late, a missing high word and a quotient used as a
+  remainder.
+- **Limits of byte tests:** they compare instructions with the expected
+  ones. **They do not show that those instructions give the right
+  answer.** 10e's linked tests under qemu run the edge cases above and
+  those in the branch RFC, before any target selects arm32.
+- **Each commit:** the README's check list, with `git add -N` first for
+  new files, `zig fmt --check ci build.zig src`, the `source` shard and
+  the relative oracle.
+- **PR head:** the `linux-core` shard.
+- **The Pis:** no runs without the owner's explicit OK.
+
+## Recommendation
+
+10b D1 1, D2 1, D3 1, D4 1 (if 10b's check passes), D5 1 and D6 1, with
+N-94 option 1, N-95 option 1 and N-96 to N-99. All were accepted on
+2026-11-29. The order is:
+
+1. Before any code: finish the reading listed above, do 10b's check from
+   D4, update the site lists with anything new and measure the size
+   again. Report the results and get any new decisions.
+2. Add the 64-bit pair, argument and result helpers (D3 and D5), and
+   `storeWideScalarToStackOffset` (D1).
+3. Add the word and 64-bit add, subtract, multiply, shift, bitwise and
+   compare code, with their overflow checks (D2 and D3).
+4. Add division, remainder and modulo, with their checks (D4). Compile
+   `generateIntBinop` whole.
+5. Add the unary operations, bit counts and integer conversions,
+   including the 64-bit helpers for 10c's four functions (D1, D4 and
+   D6).
+6. Add the float operations, the F64 bit code and 10b's remaining calls
+   (D5 and D6).
+
+Before each commit, its sites in `sites.tsv` and `unmarked-sites.tsv` are
+checked against the diff. A site that belongs to none of these commits is
+raised for a decision, not added without one.
