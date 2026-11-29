@@ -1,12 +1,12 @@
 # 10b: word and 64-bit values
 
-- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-99)
+- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-100)
 - **Scope:** Step
 - **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
-- **Branch:** not created
-- **Fork PR:** not yet (goes on top of 10a's)
+- **Branches:** `arm32/wide64` for 10b. 10b-2's is not created yet.
+- **Fork PRs:** not yet (10b goes on top of 10a's PR 19, then 10b-2)
 - **Parent:** `wide-values-rfc.md`
-- **Base:** 10a's head, once 10a is committed
+- **Base:** 10a's head, `2f1487d964`
 
 ## Abstract
 
@@ -68,8 +68,8 @@ byte tests for the problems it fixes. 10e's linked tests run the code.
   errors from `addRegArgWide64`, and 13 needed checking. The review
   confirmed two of those and removed one (N-96).
 - **After D1 and N-94:** 21 arms and 150 uses in 23 functions, and 4
-  unmarked entries. The rest of this section describes the sites before
-  that change.
+  unmarked entries. The reading then found 2 more, so there are 6. The
+  rest of this section describes the sites before that change.
 - **Largest:** `generateIntBinop` has 44 marked sites and
   `generateLowLevel`'s 10b sections have 38.
 
@@ -108,8 +108,15 @@ operands in memory and uses at most 8 of the 11 registers (`b5ae746945`).
 
 Zig 0.17.1's compiler-rt source defines all eight functions below, and
 the source for each one's export was found. The export condition includes
-the ABIs of both arm32 targets, `gnueabihf` and `musleabihf` (N-96). D4's
-check must still show that a build defines all eight.
+the ABIs of both arm32 targets, `gnueabihf` and `musleabihf` (N-96).
+
+**10b's check passed on 2026-11-29.** For both targets, Zig 0.17.1's
+compiler-rt defines all eight functions. A test object that calls all
+eight links directly against it, and without it the link reports all
+eight as undefined. The functions are weak, hidden symbols. They work
+when linked in from an object, but a shared library cannot provide them
+to a program, so each final link needs its own copy. This does not show
+that a real Roc program links (D4).
 
 - **`__aeabi_idivmod` and `__aeabi_uidivmod`:** quotient in r0,
   remainder in r1.
@@ -132,30 +139,55 @@ were read in `generateFloatDecTryUnsafeConversion`. None of these calls
 
 ### What has been read
 
-All or part of all 27 functions with marked sites was read, including
-most of `generateIntBinop` and part of `generateLowLevel`'s 10b
-sections. Most of the hashing code and the 64-bit memory and immediate
-argument helpers were also read. **Still to read before 10b's first code
-commit:**
+Every function with marked 10b sites was read before any code was
+written, along with `generateLowLevel`'s 10b sections, the number
+functions that stay in 10b and all 13 uses of `scalarRetReg`. A search
+for number functions by name also found ones with no listed problem. The
+ones that belong to 10b were read. The search can miss a function whose
+name does not match, so each commit still checks the functions it
+changes and calls. The results:
 
-- the rest of the functions that were only partly read, including
-  `generateFloatBinop`, `emitNormalizeNanBitsInReg`,
-  `callFloatUnaryBuiltin` and `generateIntBinop`;
-- `generateLowLevel`'s remaining 10b sections, and the rest of the
-  functions with only unmarked problems;
-- 10b functions with no listed problem (N-73). This includes the rest of
-  the float-to-integer and number-parsing paths, and calls whose results
-  are 64 bits.
+- **Two more overflow problems:** `emitIntAddSubOverflowFlag` and
+  `emitCheckedIntAddSubOverflow` have no marked sites, but they send U32
+  and I32 to the range check. D2 covers the fix, and both are in
+  `unmarked-sites.tsv`.
+- **`scalarRetReg`:** every use that returns 64 bits or still needs
+  checking has an entry. `boolRetReg` and `box_prepare_update` stay one
+  word.
+- **Floats:** the rounding, trigonometry and power operations call Roc's
+  builtins. No number conversion that was read needs an `__aeabi_*`
+  function beyond the eight above.
+- **Number parsing:** `generateNumFromStrPrefix` gets its result's
+  location from the layout, so it has no size problem.
+  `generateNumFromStr`'s entry still needs checking in its commit.
+- **Unchecked division:** see D4.
 
 New problems go in `unmarked-sites.tsv`. If one changes a decision
 below, work on it stops until the owner has decided.
 
 ### Size
 
-**900 to 1,400 lines with tests, with low confidence.** The reference's
-792 lines leave out most tests and word division, but include some work
-that 10c or 10d now owns. The size is measured again once the reading
-above is finished. If it is over 1,400 lines, a split is proposed.
+**1,900 to 3,100 lines with tests, with low confidence.** This replaces
+the first estimate of 900 to 1,400.
+
+- **Code: 750 to 950 lines.** The reference's matching helper functions
+  have 581 lines. The rest is a guess for changes to shared functions.
+- **Tests: 1,100 to 2,200 lines.** 10a's commits 3 to 6 added 558 lines
+  of code and 1,313 of tests, or about 2.4 lines of tests per line of
+  code. The estimate uses about 1.5 to 2.4.
+
+This is over 1,400 lines, so 10b is two stacked PRs (N-100, option 1,
+2026-11-29):
+
+- **10b (8 arms, 83 uses, 12 functions, 4 unmarked entries):** commits 2
+  to 4 below. The name-based estimate says everything here except
+  `generateLowLevel` can compile without 10b-2.
+- **10b-2 (13 arms, 67 uses, 12 functions, 2 unmarked entries):** commits
+  5 and 6 below.
+
+`generateLowLevel` has sites in both. "10b" elsewhere in this RFC means
+both PRs. 10b's size is measured again after commit 3. Each PR runs
+`linux-core` at its head.
 
 ## Discussion
 
@@ -344,9 +376,13 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
     temporary may be in r0-r3. A test starts with the divisor in one of
     them.
   - Checked division tests for zero, and for the signed minimum divided
-    by -1, before the call. The signed minimum modulo -1 is 0. For
-    unchecked division, the result of both cases must match the
-    existing targets or be ruled out by LIR. This has not been checked.
+    by -1, before the call. The signed minimum modulo -1 is 0.
+  - **Unchecked division needs no checks.** `lowerOp` makes integer
+    division in the source checked. `range_prove.zig` removes the check
+    only after it proves the divisor is at least 1.
+    `loop_append_promote.zig` adds an unsigned division by a constant
+    greater than 1. No other place that adds one was found. So the
+    divisor is never 0 or -1.
   - Signed modulo takes the divisor's sign, as it does today.
   - An F32 result arrives in r0 and an F64 in r0:r1. The driver moves it
     to a VFP register. Byte tests check this, and the linked tests check
@@ -493,18 +529,19 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
 - **Each commit:** the README's check list, with `git add -N` first for
   new files, `zig fmt --check ci build.zig src`, the `source` shard and
   the relative oracle.
-- **PR head:** the `linux-core` shard.
+- **Each PR's head:** the `linux-core` shard.
 - **The Pis:** no runs without the owner's explicit OK.
 
 ## Recommendation
 
 10b D1 1, D2 1, D3 1, D4 1 (if 10b's check passes), D5 1 and D6 1, with
-N-94 option 1, N-95 option 1 and N-96 to N-99. All were accepted on
-2026-11-29. The order is:
+N-94 option 1, N-95 option 1, N-96 to N-99 and N-100 option 1. All were
+accepted on 2026-11-29. Commits 2 to 4 are in 10b, and 5 and 6 in 10b-2.
+The order is:
 
-1. Before any code: finish the reading listed above, do 10b's check from
-   D4, update the site lists with anything new and measure the size
-   again. Report the results and get any new decisions.
+1. Before any code: finish the reading, do 10b's check from D4, update
+   the site lists with anything new and measure the size again. Report
+   the results and get any new decisions. **Done on 2026-11-29.**
 2. Add the 64-bit pair, argument and result helpers (D3 and D5), and
    `storeWideScalarToStackOffset` (D1).
 3. Add the word and 64-bit add, subtract, multiply, shift, bitwise and

@@ -79,7 +79,7 @@ stay out of upstream. They will change as upstream moves.
 | 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
 | 8 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
 | 9 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
-| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | not measured | no | not yet | five stacked PRs, 10a to 10e |
+| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | not measured | no | 10a: PR 19 | six stacked PRs: 10a, 10b, 10b-2, 10c, 10d, 10e |
 | 11 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
 | 12 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | `arm32/docs` |
 
@@ -765,15 +765,20 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   finishes 29 of 10a's marked sites. The check list, `zig fmt` and the
   `source` shard passed. Its oracle against `24e9849ae3` passed. No code
   pushed to GitHub.
-- 2026-11-29: 10a commit 6 is written and reviewed but not committed
-  yet. It has arm32's code references, patches and excerpts.
+- 2026-11-29: 10a commit 6, `2f1487d964`, after two reviews. It has
+  arm32's code references, patches and excerpts.
   `emitRelocatableExpectSite` moves to 10e (N-88, option 1). The review
   added tests for reference-count helper and linked references and for
   exact reset bytes, and fixed a comment (N-89 to N-91). Four cases keep
   their offset reads, and 10d updates the shared comments that name only
   ADR/LEA (N-92 and N-93, option 1). It finishes 22 of 10a's marked
   sites. The check list, `zig fmt` and the `source` shard passed. Its
-  oracle and `linux-core` have not finished.
+  oracle against `0db7213058` passed, run on a temporary snapshot with
+  the same files. `linux-core` passed on those files (71 passed, 0
+  failed, 36 skipped). This is 10a's last commit.
+- 2026-11-29: pushed `arm32/driver-plumbing` (`2f1487d964`) and opened
+  it as fork PR 19, into `arm32/aapcs32`. It is now last in stack 18 (13,
+  14, 16, 17, 19).
 - 2026-11-29: 10b's step RFC (`10b-wide64-rfc.md`) accepted after a
   review: D1 to D6 option 1, N-94 and N-95 option 1, N-96 to N-99
   approved. 10b has 21 arms and 150 uses, and 10c has 23 and 155. All
@@ -781,3 +786,12 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   the `__aeabi_*` functions before it writes any division code. **Part 8
   must check that real arm32 links provide them** (N-95). No 10b code has
   been written.
+- 2026-11-29: 10b's work before any code is done. Its compiler-rt check
+  passed for both arm32 targets. The reading found two more U32 and I32
+  overflow problems, which D2 covers. The unchecked divisions it found
+  cannot divide by 0 or -1. The size estimate is now 1,900 to 3,100
+  lines with tests. 10b is now two stacked PRs (N-100, option 1):
+  **10b** has the 64-bit helpers, integer arithmetic, shifts,
+  comparisons and division. **10b-2** has unary operations, bit counts,
+  conversions and floats. 10b has 8 arms and 83 uses, and 10b-2 has 13
+  and 67.

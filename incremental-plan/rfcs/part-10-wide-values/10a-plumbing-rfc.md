@@ -3,11 +3,11 @@
 - **Status:** Accepted (2026-11-29)
 - **Scope:** Step
 - **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
-- **Branch:** `arm32/driver-plumbing` (local, not pushed)
-- **Fork PR:** not yet (goes on top of fork stack 18, after PR 17)
+- **Branch:** `arm32/driver-plumbing`
+- **Fork PR:** 19, in stack 18 after PR 17
 - **Parent:** `wide-values-rfc.md`
 - **Base:** `arm32/aapcs32` (part 7, `248413f978`)
-- **Head:** `0db7213058` (commit 5, not pushed)
+- **Head:** `2f1487d964` (commit 6, the last commit)
 
 ## Abstract
 
@@ -41,10 +41,11 @@ the 24-byte field-entry assert (`:17617`), then the first unwritten arm.
 
 From `assign_sites.py` on `248413f978`. The script fails if a site has no
 owner or if an ownership rule matches nothing. The owners are my reading
-of the code. With D3, N-88, and 10b's D1 and N-94, they are:
+of the code. With D3, N-88, and 10b's D1, N-94 and N-100, they are:
 
 - **10a:** 84 arms, 66 uses, in 78 functions and the container
-- **10b:** 21 arms, 150 uses, in 23 functions
+- **10b:** 8 arms, 83 uses, in 12 functions
+- **10b-2:** 13 arms, 67 uses, in 12 functions
 - **10c:** 23 arms, 155 uses, in 30 functions
 - **10d:** 21 arms, 67 uses, in 25 functions
 - **10e:** 15 arms, 10 uses, in 7 functions

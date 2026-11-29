@@ -68,11 +68,13 @@ line	function	status	owner	kind	problem
 7952	callIntToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7969	callDecToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 7970	callDecToStr	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
-7987	callFloatToStr	confirmed	10b	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
+7987	callFloatToStr	confirmed	10b-2	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 8094	callListDropAt	check	10d	size	passes 8 bytes; check that a register never holds this value
 8139	loadListElemToStack	check	10d	size	no size given, so it is marked as an 8-byte u64
 8179	callListReserveOp	check	10d	size	passes 8 bytes; check that a register never holds this value
 8589	StackPlanExtra.statement	confirmed	10a	host size	payloadSize uses the compiler's word size; use payloadSizeFor(target_ptr_size, ...)
+9041	emitIntAddSubOverflowFlag	confirmed	10b	overflow	U32 and I32 use the range check, which misses overflow in a 32-bit register; use the flags (10b D2)
+9157	emitCheckedIntAddSubOverflow	confirmed	10b	overflow	U32 and I32 use the range check, which misses overflow in a 32-bit register; use the flags (10b D2)
 9734	callScalarToI128	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 9744	callI128PartsToFloat	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 9745	callI128PartsToFloat	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
@@ -81,7 +83,7 @@ line	function	status	owner	kind	problem
 9958	generateIntTryConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 9979	generateIntTryConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 9989	generateIntTryConversion	check	10c	size	no size given, so it is marked as an 8-byte u64
-10042	generateNumFromStr	check	10b	size	no size given, so it is marked as an 8-byte u64
+10042	generateNumFromStr	check	10b-2	size	no size given, so it is marked as an 8-byte u64
 10158	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10159	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64
 10203	generateFloatDecTryUnsafeConversion	confirmed	10c	compile	addRegArgWide64 is a compile error on arm32; load the value from memory with addMemArgWide64

@@ -27,12 +27,14 @@ own('part 11', '''materializeVectorConstant emitSimdSplatFromGeneral generateSim
  generateSimdMultiply generateSimdWidthChange generateSimdDot generateSimdBitmask
  generateSimdShift generateSimdRoundedShift generateSimdSum emitSimdClmulBaseline
  generateSimdClmul simdArgParts emitBasicSimdVector''')
-own('10b', '''signExtendGeneral normalizeIntegerWidthInReg emitNormalizeNanBitsInReg
- generateIntBinop emitNarrowIntRangeFlag emitIntMulOverflowFlag emitNarrowIntRangeCheck
- emitCheckedZeroDenominator emitCheckedSignedMinDivOverflow emitCheckedSignedMinRemainderZero
- emitCheckedIntMul emitCheckedI64Mul emitCheckedU64Mul callFloatUnaryBuiltin callFloatBinaryBuiltin
- emitPopcount64 emitPopcount64Swar emitClz64 emitCtz64
- generateBitCountScalar generateFloatBinop storeWideScalarToStackOffset''')
+own('10b', '''emitCheckedI64Mul emitCheckedIntMul emitCheckedSignedMinDivOverflow
+ emitCheckedSignedMinRemainderZero emitCheckedU64Mul emitCheckedZeroDenominator
+ emitIntMulOverflowFlag emitNarrowIntRangeCheck emitNarrowIntRangeFlag generateIntBinop
+ storeWideScalarToStackOffset''')
+# N-100: 10b's second PR has unary operations, bit counts, conversions and floats.
+own('10b-2', '''callFloatBinaryBuiltin callFloatUnaryBuiltin emitClz64 emitCtz64 emitNormalizeNanBitsInReg
+ emitPopcount64 emitPopcount64Swar generateBitCountScalar generateFloatBinop
+ normalizeIntegerWidthInReg signExtendGeneral''')
 own('10c', '''bindPendingI128OverflowResult generateI128Binop
  callI128PartsToFloat callDecBinary callI128MulWithOverflow emitCheckedI128ZeroDenominator
  emitCheckedI128SignedMinDivOverflow emitCheckedI128SignedMinRemainderZero callI128DivRem
@@ -77,8 +79,8 @@ own('10c', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumA
 # Functions whose sites belong to several PRs: (function, first, last, PR).
 R = [('generateLowLevel', 2034, 2034, '10d'), ('generateLowLevel', 2062, 2062, '10d'),
      ('generateLowLevel', 2216, 2221, '10b'), ('generateLowLevel', 2329, 2414, '10d'),
-     ('generateLowLevel', 2749, 3054, '10b'), ('generateLowLevel', 3138, 3313, '10c'),
-     ('generateLowLevel', 4244, 4597, '10b'),
+     ('generateLowLevel', 2749, 3054, '10b-2'), ('generateLowLevel', 3138, 3313, '10c'),
+     ('generateLowLevel', 4244, 4460, '10b-2'), ('generateLowLevel', 4596, 4597, '10b'),
      ('moveToReturnRegisterWithLayout', 20717, 20733, '10c'),
      ('moveToReturnRegisterWithLayout', 20833, 20892, '10c'),
      ('saveCallReturnValue', 19726, 19727, '10c')]
@@ -97,7 +99,7 @@ with open(sys.argv[2], 'w') as o:
     o.write('line\tfunction\tkind\towner\n')
     for r in out: o.write('\t'.join(map(str, r)) + '\n')
 c = collections.Counter((pr, 'arm' if k == 'arm' else 'use') for _, _, k, pr in out)
-PRS = ['10a', '10b', '10c', '10d', '10e', 'part 11']
+PRS = ['10a', '10b', '10b-2', '10c', '10d', '10e', 'part 11']
 for pr in PRS:
     print(f"{pr}: arms={c[pr,'arm']} uses={c[pr,'use']} functions={len({f for _, f, _, p in out if p == pr})}")
 print('total', sum(v for (p, k), v in c.items() if k == 'arm'), sum(v for (p, k), v in c.items() if k == 'use'))

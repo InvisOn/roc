@@ -314,6 +314,9 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   procedures, tail calls and entry wrappers, go to the PR where each
   function first compiles (10c, 10d or 10e). `10a-plumbing-rfc.md` lists
   them.
+- **Changed by N-100 (2026-11-29):** 10b is two stacked PRs, 10b and
+  10b-2, because of its size. 10b-2 has unary operations, bit counts,
+  conversions and floats.
 - **Changed by 10b D1 and N-94 (2026-11-29):** 10b takes
   `storeWideScalarToStackOffset` from 10c. 10c takes
   `generateIntTryConversion`, `emitCheckedSignedLowestValue`,
