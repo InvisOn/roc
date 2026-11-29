@@ -79,7 +79,7 @@ stay out of upstream. They will change as upstream moves.
 | 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
 | 8 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
 | 9 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
-| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | not measured | no | not yet | several, by operation family |
+| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | not measured | no | not yet | five stacked PRs, 10a to 10e |
 | 11 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
 | 12 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | `arm32/docs` |
 
@@ -89,8 +89,9 @@ The parts were renumbered 0 to 12 on 2026-10-25, and reordered on
 4-byte word, the driver's 64-bit places (about 470) are compile errors
 until register pairs exist, so no arm32 program can be built before part
 10. **Why targets, CI and the host path come right after part 10:** part
-10 lifts the driver's 8-byte assert, and only arm32 tests running in CI
-guard every site part 1 changed. The eval corpus on arm32 needs the
+10 turns arm32 on after a local qemu test of linked objects (part 10's
+D4), and only arm32 tests running in CI keep guarding every site part 1
+changed. The eval corpus on arm32 needs the
 targets and CI lane (8) and running code in-process (9), so they follow
 part 10 directly, and every later part lands with that guard in place.
 Until part 11 arrives, the lane runs with the NEON cases marked as known
@@ -315,21 +316,29 @@ code generator and check the bytes it writes; the driver is not built for
 arm32 until part 10 (Q-5 1). Only the arm32 code generator writes or
 patches instruction bytes, or knows the PC offset and branch ranges, so a
 Thumb code generator could change those in one place. The ABI shape tests
-(`test/fx/abi_call_shapes.roc` and the nested struct probe) come with 7.
+run in part 10's linked-object test, and `test/fx/abi_call_shapes.roc`
+comes with part 8 (part 10's D4).
 
-The driver's 8-byte assert is lifted in part 10, not here, and only
-together with arm32 tests that cover every kind of site part 1 changed (the table "Tests that
-must cover step 6's sites" in `rfcs/part-01-dispatch-isa/step-6-word-size.md`).
-Until then nothing catches a word-sized site that goes back to `.w64`.
-Those tests run in CI from part 8, and the eval corpus from part 9, which
-come directly after part 10.
+The driver's 8-byte assert allows the arm32 ABI's 4-byte word from part
+10's first PR, so unit tests can build the arm32 driver. No target selects
+arm32 until part 10's last PR (part 10's D3), and only together with tests
+that cover every kind of site part 1 changed (the table "Tests that must
+cover step 6's sites" in
+`rfcs/part-01-dispatch-isa/step-6-word-size.md`). Those tests are linked
+objects run locally under qemu in part 10 (its D4, approved by the owner
+on 2026-11-29). They run in CI from part 8, and the eval corpus runs from
+part 9; both parts come directly after part 10. Before 10e runs them, only
+the byte tests of finished families catch a word-sized site that goes back
+to `.w64`.
 
 ### 8. Targets, platforms and CI
 
-The `arm32musl` and `arm32linux` targets, the test runner options
+Dev-backend, platform and CI support for the `arm32musl` and `arm32linux`
+targets, which already exist upstream: the test runner options
 (`--cross-target`, `--cross-run`), the `fx` and `int` platform entries, and
-an optional qemu CI lane. The lane runs from here on, with the wide-value
-and NEON cases marked as known failures until parts 10 and 11 land.
+an optional qemu CI lane. Part 10 lands first (Q-5 1). The lane runs from
+here on, with only the NEON cases marked as known failures, until part 11
+lands.
 
 **The arm32 CPU floor (E-16 1, 2026-11-22).** `RocTarget.cpuContract`
 names an explicit floor for arm32, as it does for x64 and arm64: a generic
@@ -394,9 +403,13 @@ in CI.
 
 The Wide64 lowering, i128 as four words, and the NEON block, each in a few
 PRs by operation family. Part 10 comes right after part 7 (Q-5 1): it
-routes 64-bit values through register pairs, lifts the driver's 8-byte
-assert, and is where `roc build --target=arm32musl --opt=dev` first
-produces programs. Part 11 also brings the rest of the NEON encoder
+keeps 64-bit values in memory and loads them into register pairs inside
+one operation, and turns arm32 on in its last PR. Its linked-object test
+runs the first arm32 code; `roc build --target=arm32musl --opt=dev` makes
+whole programs once part 8 adds the platforms and runtime files. Until
+part 11, a program that uses SIMD gets an error on arm32. Part 10 is five
+stacked PRs, 10a to 10e. Decisions:
+`rfcs/part-10-wide-values/wide-values-rfc.md`. Part 11 also brings the rest of the NEON encoder
 (about 19 emitters and the operation enums, about 500 lines with their
 oracle lines), which part 4 leaves out (part 4's D7). Each part 11 PR makes a
 known set of eval cases pass in the CI lane, and takes them off its
@@ -687,4 +700,40 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
 - 2026-11-29: part 7 commits 3 and 4 (head `248413f978`): `CallBuilder`'s
   arm32 arms and float arguments and results by register number. Review
   N-58 to N-60. All four oracles passed; `linux-core` passed (71 passed,
-  74 min) Opened as fork PR 17.
+  74 min). Opened as fork PR 17.
+- 2026-11-29: reviewed the part 7 notes and PR 17's description (N-61 to
+  N-64): one sentence about test names in the PR, the Outcome's decision
+  labels and counts, the memory figure in the timings, and part 8's
+  order in the README.
+- 2026-11-29: part 10's RFC accepted, alternative 1 for D1 to D7: 64-bit
+  values in memory (D1), 128-bit values as four words (D2), arm32 driver
+  unit tests from the first PR with no target selecting arm32 until the
+  last (D3), linked objects under local qemu before arm32 is turned on,
+  with CI in part 8 and the eval corpus in part 9 (D4), an error for SIMD
+  until part 11 (D5), routing by word size and then layout (D6), and five
+  stacked PRs, 10a to 10e (D7).
+- 2026-11-29: the fork's GitHub stack was recreated (S-1 to S-3,
+  alternative 1 each). Stack 15 (base `main`, PRs 12, 13, 14, 16, 17) was
+  dissolved. Stack 18 (https://github.com/InvisOn/roc/stack/18) has the
+  base `isa-word-size` and PRs 13, 14, 16, 17; PR 12 stays open against
+  `main`, outside the stack. No branch, PR base or head changed. Part 10's
+  PRs go on top of stack 18, each added when it is opened; 10a starts from
+  `arm32/aapcs32`. `isa-word-size` must not be deleted while it is the
+  stack's base.
+- 2026-11-29: 10a's step RFC accepted, alternative 1 for D1 to D5, after a
+  review (N-65 to N-70, all approved; option 1 for N-66). D3 moves 15
+  functions' plumbing sites to 10c, 10d or 10e, so 10a keeps 85 arms and
+  66 uses. U64, I64 and F64 count as two words between Roc procedures, and
+  one that does not fit in the registers is passed by pointer (D4). The
+  check for unmarked sites (N-65) is in
+  `rfcs/part-10-wide-values/unmarked-sites.tsv`. No code or branch yet.
+- 2026-11-29: N-71 to N-73, option 1 each: compares get the same fix as
+  moves (N-71), 10d fixes the compiler's word size in `static_data.zig`
+  (N-72), and a function belongs to the PR that handles its values
+  (N-73). Created `arm32/driver-plumbing` from `arm32/aapcs32`
+  (`248413f978`), local only, and started commit 1.
+- 2026-11-29: 10a commit 1, `fb778206e8`, after a review (N-74 to N-76
+  approved, option 1 for N-75). The D2 test also checks the arithmetic,
+  the build test references the 29 functions it missed, and the helper
+  asserts that its registers differ. The check list, `zig fmt` and the
+  `source` shard passed. Nothing pushed to GitHub.

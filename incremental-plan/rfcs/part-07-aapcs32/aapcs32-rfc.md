@@ -182,7 +182,10 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
      to end as soon as programs do.
   2. **Part 8, with the CI lane.** Implications: later still.
 - **Recommendation:** Alternative 1.
-- **Consequences:** part 10's planning lists the shape tests.
+- **Consequences:** part 10's planning lists the shape tests. **Changed
+  2026-11-29 (part 10's D4):** the C shape tests and the nested struct
+  probe run in part 10's linked-object test; the `fx` program moves to
+  part 8, where the `fx` platform gets its arm32 entry.
 
 ### D5. How `CallBuilder` takes a 64-bit argument on arm32
 
@@ -240,23 +243,23 @@ oracle.
 
 | # | Commit | Content |
 |---|---|---|
-| 1 | `df2e713978` | `layout/abi/arm32.zig`, the classifier (D2) |
-| 2 | `8c64c0cd97` | `Target.arm32`, the assignment, `PhysicalArg.split` (D1, D3) |
-| 3 | `f4d5bac6bd` | `CallBuilder`'s arm32 arms (D4, D5) |
+| 1 | `df2e713978` | `layout/abi/arm32.zig`, the classifier (D1, D2) |
+| 2 | `8c64c0cd97` | `Target.arm32`, the assignment, `PhysicalArg.split` (D1) |
+| 3 | `f4d5bac6bd` | `CallBuilder`'s arm32 arms (D5) |
 | 4 | `248413f978` | Float arguments and results by register number |
 
 - **Size:** 1,348 lines added, 56 removed, in 8 files:
   `CallingConvention.zig` +578, `layout/abi/call.zig` +365,
   `layout/abi/arm32.zig` 328, `arm32/CodeGen.zig` +93, `LirCodeGen.zig`
-  +30. 190 driver arms are still compile errors.
+  +30. 189 driver arms are still compile errors.
 - **Decided during the commits:**
-  - N-53: a back-filling test with an f32 before three doubles; the
-    review had claimed this test existed before it did.
+  - N-53: a back-filling test with an f32 before three doubles. Claude
+    had claimed this test existed before it did.
   - N-54: the classifier's word count was a `u8` and overflowed for a
     composite over 1,020 bytes; it is a `u32` now, with a 2,048-byte test.
     The reference has the same bug.
-  - N-55: the C.5 split checks only that nothing is on the stack yet, as
-    the rule says.
+  - N-55: the C.5 split's check that a value is not a 64-bit integer was
+    removed as redundant: alignment already keeps a 64-bit integer whole.
   - N-56: a test that `cAbi()` returns `.arm32` for the arm32 ABI.
   - N-57: the host trampoline and the CLI still reject arm; they get arm32
     in parts 9 and 10 (D1's text was fixed).
@@ -265,7 +268,8 @@ oracle.
   - N-59: `vfp_used` is `u16` on arm32 and `void` on 64-bit targets.
   - N-60: `hostedFloatResultReg`'s arm32 arm is `unreachable` with its
     reason; arm32 picks the s, d or q register by size.
-- **Owed by part 10:** `addRegArgWide64`'s arm32 answer (register pairs),
+- **Owed by part 10:** `addRegArgWide64`'s arm32 answer (part 10's D1: it
+  stays a compile error, and 64-bit arguments come from memory),
   and shape tests against `zig cc`-compiled C (R1).
 - **Oracle:** all four commits passed. `linux-core` on the head passed
   (71 passed, 74 min). Pushed and opened as fork PR 17.
