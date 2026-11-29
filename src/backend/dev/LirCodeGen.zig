@@ -377,7 +377,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
     // Size of a pointer on the target architecture. RocStr/RocList words are
     // moved at `word_width`.
     const target_ptr_size: u32 = machine_abi.ptrBitWidth() / 8;
-    comptime std.debug.assert(target_ptr_size == 8);
 
     const roc_str_size: u32 = RocStr.word_count * target_ptr_size;
     const small_str_max_len: u32 = roc_str_size - 1;
@@ -440,7 +439,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
     return struct {
         const Self = @This();
         const call_stack_alignment: u32 = switch (isa) {
-            .arm32 => @compileError("arm32: LirCodeGen is not written yet"),
+            .arm32 => arm32.Call.STACK_ALIGNMENT,
             .aarch64 => aarch64.Call.STACK_ALIGNMENT,
             .x86_64 => if (machine_abi.isWindows())
                 x86_64.WindowsFastcall.STACK_ALIGNMENT
@@ -17611,11 +17610,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         const field_slot_offset: i32 = @intCast(target_field_layout.of(.field_slot));
         const field_desc_offset: i32 = @intCast(target_field_layout.of(.desc));
         const field_entry_size: u32 = target_field_layout.size;
-        comptime {
-            // `emitDynFieldAddr` multiplies by 24 with shifts and an add; a
-            // 32-bit target (20-byte entries) needs its own sequence.
-            std.debug.assert(field_entry_size == 24);
-        }
 
         fn localDyn(self: *Self, local: LocalId) ?LIR.DynLocal {
             return self.store.getLocal(local).dyn;
@@ -18064,6 +18058,24 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.finishTarget(dst_local, dst);
         }
 
+        /// Multiply the field slot in `slot` by `entry_size`, the size of a
+        /// field entry: 24 bytes at an 8-byte word, 20 at a 4-byte word.
+        /// Overwrites `scratch`.
+        fn emitScaleFieldSlot(self: *Self, comptime entry_size: u32, slot: GeneralReg, scratch: GeneralReg) Allocator.Error!void {
+            // 24 is (1 << 1) + 1, shifted left by 3; 20 is (1 << 2) + 1,
+            // shifted left by 2.
+            const first_shift, const second_shift = switch (entry_size) {
+                24 => .{ 1, 3 },
+                20 => .{ 2, 2 },
+                else => @compileError("a field entry is 24 or 20 bytes"),
+            };
+            std.debug.assert(slot != scratch);
+            try self.emitMovRegReg(widths.word_width, scratch, slot);
+            try self.emitShiftImm(.shl, widths.word_width, slot, slot, first_shift);
+            try self.codegen.emitAdd(widths.word_width, slot, slot, scratch);
+            try self.emitShiftImm(.shl, widths.word_width, slot, slot, second_shift);
+        }
+
         /// `dyn_field_addr` (`compiled.fieldAddr`): the record's address plus
         /// the field's offset, read from the descriptor's field table. A field
         /// whose slot is a recursion box is addressed by the runtime.
@@ -18081,11 +18093,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 // The semantic index's entry names the field's memory slot.
                 const index_entry: i32 = @intCast(@as(u64, field_index) * field_entry_size);
                 try self.emitLoad(.w32, temp, entry, index_entry + field_slot_offset);
-                // A field entry is 24 bytes: the slot times three, then times eight.
-                try self.emitMovRegReg(widths.word_width, scale, temp);
-                try self.emitShiftImm(.shl, widths.word_width, temp, temp, 1);
-                try self.codegen.emitAdd(widths.word_width, temp, temp, scale);
-                try self.emitShiftImm(.shl, widths.word_width, temp, temp, 3);
+                try self.emitScaleFieldSlot(field_entry_size, temp, scale);
                 try self.codegen.emitAdd(widths.word_width, entry, entry, temp);
                 try self.emitLoad(widths.word_width, temp, entry, field_desc_offset);
                 try self.emitLoadW8(temp, temp, desc_kind_offset);
@@ -25110,6 +25118,99 @@ test "code generator initialization" {
 
     var codegen = try HostLirCodeGen.init(allocator, &store, &test_state.layout_store, .{}, .default);
     defer codegen.deinit();
+}
+
+test "the arm32 code generator can be built, with 4-byte-word layouts" {
+    const allocator = std.testing.allocator;
+    const CG = LirCodeGen(.arm32_aapcs_vfp);
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var codegen = try CG.init(allocator, &store, &layout_store, .{}, .default);
+    defer codegen.deinit();
+
+    try std.testing.expectEqual(8, CG.call_stack_alignment);
+    try std.testing.expectEqual(20, CG.field_entry_size);
+
+    // A reference makes Zig compile the function and everything it calls. It
+    // does not check the code the function emits.
+    _ = &CG.setLocalLocation;
+    _ = &CG.generateLookup;
+    _ = &CG.stackLocationForLayout;
+    _ = &CG.coerceImmediateToLayout;
+    _ = &CG.getArgumentRegister;
+    _ = &CG.allocTempGeneral;
+    _ = &CG.allocTempFloat;
+    _ = &CG.pinDynamicLocalSlots;
+    _ = &CG.recordUnwindFunction;
+    _ = &CG.emitValueLocal;
+    _ = &CG.stabilize;
+    _ = &CG.emitValueLocalRaw;
+    _ = &CG.simdKindForLayout;
+    _ = &CG.stableLocationStackOffset;
+    _ = &CG.stackPlanIndexes;
+    _ = &CG.recordCompiledRcHelper;
+    _ = &CG.linkedProcSymbol;
+    _ = &CG.emitLinkedProcAddress;
+    _ = &CG.immediateI128NeedsWideAbi;
+    _ = &CG.argNeedsI128Abi;
+    _ = &CG.aggregateArgRegisterPressure;
+    _ = &CG.floatRegMask;
+    _ = &CG.isPersistentVectorReg;
+    _ = &CG.pointeeBlockBytes;
+    _ = &CG.calcParamRegCount;
+    _ = &CG.paramLayout;
+    _ = &CG.bindParamLocation;
+    _ = &CG.internMessage;
+    _ = &CG.symbolName;
+    _ = &CG.internSymbolName;
+    _ = &CG.registerSplicedHelper;
+    _ = &CG.getRelocations;
+    _ = &CG.excerptContainsExternStub;
+    _ = &CG.logBranchIsland;
+    _ = &CG.assertImageFinished;
+    _ = &CG.assertImageOpen;
+    _ = &CG.calcArgRegCount;
+}
+
+test "a field slot is scaled by 24-byte and 20-byte entries" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var test_state = try TestLayoutState.init(allocator);
+    defer test_state.deinit();
+
+    inline for (.{ .{ 24, 1, 3 }, .{ 20, 2, 2 } }) |case| {
+        const entry_size, const first_shift, const second_shift = case;
+        try std.testing.expectEqual(entry_size, ((1 << first_shift) + 1) << second_shift);
+        {
+            var codegen = try LirCodeGen(abiOf(.x64linux)).init(allocator, &store, &test_state.layout_store, .{}, .default);
+            defer codegen.deinit();
+            try codegen.emitScaleFieldSlot(entry_size, .RCX, .RDX);
+
+            var want = x86_64.Emit(abiOf(.x64linux)).init(allocator);
+            defer want.deinit();
+            try want.movRegReg(.w64, .RDX, .RCX);
+            try want.shlRegImm8(.w64, .RCX, first_shift);
+            try want.addRegReg(.w64, .RCX, .RDX);
+            try want.shlRegImm8(.w64, .RCX, second_shift);
+            try std.testing.expectEqualSlices(u8, want.buf.items, codegen.codegen.getCode());
+        }
+        {
+            var codegen = try LirCodeGen(abiOf(.arm64linux)).init(allocator, &store, &test_state.layout_store, .{}, .default);
+            defer codegen.deinit();
+            try codegen.emitScaleFieldSlot(entry_size, .X1, .X2);
+
+            var want = aarch64.Emit(abiOf(.arm64linux)).init(allocator);
+            defer want.deinit();
+            try want.movRegReg(.w64, .X2, .X1);
+            try want.lslRegRegImm(.w64, .X1, .X1, first_shift);
+            try want.addRegRegReg(.w64, .X1, .X1, .X2);
+            try want.lslRegRegImm(.w64, .X1, .X1, second_shift);
+            try std.testing.expectEqualSlices(u8, want.buf.items, codegen.codegen.getCode());
+        }
+    }
 }
 
 test "statement environments restore nested bindings and overwrites without allocation" {
