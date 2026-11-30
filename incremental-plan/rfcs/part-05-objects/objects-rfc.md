@@ -8,7 +8,7 @@
 - **Parent:** none
 - **Base:** `arm32/encoder` (`f95f603d3d`), on `isa-word-size`
   (`215b478e6f`, upstream PR 12983), on upstream `43e1ac99ee`. Goes
-  upstream inside the one collapsed PR for parts 4 to 17 (see the README).
+  upstream inside the one collapsed PR for parts 4 to 18 (see the README).
 - **Head:** `94e6dc82c2`
 
 ## Abstract
@@ -30,7 +30,7 @@ aarch64 objects before and after guards D3.
 
 ## Problem
 
-Part 6's code generator produces A32 code with relocations, and part 14
+Part 6's code generator produces A32 code with relocations, and part 15
 links it into programs. Between them, the code has to become an object
 file a linker accepts. Today's writer (`src/backend/dev/object/elf.zig`)
 writes only ELF64 for x86_64 and aarch64: `Elf64_*` structures, `SHT_RELA`,
@@ -39,7 +39,7 @@ and machine numbers 62 and 183. `Relocation.zig` has no arm32 kinds, and
 
 Without part 5, part 6 has nowhere to put its output, and the first time
 the ELF32 layout, the relocation types or the REL addends are checked is
-when part 14 links a whole program, where a wrong field shows up as a
+when part 15 links a whole program, where a wrong field shows up as a
 linker error or a crash with many possible causes.
 
 ### Breakages you can run
@@ -65,7 +65,7 @@ encoder and this writer and links it with `zig cc` (D2).
 ## What this enables
 
 - **Follows directly:** part 6 writes its code and relocations through
-  this writer; part 14 links them into programs.
+  this writer; part 15 links them into programs.
 - **Follows directly:** debuggers and `addr2line` read 32-bit line
   tables, because DWARF addresses match the target width.
 - **Possible later, not planned:** other 32-bit ELF targets (for example
@@ -129,7 +129,7 @@ encoder and this writer and links it with `zig cc` (D2).
 - **Not in part 5:** `ObjectFileCompiler.supportsTarget` and the
   word-sized descriptor writes (the reference's other `ObjectFileCompiler`
   changes) gate whether the dev backend serves arm32; they belong with
-  part 6 or 14, where arm32 is first compiled.
+  part 6 or 15, where arm32 is first compiled.
 
 ### Alternatives considered
 
@@ -145,23 +145,23 @@ encoder and this writer and links it with `zig cc` (D2).
 
 - **Status:** Accepted
 - **Context:** `applyRelocationsWithContext` patches code in memory for
-  `HostSplice` (part 15's host) and `machine_code_shim`. The reference adds a
+  `HostSplice` (part 16's host) and `machine_code_shim`. The reference adds a
   `comptime isa: Isa` argument and an arm32 prong, but `Isa.arm32` comes in
   part 6.
 - **Alternatives:**
   1. Part 5 covers the object path only (writer, relocation kinds,
      DWARF); in-memory patching for arm32, with its `Isa` argument, comes
-     with part 15, the first part that runs arm32 code in-process.
+     with part 16, the first part that runs arm32 code in-process.
      Implications: about 120 fewer lines here; part 5 does not touch
      upstream's patcher.
   2. Part 5 adds the `isa` argument now for x86_64 and aarch64, replacing
-     the byte-guessing; part 15 adds the arm32 prong. Implications: a fix
+     the byte-guessing; part 16 adds the arm32 prong. Implications: a fix
      upstream may like on its own (AGENTS.md's no-heuristics rule), but
      it is not about objects and grows this PR's review.
   3. Move part 5 after part 6. Implications: part 6 then has no object
      writer for its tests.
 - **Recommendation:** Alternative 1, and offer alternative 2's fix to
-  upstream separately when part 15 nears.
+  upstream separately when part 16 nears.
 - **Outcome:** first alternative 2, then alternative 4 (below), because
   alternative 2 was already upstream. `69b0808e11` gave every function
   relocation an explicit `FunctionRelocationKind`, and data relocations
@@ -171,9 +171,9 @@ encoder and this writer and links it with `zig cc` (D2).
   problem alternatives 1 to 3 solve is gone. Two new alternatives:
   4. Part 5 adds the arm32 kinds with their in-memory patch functions and
      unit tests. Implications: about 120 lines nothing calls in-process
-     until part 15; each kind is complete in one place.
+     until part 16; each kind is complete in one place.
   5. Part 5 adds the kinds, and the patcher's arm32 prongs are
-     `unreachable` until part 15. Implications: about 120 lines smaller,
+     `unreachable` until part 16. Implications: about 120 lines smaller,
      but a placeholder reachable as soon as an arm32 relocation is
      patched in-process.
   Accepted: alternative 4.
@@ -192,19 +192,19 @@ encoder and this writer and links it with `zig cc` (D2).
   COFF as invariants, since arm32 objects are only ELF, and `RunImage`
   returning `error.UnsupportedDevRunRelocation`, as it does for
   `local_data`. `HostSplice` and `machine_code_shim` do not change; part
-  15 starts feeding them arm32 code.
+  16 starts feeding them arm32 code.
 
 ### D2. How the link smoke test is written
 
 - **Status:** Accepted
 - **Context:** the reference uses Python and the dropped `elf32_reader.py`,
-  and runs the program under qemu. Upstream CI has no qemu until part 14's
+  and runs the program under qemu. Upstream CI has no qemu until part 15's
   lane.
 - **Alternatives:**
   1. A Zig build step `run-check-arm32-link-smoke`: a small Zig program
      builds the object with `Emit` and `ElfWriter`, checks the header,
      flags and attributes with `std.elf`, and links it with `zig cc -target
-     arm-linux-musleabihf` and a C `main`. No run; part 14's qemu lane runs
+     arm-linux-musleabihf` and a C `main`. No run; part 15's qemu lane runs
      it. A minici job in the source lane. Implications: no Python; linking
      already proves the relocation types and REL addends are accepted.
   2. Port the reference's Python script, as a `primary_host` job (Linux
@@ -218,7 +218,7 @@ encoder and this writer and links it with `zig cc` (D2).
   well.
 - **Outcome:** Alternative 1, with the unit tests.
 - **Consequences:** the smoke program's run (does it print and return
-  42?) waits for part 14; the step's placement must be checked like part
+  42?) waits for part 15; the step's placement must be checked like part
   4's (it needs only Zig and the source tree). After linking, the step
   also reads the executable with `std.elf` and checks the `bl` lands on
   its callee and the `movw`/`movt` pair on its data symbol (X-8), so a
@@ -324,13 +324,13 @@ encoder and this writer and links it with `zig cc` (D2).
 
 - **Likelihood:** Medium
 - **Impact:** Medium
-- **How we'd notice:** part 14's qemu lane runs the smoke program; before
+- **How we'd notice:** part 15's qemu lane runs the smoke program; before
   that, the smoke step's check of the linked `bl` and `movw`/`movt`
   targets (D2) catches wrong relocations, but not wrong code.
 - **Mitigation:** run the smoke program by hand under qemu on each
   commit (not in CI).
 - **If it happens:** fix in part 5's branch if it is still open,
-  otherwise in part 14.
+  otherwise in part 15.
 
 ### R3. Upstream moves the writer first
 

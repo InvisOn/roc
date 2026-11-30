@@ -8,7 +8,7 @@
 - **Fork PR:** [#13](https://github.com/InvisOn/roc/pull/13), base `isa-word-size`
 - **Parent:** none
 - **Base:** `isa-word-size` (`215b478e6f`, upstream PR 12983, which now
-  holds the register seams) on upstream `43e1ac99ee`. Parts 4 to 17 are
+  holds the register seams) on upstream `43e1ac99ee`. Parts 4 to 18 are
   collapsed into one upstream PR once all of them pass (see the README).
 - **Head:** `f95f603d3d` (seven commits, pushed; see "Outcome")
 
@@ -29,7 +29,7 @@ commit to show it. Eight decisions: how a target would choose Thumb later
 generated and checked in), the ELF reader the oracle needs (D4, overtaken:
 the Zig tool reads the object itself), the encoder's `CC` namespace (D5, left to part 6), what
 the coverage check counts (D6, every emitting method) and whether NEON
-waits for part 16 (D7, yes, except the three vector moves part 6 needs)
+waits for part 17 (D7, yes, except the three vector moves part 6 needs)
 and where the oracle's build step runs in CI (D8, in `minici`).
 
 ## Problem
@@ -96,7 +96,7 @@ file; the third runs the generated tests.
 - **Possible later, not planned:** the same oracle shape for x86_64 and
   aarch64 (LLVM assembles both), replacing hand-written expected bytes.
 - **Possible later, not planned:** a Thumb-2 encoder for ARMv7-M (the
-  follow-up after part 17) gets its own `Emit` and its own oracle list,
+  follow-up after part 18) gets its own `Emit` and its own oracle list,
   with the same tool.
 
 ## Background
@@ -175,7 +175,7 @@ file; the third runs the generated tests.
   because the point of an independent check is that the bytes do not come
   from the encoder's author.
 - **Encode Thumb now, beside A32.** Rejected because Thumb is out of the
-  committed plan (thumb review); the ARMv7-M follow-up comes after part 17.
+  committed plan (thumb review); the ARMv7-M follow-up comes after part 18.
 
 ## Decisions
 
@@ -298,12 +298,12 @@ file; the third runs the generated tests.
   `MemForm`).
 - **Consequences:** part 4 can enforce it from the first commit.
 
-### D7. Whether NEON waits for part 16
+### D7. Whether NEON waits for part 17
 
 - **Status:** Accepted (2026-11-21)
 - **Context:** the reference encoder includes 22 NEON emitters and about
   300 lines of NEON enums. Most are used only by the shared driver's SIMD
-  lowering (part 16). Three are used by the reference's `arm32/CodeGen.zig`
+  lowering (part 17). Three are used by the reference's `arm32/CodeGen.zig`
   outside SIMD: `vld1Q`, `vst1Q` and `neonLogicQ(.vorr, ...)`, for the
   128-bit vector-register load, store and move that upstream's driver asks
   of every code generator (`emitLoadStackV128`, `emitStoreStackV128`,
@@ -312,16 +312,16 @@ file; the third runs the generated tests.
 - **Alternatives:**
   1. Part 4 brings integer, branch, memory, stack, VFP and the three
      vector moves (with the Q registers); the rest of NEON comes with part
-     16. Implications: about 500 fewer lines here (emitters, enums, oracle
+     17. Implications: about 500 fewer lines here (emitters, enums, oracle
      lines, generated tests); no code without a user for seven parts.
   2. Everything now, as the plan's title says. Implications: the encoder
      is complete in one review.
 - **Recommendation:** Alternative 1.
-- **Consequences:** the plan's row 4 becomes "A32/VFP encoder"; part 16
+- **Consequences:** the plan's row 4 becomes "A32/VFP encoder"; part 17
   grows by the rest of the NEON encoder and its oracle lines.
 - **Outcome (E-7 A, 2026-11-21):** a dedicated `vmovQ` (`VORR Qd, Qm,
   Qm`, the assembler's `vmov qD, qM`) instead of `neonLogicQ`; `NeonLogic`
-  and `neonLogicQ` come with part 16, and part 6 calls `vmovQ` where the
+  and `neonLogicQ` come with part 17, and part 6 calls `vmovQ` where the
   reference calls `neonLogicQ(.vorr, ...)`. The NEON emitters share
   `VfpField` with VFP; there is no `NeonField`.
 

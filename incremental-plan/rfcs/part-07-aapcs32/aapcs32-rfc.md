@@ -24,7 +24,7 @@ classification lives (D1, recommended: `layout/abi/arm32.zig`, beside
 aarch64's and x86_64's), how I128, U128 and Dec cross the C ABI (D2,
 16-byte composites), whether the LLVM backend's arm32 hosted calls are
 fixed here (D3, no), where the ABI shape tests that run programs go (D4,
-parts 8 to 13) and how `CallBuilder` takes a 64-bit argument on arm32 (D5, from
+parts 8 to 14) and how `CallBuilder` takes a 64-bit argument on arm32 (D5, from
 memory only until part 9). x86_64 and aarch64 output must not change.
 
 ## Problem
@@ -57,16 +57,16 @@ part 7 is one of the two places to spend an ultrareview):
 
 ### Breakages you can run
 
-Nothing can be run: no arm32 program is built before part 13. What can be
+Nothing can be run: no arm32 program is built before part 14. What can be
 shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
 `.arm32_aapcs_vfp`, and `CallingConvention.zig` has 15 arms of
 `@compileError("arm32: ... is not written yet")` on `8fdc7c8868`.
 
 ## What this enables
 
-- **Follows directly:** parts 8 to 13's hosted calls, builtin calls and entry
+- **Follows directly:** parts 8 to 14's hosted calls, builtin calls and entry
   wrappers, which go through `CallBuilder` and the classifier.
-- **Follows directly:** part 15's host trampoline on an arm32 host, which
+- **Follows directly:** part 16's host trampoline on an arm32 host, which
   asks the same classifier.
 - **Possible later, not planned:** the LLVM backend's arm32 hosted calls,
   which panic today, could use the same `layout.abi.Target.arm32` (D3).
@@ -130,7 +130,7 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
      `Target` names arm32 (the LLVM backend's and the wasm code's
      included). The host trampoline and the CLI choose their `Target`
      from the CPU architecture and still reject arm; they get arm32 in
-     parts 8 to 13 and 15 (N-57).
+     parts 8 to 14 and 16 (N-57).
   2. **The classification in `arm32/Call.zig`, called only by the dev
      backend.** Implications: two classifiers that can disagree.
 - **Recommendation:** Alternative 1.
@@ -174,18 +174,18 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
 - **Status:** Accepted (2026-11-28)
 - **Context:** the plan put `test/fx/abi_call_shapes.roc` (each AAPCS32
   shape across the host boundary) and the nested struct probe in part 7.
-  Q-5 moved whole programs to part 13.
+  Q-5 moved whole programs to part 14.
 - **Alternatives:**
-  1. **Part 13, with the first arm32 programs; part 7 tests the
+  1. **Part 14, with the first arm32 programs; part 7 tests the
      classifier's placements and `CallBuilder`'s bytes.** Implications:
      the shapes are pinned now at the level part 7 can reach, and run end
      to end as soon as programs do.
-  2. **Part 14, with the CI lane.** Implications: later still.
+  2. **Part 15, with the CI lane.** Implications: later still.
 - **Recommendation:** Alternative 1.
 - **Consequences:** the wide-values RFC lists the shape tests. **Changed
   2026-11-29 (the wide-values RFC's D4):** the C shape tests and the nested struct
-  probe run in part 13's linked-object test; the `fx` program moves to
-  part 14, where the `fx` platform gets its arm32 entry.
+  probe run in part 14's linked-object test; the `fx` program moves to
+  part 15, where the `fx` platform gets its arm32 entry.
 
 ### D5. How `CallBuilder` takes a 64-bit argument on arm32
 
@@ -210,7 +210,7 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
 
 The placements are pinned by tests written from the AAPCS32 text, not by a
 C compiler. Mitigation: each rule's test names its AAPCS32 rule (C.3, C.5,
-back-filling, B.4 for results), and part 13's shape tests compare with
+back-filling, B.4 for results), and part 14's shape tests compare with
 `zig cc`-compiled C on qemu and the Pis.
 
 ### R2. The shared classifier's 64-bit paths move
@@ -262,7 +262,7 @@ oracle.
     removed as redundant: alignment already keeps a 64-bit integer whole.
   - N-56: a test that `cAbi()` returns `.arm32` for the arm32 ABI.
   - N-57: the host trampoline and the CLI still reject arm; they get arm32
-    in parts 8 to 13 and 15 (D1's text was fixed).
+    in parts 8 to 14 and 16 (D1's text was fixed).
   - N-58: byte tests for a memory source whose base is a destination
     register, and for an absolute call with an `sp` move through r12.
   - N-59: `vfp_used` is `u16` on arm32 and `void` on 64-bit targets.

@@ -11,9 +11,9 @@
 
 ## Abstract
 
-This RFC covers parts 8 to 13. They make the shared driver compile for a
+This RFC covers parts 8 to 14. They make the shared driver compile for a
 4-byte word, and fill the driver's unwritten arm32 arms except SIMD
-(part 16) and the arms for an arm32 host (part 15). They give every 64-bit and 128-bit value a
+(part 17) and the arms for an arm32 host (part 16). They give every 64-bit and 128-bit value a
 representation on 32-bit registers, then let the arm32 targets reach the
 dev backend. The recommended design keeps a 64-bit value in memory and
 loads it into a register pair only inside one operation (D1), and keeps a
@@ -29,7 +29,7 @@ exist, but the driver cannot be compiled for arm32:
 - `LirCodeGen.zig:380` asserts an 8-byte word in every instantiation.
 - 189 arm32 arms are `@compileError`s. About 25 are in functions whose
   names contain `simd` or `vector`. This is a name match, not a final
-  list of part 16's arms.
+  list of part 17's arms.
 - `wide64_width` (280 uses), `scalar_width` (147) and `scalar_bits` (43)
   are compile errors on a 4-byte word: 470 uses in 78 functions. The most
   are in `generateLowLevel` (68), `generateIntBinop` (41) and
@@ -54,9 +54,9 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 
 ## What this enables
 
-- **Follows directly:** arm32 object files from real Roc programs. Part 14
-  can link them with its platforms and run them in its CI lane, part 15 can
-  run the same code in-process, and part 16 has a driver to add NEON to.
+- **Follows directly:** arm32 object files from real Roc programs. Part 15
+  can link them with its platforms and run them in its CI lane, part 16 can
+  run the same code in-process, and part 17 has a driver to add NEON to.
 - **Possible later, not planned:** another 32-bit instruction set could
   reuse the split between one-word and wider values.
 
@@ -120,8 +120,8 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
    PR would be too large to review (D7).
 5. **Plan order** (Q-5): 6, 7, 10, 8, 9, 11, 12. **There is a conflict:**
    the README lifts the assert only together with arm32 tests running in
-   CI, but the CI lane is in part 14 and the eval corpus on arm32 is in
-   part 15 (D4).
+   CI, but the CI lane is in part 15 and the eval corpus on arm32 is in
+   part 16 (D4).
 
 ### Alternatives considered
 
@@ -204,48 +204,48 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 
 - **Status:** Accepted (2026-11-29)
 - **Context:** byte tests cannot show that a whole program is right. The
-  README asks for eval cases in CI, but parts 14 and 15 come later. The
-  `fx` platform has no arm32 entry until part 14, so part 7's D4 shape
-  tests cannot run through it in parts 8 to 13 either. `qemu-arm-static` is
+  README asks for eval cases in CI, but parts 15 and 16 come later. The
+  `fx` platform has no arm32 entry until part 15, so part 7's D4 shape
+  tests cannot run through it in parts 8 to 14 either. `qemu-arm-static` is
   installed on the desktop.
 - **Alternatives:**
-  1. **A linked-object test in part 13:** build LIR procedures into an
+  1. **A linked-object test in part 14:** build LIR procedures into an
      arm32 object, link it with a small C host through the pinned
      `zig cc`, and run it under qemu. It covers every kind of site in the
      step 6 table, and C calls for each AAPCS32 shape. The full `fx` and
-     eval runs follow in parts 14 and 15. Implications: a new test
-     harness that needs qemu to run, so in part 13 it is a required local
-     check. Part 14 adds it to CI.
-  2. **Move part 14's platform entries, runtime files and qemu lane into
-     part 13.** Implications: real Roc programs and CI sooner, but part
-     13 grows and takes on part 14's runtime-file decision. The eval
-     corpus still needs part 15.
+     eval runs follow in parts 15 and 16. Implications: a new test
+     harness that needs qemu to run, so in part 14 it is a required local
+     check. Part 15 adds it to CI.
+  2. **Move part 15's platform entries, runtime files and qemu lane into
+     part 14.** Implications: real Roc programs and CI sooner, but part
+     14 grows and takes on part 15's runtime-file decision. The eval
+     corpus still needs part 16.
   3. **Select arm32 after byte tests only.** Implications: the smallest
      change, but a wrong sequence could reach users unseen, and it breaks
      the README's rule.
 - **Recommendation:** Alternative 1. It proves generated code early
   without changing the part order.
 - **Consequences:** the README's "in CI" condition becomes "the local
-  qemu test in part 13, CI in part 14, the eval corpus in part 15". Part 7's
+  qemu test in part 14, CI in part 15, the eval corpus in part 16". Part 7's
   D4 changes: the C shape tests run through this harness, and the `fx`
-  program moves to part 14. This is weaker than the current rule until
-  part 14 lands; the owner approved that on 2026-11-29. No run on the
+  program moves to part 15. This is weaker than the current rule until
+  part 15 lands; the owner approved that on 2026-11-29. No run on the
   Pis is part of this decision.
 
-### D5. What SIMD does between parts 13 and 16
+### D5. What SIMD does between parts 14 and 17
 
 - **Status:** Accepted (2026-11-29)
 - **Context:** `generateLowLevel` chooses the operation at run time, so
   compiling it also compiles its SIMD calls. SIMD compile errors would
   stop every arm32 build, not just programs that use SIMD. The README
-  expects SIMD cases to be known failures until part 16.
+  expects SIMD cases to be known failures until part 17.
 - **Alternatives:**
   1. **Report an error when a program uses SIMD on arm32.** The build
      returns a specific unsupported-operation error, which the CLI shows
-     to the user. Implications: other programs build, and part 14's
+     to the user. Implications: other programs build, and part 15's
      known failures are real results. It needs a small error path
-     through the driver and the object compiler, which part 16 removes.
-  2. **Land part 16's SIMD before turning arm32 on.** Implications: no
+     through the driver and the object compiler, which part 17 removes.
+  2. **Land part 17's SIMD before turning arm32 on.** Implications: no
      temporary error path, but it changes Q-5 and delays the first
      programs.
   3. **Use `unreachable` for the SIMD arms.** Rejected here because a
@@ -278,7 +278,7 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   stay compile errors on a 4-byte word, so Zig finds missed uses in the
   code it analyzes.
 
-### D7. How to split the wide-values work (parts 8 to 13)
+### D7. How to split the wide-values work (parts 8 to 14)
 
 - **Status:** Accepted (2026-11-29)
 - **Context:** the work is too large for one review, but the families
@@ -291,17 +291,18 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
      - **Part 9, 64-bit values:** integer and float-bit operations,
        conversions, 64-bit call arguments, and division calls for 32-bit
        and 64-bit integers.
-     - **Part 11, 128-bit values:** I128, U128 and Dec.
-     - **Part 12, collections and dynamic values:** remaining list, string,
+     - **Parts 11 and 12, 128-bit values:** I128, U128 and Dec, and the
+       functions that first compile after them.
+     - **Part 13, collections and dynamic values:** remaining list, string,
        zero-size-list, reference-counting and dynamic-value paths, with
        the 20-byte field entries.
-     - **Part 13, turn arm32 on:** the SIMD error (D5), the 32 MiB error, the
+     - **Part 14, turn arm32 on:** the SIMD error (D5), the 32 MiB error, the
        linked tests (D4), the target switch, and every exhaustive switch
        or CLI path that the new target reaches.
 
      Implications: each PR has one subject and byte tests. Some shared
      functions, such as `generateLowLevel`, cannot be compiled whole
-     until part 13, so tests before then call their helpers.
+     until part 14, so tests before then call their helpers.
   2. **Two PRs: all lowering, then the target switch.** Implications:
      fewer branches and oracle runs, but the first PR would be at least
      as large as the reference's 2,396 added lines for this work, plus
@@ -312,7 +313,7 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 - **Changed by part 8's D3 (2026-11-29):** 15 functions cannot be compiled for
   arm32 in part 8. Their plumbing sites, including call results, returns,
   procedures, tail calls and entry wrappers, go to the PR where each
-  function first compiles (part 11, part 12 or part 13). `part-08-plumbing-rfc.md` lists
+  function first compiles (part 12, part 13 or part 14). `part-08-plumbing-rfc.md` lists
   them.
 - **Changed by N-100 (2026-11-29):** the 64-bit work is two parts, 9 and
   10, because of its size. Part 10 has unary operations, bit counts,
@@ -320,13 +321,16 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 - **Changed by part 9's D1 and N-94 (2026-11-29):** part 9 takes
   `storeWideScalarToStackOffset` from part 11. Part 11 takes
   `generateIntTryConversion`, `emitCheckedSignedLowestValue`,
-  `generateNumAbs`, `generateAbsDiff` and the hashing functions from
-  part 9. `part-09-10-wide64-rfc.md` has the reasons and the unmarked entries that
-  move. Part 14 must check that real arm32 links provide the `__aeabi_*`
+  `generateNumAbs` and `generateAbsDiff` from part 9, and part 12 takes
+  the hashing functions. `part-09-10-wide64-rfc.md` has the reasons and the unmarked entries that
+  move. Part 15 must check that real arm32 links provide the `__aeabi_*`
   functions part 9 calls (part 9's D4, N-95).
+- **Changed by part 11's D5 (2026-11-30):** the 128-bit work is two
+  parts. Part 11 has 128-bit values and Dec. Part 12 has hashing, call
+  results and entry points. Older counts for part 11 cover both.
 - **Consequences:** each PR gets its own step RFC with a site list and a
   measured size before code starts. Part 8's step RFC assigns all 189 arms
-  and 470 width uses to a PR, part 15 or part 16. These are only marked
+  and 470 width uses to a PR, part 16 or part 17. These are only marked
   sites. `unmarked-sites.tsv` lists the other problems found so far, and
   each later step RFC checks its own functions for more. If one PR is too large,
   its step RFC can propose a split without renumbering the others.
@@ -353,11 +357,11 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   state each sequence's most live registers in its step RFC.
 - **If it happens:** change that sequence. Do not add a fallback.
 
-### R3. A function is never compiled for arm32 before part 13
+### R3. A function is never compiled for arm32 before part 14
 
 - **Likelihood:** High
 - **Impact:** Medium (late work)
-- **How we'd notice:** part 13's full driver build. Zig does not check methods
+- **How we'd notice:** part 14's full driver build. Zig does not check methods
   that no test uses.
 - **Mitigation:** each step RFC lists its functions, and its tests must
   use each one that can be compiled by then.
@@ -366,11 +370,11 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 ### R4. Dynamic values have almost no reference code
 
 - **Likelihood:** High
-- **Impact:** Medium (part 12's size is unknown)
-- **How we'd notice:** part 12's site list.
-- **Mitigation:** measure part 12 early, in part 8's step RFC, and test layouts
+- **Impact:** Medium (part 13's size is unknown)
+- **How we'd notice:** part 13's site list.
+- **Mitigation:** measure part 13 early, in part 8's step RFC, and test layouts
   against the runtime's own target-width functions.
-- **If it happens:** split part 12 before code starts.
+- **If it happens:** split part 13 before code starts.
 
 ### R5. 64-bit output changes
 
@@ -385,14 +389,14 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 - **Each commit:** the README's check list, with new files added by
   `git add -N` first, `zig fmt --check ci build.zig src`, the `source`
   shard and the relative oracle.
-- **Parts 8 to 12:** byte tests that use `LirCodeGen(.arm32_aapcs_vfp)`
+- **Parts 8 to 13:** byte tests that use `LirCodeGen(.arm32_aapcs_vfp)`
   directly. The test list names each function that the tests compile.
 - **Part 9 and part 11 edge cases:** zero, all ones, carries and borrows between
   words, signed minimum and maximum, shifts by 0, 31, 32, 33 and 63,
   overflow in each mode, division by zero, signed minimum divided by -1,
   and NaN bits. 128-bit values also test each word boundary and a
   wrapping multiply that overflows.
-- **Part 13:** the linked tests under qemu cover every row of the step 6
+- **Part 14:** the linked tests under qemu cover every row of the step 6
   table and compare C calls with `zig cc`-compiled C. They check that the
   SIMD and branch-range errors are reported, and the full arm32 driver
   build shows that no needed compile error is left.

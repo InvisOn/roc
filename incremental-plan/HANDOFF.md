@@ -236,7 +236,7 @@ one's "How to test".
   7 at upstream `26436de489`; the reference recorded the same in
   `projects/big/arm32-dev-backend-issues.md` and built ReleaseFast or
   ReleaseSafe runners instead, as step 7 now does (ReleaseSafe). Matters
-  for parts 6 and 15, where a Debug runner on the device would give the
+  for parts 6 and 16, where a Debug runner on the device would give the
   best diagnostics. Things to look at: function sections (so the linker
   can place thunks between functions), building the runner without LLVM
   for a device run, and what upstream's cross-compile CI lane does. (Not
@@ -277,7 +277,7 @@ one's "How to test".
       with the owner's OK).
     - FPU: soft-float for all floats (M3 baseline), hardware F32 (M4F),
       or hardware F64 (M7).
-    - Tests: no host path (part 15 does not apply), so the eval corpus
+    - Tests: no host path (part 16 does not apply), so the eval corpus
       runs as linked programs under qemu's system emulator (for example
       the `mps2-an385` Cortex-M3 board) with semihosting for output and
       exit code.

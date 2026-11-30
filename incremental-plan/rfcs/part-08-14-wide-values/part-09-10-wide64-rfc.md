@@ -51,13 +51,13 @@ result would be wrong:
 None of these has been run, because the driver's arm32 code for them does
 not exist yet. Problem 1 comes from reading the code, and the reference's
 code supports it: it uses the flags for 32-bit values. Each commit adds
-byte tests for the problems it fixes. Part 13's linked tests run the code.
+byte tests for the problems it fixes. Part 14's linked tests run the code.
 
 ## What this enables
 
 - **Follows directly:** part 11 builds its 128-bit operations from the same
   add, subtract and compare instructions, and uses the same calls for
-  division. Part 12 uses the 64-bit loads, stores and call results.
+  division. Part 13 uses the 64-bit loads, stores and call results.
 - **Possible later, not planned:** nothing else.
 
 ## Background
@@ -80,7 +80,7 @@ This is a name-based estimate, from the same kind of call graph as part 8's.
 A real build must confirm it.
 
 - **Six functions with marked sites need part 11 code:** `generateLowLevel`,
-  which part 13 compiles whole, and the five below.
+  which part 14 compiles whole, and the five below.
   - `generateIntBinop` (3 arms, 41 uses) reaches
     `storeWideScalarToStackOffset` when it binds an overflow result.
   - `generateIntTryConversion` (7 uses),
@@ -130,7 +130,7 @@ that a real Roc program links (D4).
 
 **Where they come from:** `build.zig` builds a compiler-rt object for the
 default platform on some targets, but its cross-target lists have no
-arm32 entry. arm32's platforms and runtime files come in part 14. No real
+arm32 entry. arm32's platforms and runtime files come in part 15. No real
 arm32 link has been checked (N-95, D4).
 
 **Float to integer:** wrapping conversions (`callFloatToIntWrap`) call
@@ -189,7 +189,7 @@ This is over 1,400 lines, so the work is two parts, 9 and 10 (N-100, option 1,
 The counts include N-101 (option 1, 2026-11-30).
 `normalizeIntegerWidthInReg`'s 6 uses moved from part 10 to part 9, because
 commit 2 uses it. They also include N-108 (option 1, 2026-11-30). The
-three uses in `num_from_le_bytes_unchecked` moved from part 9 to part 12.
+three uses in `num_from_le_bytes_unchecked` moved from part 9 to part 13.
 N-114 (option 1, 2026-11-30) moved 128-bit negation and bitwise not, 1
 arm and 6 uses, from part 10 to part 11.
 `generateLowLevel` has sites in both. "Part 9" elsewhere in this RFC
@@ -252,7 +252,9 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
 - **Recommendation:** Alternative 1. It moves one function to part 9 and
   keeps `generateIntBinop`'s code and tests together.
 - **Consequences:**
-  - **The hashing functions all move to part 11 (N-94, option 1).**
+  - **The hashing functions all move to part 12 (N-94, option 1).** It
+    was part of part 11 until part 11's D5, so the part 11 counts here
+    cover both.
     `generateHasherLowLevel` already compiles on 64-bit targets, so it
     must change together with `callHasherWriteU64` and
     `callHasherWriteBits`. `hasherStateReg` returns one register, which
@@ -303,7 +305,7 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
     miss it for 65536 * 32768.
   - Tests include the U32 and I32 limits, U16 65535 * 65535, the I16
     minimum times itself, and I32 -1 * 1 and 65536 * 32768. Byte tests
-    check the generated code, and part 13's linked tests check the results.
+    check the generated code, and part 14's linked tests check the results.
 
 ### D3. How 64-bit shifts and multiplies work
 
@@ -332,7 +334,7 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
   - Byte tests cover shift counts held in a register. They show that the
     generated code masks the count, not that each count gives the right
     result.
-  - **Part 13's linked tests run each kind of shift with counts 0, 31, 32,
+  - **Part 14's linked tests run each kind of shift with counts 0, 31, 32,
     33, 63 and 64.** They also run checked multiplies just inside and
     just past the limits.
   - A test checks how many registers the checked multiply uses. Callers
@@ -369,13 +371,13 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
     eight functions, and link a small test object directly against it.
     This does not show that a real Roc program links. If it fails, the
     owner decides again.
-  - **Part 14's check:** show that the default platform, and platforms
+  - **Part 15's check:** show that the default platform, and platforms
     with their own host, provide all eight functions in real arm32
-    links. Part 13's `zig cc` test does not count, because Zig can add
+    links. Part 14's `zig cc` test does not count, because Zig can add
     compiler-rt itself. If a platform does not provide them, the owner
-    decides again. Part 13 turns arm32 on before this check.
+    decides again. Part 14 turns arm32 on before this check.
   - Object and shim code use relocations. Running the code in the
-    compiler's own process is part 15's work. **Part 9 must not add an
+    compiler's own process is part 16's work. **Part 9 must not add an
     arm32 path there that uses an address from the wrong machine.** Its
     step design must say what that path does and how it compiles.
   - One helper makes the calls. **It does not save live general
@@ -425,11 +427,11 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
     returns a pointer and stays one word, like a call that returns a Bool
     (N-96).
   - Hash states and U64 hash results are always two words, even when the
-    hashed value is narrower. Part 11 uses this step's helpers for them
+    hashed value is narrower. Part 12 uses this step's helpers for them
     (N-94).
   - If checking shows that a call belongs to another PR, its entry moves
     and the change is recorded.
-  - Part 11's `saveCallReturnValue` uses the same result helper.
+  - Part 12's `saveCallReturnValue` uses the same result helper.
 
 ### D6. How bit counts and F64 bits work
 
@@ -462,7 +464,7 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
 
 - **Likelihood:** Medium
 - **Impact:** High
-- **How we'd notice:** D2's byte tests, and part 13's linked tests with
+- **How we'd notice:** D2's byte tests, and part 14's linked tests with
   values at the limits.
 - **Mitigation:** choose flags or a range check in one helper, and read
   the flags before anything can change them.
@@ -471,12 +473,12 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
 
 ### R2. The `__aeabi_*` functions are missing when linking
 
-- **Likelihood:** Unknown until part 14's check
+- **Likelihood:** Unknown until part 15's check
 - **Impact:** High
 - **How we'd notice:** part 9's check shows whether Zig's compiler-rt has
-  the functions. Only part 14's check shows whether real links have them,
-  and that comes after part 13 turns arm32 on.
-- **Mitigation:** part 14 must check the default platform and platforms
+  the functions. Only part 15's check shows whether real links have them,
+  and that comes after part 14 turns arm32 on.
+- **Mitigation:** part 15 must check the default platform and platforms
   with their own host (D4).
 - **If it happens:** ask the owner to choose again. Do not add a
   fallback.
@@ -523,7 +525,7 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
   - sign and zero extension, wrapping and integer-to-float conversions,
     with different high and low words;
   - bit counts, F32 and F64 arithmetic, and F64 NaN bits;
-  - all five float comparisons for F32 and F64. Part 13's linked tests run
+  - all five float comparisons for F32 and F64. Part 14's linked tests run
     each one with NaN on the left, on the right and on both sides
     (N-99);
   - 64-bit arguments that need a register pair, skip a register or go on
@@ -534,7 +536,7 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
   remainder.
 - **Limits of byte tests:** they compare instructions with the expected
   ones. **They do not show that those instructions give the right
-  answer.** Part 13's linked tests under qemu run the edge cases above and
+  answer.** Part 14's linked tests under qemu run the edge cases above and
   those in the branch RFC, before any target selects arm32.
 - **Each commit:** the README's check list, with `git add -N` first for
   new files, `zig fmt --check ci build.zig src`, the `source` shard and
@@ -564,7 +566,7 @@ The order is:
 
    No unit test can check that `list_owned_unique` and
    `list_slack_unique` keep both result words, because
-   `generateLowLevel` does not compile for arm32 before part 13. **Part 13's
+   `generateLowLevel` does not compile for arm32 before part 14. **Part 14's
    linked tests must run both.**
 3. Add the word and 64-bit add, subtract, multiply, shift, bitwise and
    compare code, with their overflow checks (D2 and D3). **Committed as
@@ -577,7 +579,7 @@ The order is:
    - N-106: `addSubOverflowCond` lists every operation, and a multiply
      there is an invariant error.
    - N-107: byte tests cover the first limit of the U8, U16, I8 and I16
-     crash checks. **Part 13's linked tests must cover both limits.**
+     crash checks. **Part 14's linked tests must cover both limits.**
 
    The generated code for 21 sequences each for U64 and I64 ran under
    qemu on the desktop. All 883,008 cases were right. This does not
@@ -592,16 +594,16 @@ The order is:
      which may not fit in 32 bits. They now generate object code. **An
      arm32 test that emits a call or a crash must use object mode.**
    - N-111 (option 1): native execution of an `__aeabi_*` call is an
-     invariant error until part 15. **Nothing may select native
-     execution for arm32 before part 15, including part 13.**
+     invariant error until part 16. **Nothing may select native
+     execution for arm32 before part 16, including part 14.**
    - N-112 (option 1): `emitCrashOnCond` saves SIMD locals only in the
      crash branch, but the driver records them as saved on every path.
      This was confirmed in x86_64 driver output. AArch64 shares the code
      but was not tested, and no real program has shown a wrong result.
      arm32's checked remainder and modulo can also skip the save, but
-     arm32 has no SIMD locals before part 16. The shared bug needs a
+     arm32 has no SIMD locals before part 17. The shared bug needs a
      separate upstream PR, which must also cover the arm32 skip. **It
-     must land before part 16 starts.**
+     must land before part 17 starts.**
    - N-113 (option 1): the tests also compare symbol scopes.
 
    The generated code for 64 sequences (8 operations on 8 integer types)
@@ -635,7 +637,7 @@ The order is:
    The generated code for 25 sequences ran under qemu on the desktop.
    All 764,992 cases were right, including comparisons with NaN on the
    left, the right and both sides. This does not cover builtin calls,
-   float to string, number parsing or whole Roc programs. **Part 13's
+   float to string, number parsing or whole Roc programs. **Part 14's
    linked tests must still run the NaN comparisons (N-99).** The tests
    caught all 28 deliberate mistakes.
 

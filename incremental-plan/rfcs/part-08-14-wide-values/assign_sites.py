@@ -22,7 +22,7 @@ def own(pr, names):
     for n in names.split():
         assert n not in P, n
         P[n] = pr
-own('part 16', '''materializeVectorConstant emitSimdSplatFromGeneral generateSimdGetLane
+own('part 17', '''materializeVectorConstant emitSimdSplatFromGeneral generateSimdGetLane
  generateSimdRearrange generateSimdTableLookup generateSimdConcatShift emitSimdWiden
  generateSimdMultiply generateSimdWidthChange generateSimdDot generateSimdBitmask
  generateSimdShift generateSimdRoundedShift generateSimdSum emitSimdClmulBaseline
@@ -41,7 +41,7 @@ own('part 11', '''bindPendingI128OverflowResult generateI128Binop
  emitCheckedI128SignedMinDivOverflow emitCheckedI128SignedMinRemainderZero callI128DivRem
  callI128Mod callI128Shift generateBitCount128 decScaleParts getI128Parts emitSignExtendHighReg
  generateI128Equality generateI128Comparison generateAbsDiff128 storeI128ToMem''')
-own('part 12', '''callStr1U64ToByte generateBuiltinInternalRcHelperBody emitZstListWithCapacity
+own('part 13', '''callStr1U64ToByte generateBuiltinInternalRcHelperBody emitZstListWithCapacity
  emitBoundZstCapacity emitZstListReserving emitZstListGrownBy emitZstSublist emitZstDropAt
  emitSizedCopy emitDynListItemAddr emitDynListGetUnsafe emitDynListWriteUnsafe generateDynFrameAlloc
  generateDyn generateDynElemLowLevel ensureValueOnStackForRc emitReleaseDynRegion
@@ -67,26 +67,27 @@ own('part 8', '''container boolRetReg ensureStableLocationsForStmtLocals loadAnd
  appendAssembledRelocation excerptRelocations normalizeExcerptRefSite
  normalizeExcerptCode finishImage ''')
 # part 8's D3: plumbing in functions that first compile in a later PR goes there.
-own('part 11', '''bindScalarIn generateEntrypointBodyCAbi moveToReturnRegisterWithLayout saveCallReturnValue storeResultToSavedPtr''')
-own('part 12', '''compileRcHelperCallable generateCode generateEntrypointWrapper generateTailCall maybeDrainRcHelpers''')
-own('part 13', '''compileAllProcSpecs compileProcSpec compileProcSpecsInOrder generateCAbiCall generateStmt''')
+# Part 11's D5: hashing, returns and entry points are part 12.
+own('part 12', '''bindScalarIn generateEntrypointBodyCAbi moveToReturnRegisterWithLayout saveCallReturnValue storeResultToSavedPtr''')
+own('part 13', '''compileRcHelperCallable generateCode generateEntrypointWrapper generateTailCall maybeDrainRcHelpers''')
+own('part 14', '''compileAllProcSpecs compileProcSpec compileProcSpecsInOrder generateCAbiCall generateStmt''')
 # Needs new UnitImage reference kinds, which linkers and the loader also read.
-own('part 13', 'codeRefEdges')
+own('part 14', 'codeRefEdges')
 # Needs an arm32 text relocation for a data field (N-88).
-own('part 13', 'emitRelocatableExpectSite')
+own('part 14', 'emitRelocatableExpectSite')
 # part 9's D1: these call 128-bit code. N-94: the hashing functions stay together.
-own('part 11', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumAbs generateAbsDiff
- hasherStateReg''')
+own('part 11', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumAbs generateAbsDiff''')
+own('part 12', 'hasherStateReg')
 # Functions whose sites belong to several PRs: (function, first, last, PR).
-R = [('generateLowLevel', 2034, 2034, 'part 12'), ('generateLowLevel', 2062, 2062, 'part 12'),
-     ('generateLowLevel', 2216, 2221, 'part 12'), ('generateLowLevel', 2329, 2414, 'part 12'),
+R = [('generateLowLevel', 2034, 2034, 'part 13'), ('generateLowLevel', 2062, 2062, 'part 13'),
+     ('generateLowLevel', 2216, 2221, 'part 13'), ('generateLowLevel', 2329, 2414, 'part 13'),
      ('generateLowLevel', 2749, 3054, 'part 10'), ('generateLowLevel', 3138, 3313, 'part 11'),
      # N-114: 128-bit negation and bitwise not go with part 11's 128-bit code.
      ('generateLowLevel', 4244, 4261, 'part 11'), ('generateLowLevel', 4269, 4269, 'part 10'),
      ('generateLowLevel', 4284, 4291, 'part 11'), ('generateLowLevel', 4299, 4460, 'part 10'), ('generateLowLevel', 4596, 4597, 'part 9'),
-     ('moveToReturnRegisterWithLayout', 20717, 20733, 'part 11'),
-     ('moveToReturnRegisterWithLayout', 20833, 20892, 'part 11'),
-     ('saveCallReturnValue', 19726, 19727, 'part 11')]
+     ('moveToReturnRegisterWithLayout', 20717, 20733, 'part 12'),
+     ('moveToReturnRegisterWithLayout', 20833, 20892, 'part 12'),
+     ('saveCallReturnValue', 19726, 19727, 'part 12')]
 used, hit, out = set(), set(), []
 for i, f, kind in sites:
     ranges = [r for r in R if r[0] == f and r[1] <= i <= r[2]]
@@ -102,7 +103,7 @@ with open(sys.argv[2], 'w') as o:
     o.write('line\tfunction\tkind\towner\n')
     for r in out: o.write('\t'.join(map(str, r)) + '\n')
 c = collections.Counter((pr, 'arm' if k == 'arm' else 'use') for _, _, k, pr in out)
-PRS = ['part 8', 'part 9', 'part 10', 'part 11', 'part 12', 'part 13', 'part 16']
+PRS = ['part 8', 'part 9', 'part 10', 'part 11', 'part 12', 'part 13', 'part 14', 'part 17']
 for pr in PRS:
     print(f"{pr}: arms={c[pr,'arm']} uses={c[pr,'use']} functions={len({f for _, f, _, p in out if p == pr})}")
 print('total', sum(v for (p, k), v in c.items() if k == 'arm'), sum(v for (p, k), v in c.items() if k == 'use'))
@@ -122,8 +123,8 @@ need = {f: set().union(*(own_prs.get(g, set()) for g in reach(f))) for f in own_
 done = set()
 for pr in PRS:
     done.add(pr)
-    # From part 13, a SIMD operation reports an error, so it needs no part 16 code.
-    if pr == 'part 13': done.add('part 16')
+    # From part 14, a SIMD operation reports an error, so it needs no part 17 code.
+    if pr == 'part 14': done.add('part 17')
     mine = [f for f in need if pr in own_prs[f]]
     ready = sorted(f for f in mine if need[f] <= done)
     print(f"\n{pr}: {len(ready)} of {len(mine)} functions with its sites can be compiled when it is done")
@@ -133,12 +134,12 @@ for pr in PRS:
         assert not late, ("part 8's D3: first compile later", late)
 arms = collections.Counter(f for _, f, k, pr in out if k == 'arm' and pr == 'part 8')
 uses = collections.Counter(f for _, f, k, pr in out if k != 'arm' and pr == 'part 8')
-print(f"\n10a functions that compile in part 8: {len(ready_part_8)} functions, arms={sum(arms[f] for f in ready_part_8)} uses={sum(uses[f] for f in ready_part_8)}")
+print(f"\npart 8 functions that compile in part 8: {len(ready_part_8)} functions, arms={sum(arms[f] for f in ready_part_8)} uses={sum(uses[f] for f in ready_part_8)}")
 print(f"part 8 functions that first compile later: {len(late)} functions, arms={sum(arms[f] for f in late)} uses={sum(uses[f] for f in late)}")
 for f in late:
     done = set(); first = '?'
     for pr in PRS:
         done.add(pr)
-        if pr == 'part 13': done.add('part 16')
+        if pr == 'part 14': done.add('part 17')
         if need[f] <= done: first = pr; break
     print(f"  {f}: arms={arms[f]} uses={uses[f]} first compiles in {first}; needs {' '.join(sorted(need[f]))}")
