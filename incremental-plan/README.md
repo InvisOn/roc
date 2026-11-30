@@ -918,20 +918,28 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   number-parsing test checks that registers are freed). The check list,
   `zig fmt` and the `source` shard passed, and 884 backend tests passed.
   Part 10 adds 1,310 lines and removes 317. Commit 6's oracle against
-  `b7e9c1cce1` passed. `linux-core` at the head is still running. **Part 10
-  has not been pushed to GitHub.** The descriptions of PRs 19 and 20 now
-  say part 8 and part 9.
+  `b7e9c1cce1` passed. `linux-core` passed at the head (71 passed, 0
+  failed, 36 skipped). **Part 10 has not been pushed to GitHub.** The
+  descriptions of PRs 19 and 20 now say part 8 and part 9.
 - 2026-11-30: part 11's RFC (`part-11-12-wide128-rfc.md`) has D1 to D5
   accepted, all option 1 (D2 only if its caller check passes). After a
-  review, the RFC is accepted with N-119 to N-125, all option 1. They
-  add eight unmarked entries to part 12, which now has 29. Commit 1's
-  checks are done. N-126 (option 1) keeps D2's rule strict, so D2's
-  caller check passes. Part 14 must test that a program that returns a
-  vector gets the SIMD error, and part 17 needs its own code for storing
-  vector results. Commit 2 is next. No code yet. D5 splits part 11: it keeps 128-bit
-  values and Dec, and the new part 12 has hashing, call results and
-  entry points. Old to new: 12 to 13, 13 to 14, 14 (targets) to 15, 15
-  (host) to 16, 16 (SIMD) to 17, 17 (docs) to 18. Parts 0 to 10 do not
-  change. Part 11 has 11 arms and 134 uses, and part 12 has 13 and 27.
-  The totals are still 189 and 470. The RFC folder is now
-  `rfcs/part-08-14-wide-values/`. The entries above use the old numbers.
+  review, the RFC is accepted with N-119 to N-125, all option 1. They add
+  eight unmarked entries to part 12, which now has 29. Commit 1's checks
+  are done. N-126 (option 1) keeps D2's rule strict, so D2's caller check
+  passes. Part 14 must test that a program that returns a vector gets the
+  SIMD error, and part 17 needs its own code for storing vector results.
+  Commit 2, `de57a4d058`, adds 643 lines and removes 46. Its review found
+  no wrong code, and the tests caught 27 of 28 deliberate mistakes (a unit
+  test cannot check the other). It includes N-128 (option 1: the test that
+  saves a checked result also covers a local that already has a slot, and
+  checks that registers are freed). The check list, `zig fmt` and the
+  `source` shard passed, and 890 backend tests passed. Its oracle against
+  `a3d7e9bce4` is still running. **Part 11 has not been pushed to GitHub.**
+  Part 11 stays one PR (N-127, option 1), now estimated at 1,600 to 2,150
+  lines. D5 splits part 11: it keeps 128-bit values and Dec, and the new
+  part 12 has hashing, call results and entry points. Old to new: 12 to
+  13, 13 to 14, 14 (targets) to 15, 15 (host) to 16, 16 (SIMD) to 17, 17
+  (docs) to 18. Parts 0 to 10 do not change. Part 11 has 11 arms and 134
+  uses, and part 12 has 13 and 27. The totals are still 189 and 470. The
+  RFC folder is now `rfcs/part-08-14-wide-values/`. The entries above use
+  the old numbers.

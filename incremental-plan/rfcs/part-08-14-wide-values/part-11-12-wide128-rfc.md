@@ -1,6 +1,6 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
-- **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-126)
+- **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-128)
 - **Scope:** Step
 - **Plan rows:** 11, 128-bit values (I128, U128 and Dec), and 12,
   hashing, call results and entry points
@@ -395,8 +395,11 @@ wide-values RFC's D1. Both parts use them.
     This RFC covers parts 11 and 12.
   - Hashing a 128-bit value uses part 11's argument type (D1), so part
     12 comes after it.
-  - Part 11 may still go over 1,400 lines. It is measured again after
-    commit 2.
+  - **Part 11 stays one PR (N-127, option 1, 2026-11-30).** Commit 2
+    adds 643 lines, with N-128. The whole part is now estimated
+    at 1,600 to 2,150 lines, with low confidence. It is measured again
+    after commit 3. If the estimate goes over 2,200, the owner decides
+    again.
 
 ## Size
 
@@ -523,7 +526,20 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    not a code commit.
 2. Add the argument type, stores and loads, and the four-word add,
    subtract, bitwise, compare, negate and not code (D1 and D2). Then
-   measure the size again.
+   measure the size again. **Committed as `de57a4d058` (+643/−46).** The
+   check list, `zig fmt` and the `source` shard passed. Its oracle
+   against `a3d7e9bce4` is still running. It finishes 5 arms and 22
+   uses, and includes N-128 (option 1, 2026-11-30): the test that saves a checked result
+   covers a new local and one that already has a slot, and checks that
+   registers are freed.
+
+   The generated code for 28 sequences ran under qemu on the desktop.
+   All 574,812 cases were right. This does not cover builtin calls,
+   crash code, constants, stores through a pointer, Dec or whole Roc
+   programs. The tests caught 27 of 28 deliberate mistakes. The other
+   made arm32 accept `.stack` as a 128-bit value, an invariant that a
+   unit test cannot check. **Commit 3 must test each operation through
+   `generateI128Binop`.**
 3. Add multiply, shifts, division, remainder, modulo and Dec operations,
    with their checks. Compile `generateI128Binop` whole.
 4. Add bit counts, conversions, strings, absolute values and absolute
