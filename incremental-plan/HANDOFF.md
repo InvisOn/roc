@@ -236,7 +236,7 @@ one's "How to test".
   7 at upstream `26436de489`; the reference recorded the same in
   `projects/big/arm32-dev-backend-issues.md` and built ReleaseFast or
   ReleaseSafe runners instead, as step 7 now does (ReleaseSafe). Matters
-  for parts 6 and 10, where a Debug runner on the device would give the
+  for parts 6 and 15, where a Debug runner on the device would give the
   best diagnostics. Things to look at: function sections (so the linker
   can place thunks between functions), building the runner without LLVM
   for a device run, and what upstream's cross-compile CI lane does. (Not
@@ -277,7 +277,7 @@ one's "How to test".
       with the owner's OK).
     - FPU: soft-float for all floats (M3 baseline), hardware F32 (M4F),
       or hardware F64 (M7).
-    - Tests: no host path (part 10 does not apply), so the eval corpus
+    - Tests: no host path (part 15 does not apply), so the eval corpus
       runs as linked programs under qemu's system emulator (for example
       the `mps2-an385` Cortex-M3 board) with semihosting for output and
       exit code.
@@ -285,6 +285,14 @@ one's "How to test".
     - What it reuses: ELF32 (with `$t` mapping symbols, Thumb bit 0 and
       the Thumb relocations), AAPCS (base variant); the encoder and code
       generator are new. See also `thumb-plan-review.md` finding 5.
+- **Reminder: replace the Python scripts with Roc scripts once Roc 0.1.0
+  is released** (asked for 2026-11-30). The scripts tracked here are in
+  `tools/` (such as `relative_oracle.py` and `plan_table.py`) and `rfcs/`
+  (such as `assign_sites.py`). When Roc 0.1.0 is out, list every Python
+  script this work uses. For each one still in use, check that the Roc
+  version gives the same output before removing the Python one. Decide
+  then whether to port one-off scripts from finished steps or leave them
+  as records.
 - **The proposal to the maintainers (part 0) is not recorded as sent.** The
   README says nothing else starts until they answer, but #9 is nearly
   ready (found by the Thumb review, 2026-10-27). Decide whether to send

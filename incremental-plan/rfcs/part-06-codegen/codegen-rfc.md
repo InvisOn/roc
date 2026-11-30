@@ -19,10 +19,10 @@ name (`emitAdd`, `emitLoadStack`, `emitCondJump`, ...). It also adds the
 arm32 register roles (`CC`) that the driver reads since PR 12983, and the
 arm32 frame layout. Q-5 (2026-11-28) settled that part 6 does not build
 whole programs: the driver's 64-bit places are compile errors on a 4-byte
-word until part 8 adds register pairs, so part 6 is tested by unit tests
+word until part 9 adds register pairs, so part 6 is tested by unit tests
 on the bytes the code generator writes. Six decisions: how arm32 joins
 `Isa` and `Abi` (D1, recommended: in part 6, with every driver arm a
-compile error until part 8 fills it), which `CC` roles part 6 answers
+compile error until parts 8 to 13 fill it), which `CC` roles part 6 answers
 (D2), the frame layout (D3), what moves from part 7 into part 6 (D4), how
 the byte tests state what they expect (D5) and part 4's encoder signature
 (D6). x86_64 and aarch64 output must not change; the relative oracle runs
@@ -36,7 +36,7 @@ emit instructions itself: it calls a per-instruction-set `CodeGen` with a
 fixed set of methods (about 110 on the reference's arm32 `CodeGen`, the
 same names as x86_64 and aarch64). Until arm32 has one, part 7 (the AAPCS32
 calling convention) has no register allocator or frame to build on, and
-part 8 has nothing to lower register pairs into.
+part 9 has nothing to lower register pairs into.
 
 Since PR 12983 the driver also reads its role registers (frame pointer,
 scratch register, the result-pointer and RocOps save registers, the Roc
@@ -50,7 +50,7 @@ upstream takes an `Abi`, and an `Abi` maps to an `Isa`, so arm32 has to
 join both enums at some point. Every exhaustive `switch (isa)` then needs
 an arm32 arm: about 206 in `LirCodeGen.zig`, 15 in `CallingConvention.zig`
 and 9 in `FrameBuilder.zig` on `7a684b27af`. When that happens, and what
-those arms say until part 8, is the main question here (D1).
+those arms say until parts 8 to 13, is the main question here (D1).
 
 ### Breakages you can run
 
@@ -65,14 +65,14 @@ and the driver uses them about 470 times (280 `wide64_width`, 147
     error: a 64-bit value needs a register pair on a 4-byte-word ABI
 
 That is by design (PR 12983), and it is why the 8-byte assert stays until
-part 8 (Q-5).
+parts 8 to 13 (Q-5).
 
 ## What this enables
 
 - **Follows directly:** part 7 builds the AAPCS32 `CallBuilder` (register
   pairs for 64-bit arguments, rule C.5, VFP back-filling) on part 6's
   registers and frames.
-- **Follows directly:** part 8 replaces each driver arm32 compile error
+- **Follows directly:** parts 8 to 13 replace each driver arm32 compile error
   with real code, family by family, and lifts the 8-byte assert; each of
   its PRs can then be tested end to end.
 - **Follows directly:** the rule from part 4's D1 holds: only the arm32
@@ -109,7 +109,7 @@ part 8 (Q-5).
   and `FrameBuilder.DeferredFrameBuilder(EmitType)` for prologues, with an
   `Isa` switch choosing each instruction set's callee-saved layout.
 - **Earlier decisions:** part 4's D1 (Thumb would be a new `Isa` member),
-  D5 (`CC` left to part 6); Q-5 (part 6 tested on bytes, part 8 moves up
+  D5 (`CC` left to part 6); Q-5 (part 6 tested on bytes, parts 8 to 13 move up
   and lifts the assert); the register seams in PR 12983 (the roles `CC`
   must answer).
 
@@ -136,7 +136,7 @@ part 8 (Q-5).
   upstream now instantiates per `Abi`, and the reference predates
   `RegisterPool` and `DeferredFrameBuilder` (constraint 1).
 - **Test part 6 through the driver.** Rejected because the driver does not
-  compile for a 4-byte word before part 8 (Q-5).
+  compile for a 4-byte word before part 13 (Q-5).
 
 ## Decisions
 
@@ -146,24 +146,24 @@ part 8 (Q-5).
 - **Context:** `CodeGen(abi)`, `Emit(abi)`, `DeferredFrameBuilder` and
   `CallBuilder` all key on `Abi`, and `Abi.isa()` maps to `Isa`. Adding
   `.arm32` to `Isa` forces an arm in about 230 exhaustive switches, most
-  in the driver, which cannot run arm32 code before part 8.
+  in the driver, which cannot run arm32 code before part 13.
 - **Alternatives:**
   1. **`Isa.arm32` and `Abi.arm32_aapcs_vfp` in part 6, every driver arm a
-     compile error until part 8.** Each arm reads like
-     `.arm32 => @compileError("arm32: <operation> needs part 8")`, with
+     compile error until parts 8 to 13.** Each arm reads like
+     `.arm32 => @compileError("arm32: <operation> needs parts 8 to 13")`, with
      the operation named. Implications: about 230 one-line arms (roughly
      300 lines with wrapping); `CodeGen`, `Emit`, frames and `CC` take
      upstream's signatures and use `DeferredFrameBuilder` and
-     `RegisterPool` now; part 8's PRs each replace a family of compile
+     `RegisterPool` now; parts 8 to 13 each replace a family of compile
      errors with code and tests. This is the same tool PR 12983 uses for
      the 64-bit places.
   2. **The same members in part 6, with real arm32 code in every driver
      arm.** Implications: about 230 arms of code that nothing compiles
-     until part 8 (Zig analyzes only the taken arm of a switch on a
+     until parts 8 to 13 (Zig analyzes only the taken arm of a switch on a
      comptime value), so it is untested and may not even type-check;
      part 6 grows by the reference's driver changes (several thousand
      lines).
-  3. **Both members in part 8.** Part 6's `CodeGen` is a plain struct
+  3. **Both members in parts 8 to 13.** Part 6's `CodeGen` is a plain struct
      for the one arm32 ABI, writes its own prologue and epilogue, and
      part 8 turns it into `CodeGen(abi)` and moves the frame code into
      `DeferredFrameBuilder`. Implications: no placeholder arms in part 6;
@@ -172,7 +172,7 @@ part 8 (Q-5).
      the 230 arms.
 - **Recommendation:** Alternative 1.
 - **Consequences:** part 6 fits upstream's shape from its first commit.
-  The compile errors list, in the code, exactly what part 8 still owes,
+  The compile errors list, in the code, exactly what parts 8 to 13 still owe,
   and the build proves none is reached. A reviewer sees about 230 small
   arms in the driver diff; the commit that adds them does nothing else.
 
@@ -299,8 +299,8 @@ targets). Nothing can reach them silently.
 ### R2. The byte tests miss a wrong instruction choice
 
 They check what the code generator chooses, not that the choice computes
-the right value. End-to-end proof comes in part 8. Mitigation: each test
-names the AAPCS32 or A32 rule it relies on, and part 8's first PR runs
+the right value. End-to-end proof comes in part 13. Mitigation: each test
+names the AAPCS32 or A32 rule it relies on, and part 13 runs
 the reference's eval subset under qemu.
 
 ### R3. Review size
@@ -369,10 +369,10 @@ oracle ran on each (results below).
     temporaries in r0-r3, so the driver models it as a call.
   - The shared `RegisterPool` serves general registers only; arm32's float
     pool mixes registers with and without S views.
-- **Owed by part 8 (recorded so it is not missed):** the user-facing 32 MiB
+- **Owed by parts 8 to 13 (recorded so it is not missed):** the user-facing 32 MiB
   branch-range check (N-51); moving the driver's `TAIL_CALL_DELTA_REG` read
   into the aarch64 arm and dropping x86_64's unused R10 (E-20); division
-  as driver-side calls; `allocVector` for vector temporaries (part 11).
+  as driver-side calls; `allocVector` for vector temporaries (part 16).
 - **Check-list gap found:** tidy skips untracked files, so new files are
   `git add -N`'d before every check run.
 - **Oracle:** all seven commits passed. `linux-core` on the head passed

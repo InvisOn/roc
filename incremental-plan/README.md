@@ -3,7 +3,7 @@
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
-12983). Parts 4 to 12 do not go upstream one by one. Each is a branch with
+12983). Parts 4 to 17 do not go upstream one by one. Each is a branch with
 its own fork PR, stacked: part 4's PR targets `isa-word-size`, part 5's
 targets part 4's branch, and so on. Each is reviewed and tested there.
 When all of them pass, they are collapsed into one branch from upstream
@@ -52,7 +52,7 @@ and the write-ups of finished steps.
   code, what it adds to CI time, and what maintainers will have to keep
   working.
 - **No unverifiable binaries.** The C runtime files arm32 programs link
-  against are built from the pinned Zig, not committed (see part 9). If
+  against are built from the pinned Zig, not committed (see part 14). If
   the maintainers want them committed, they must be byte-reproducible and
   checked in CI. The Zig ABI workaround is named where it appears.
 - **Test commands in every PR.** Each description ends with a "How to
@@ -77,34 +77,33 @@ stay out of upstream. They will change as upstream moves.
 | 5 | ELF32 objects, ARM relocations, 32-bit DWARF | output: object file | about 1,050 | no | [#14](https://github.com/InvisOn/roc/pull/14) | `arm32/elf32-objects` |
 | 6 | arm32 code generator, frames, register roles | dev backend: per-architecture code generator | 1,714 | no | [#16](https://github.com/InvisOn/roc/pull/16) | `arm32/codegen` |
 | 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
-| 8a | The arm32 driver's basic helpers: loads, stores, moves, internal calls and code references | dev backend: shared driver | 1,941 | no | [#19](https://github.com/InvisOn/roc/pull/19) | `arm32/driver-plumbing` |
-| 8b | 64-bit value helpers and integer arithmetic, including division | dev backend: shared driver | 1,781 | no | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` |
-| 8b-2 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | about 1,310 (not final) | no | not yet | `arm32/unary-and-float-ops` |
-| 8c | 128-bit values (I128, U128 and Dec), and hashing | dev backend: shared driver | not measured | no | not yet | not yet |
-| 8d | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
-| 8e | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | not measured | no | not yet | not yet |
-| 9 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
-| 10 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
-| 11 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
-| 12 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | `arm32/docs` |
+| 8 | The arm32 driver's basic helpers: loads, stores, moves, internal calls and code references | dev backend: shared driver | 1,941 | no | [#19](https://github.com/InvisOn/roc/pull/19) | `arm32/driver-plumbing` |
+| 9 | 64-bit value helpers and integer arithmetic, including division | dev backend: shared driver | 1,781 | no | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` |
+| 10 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | 1,310 | no | not yet | `arm32/unary-and-float-ops` |
+| 11 | 128-bit values (I128, U128 and Dec), and hashing | dev backend: shared driver | not measured | no | not yet | not yet |
+| 12 | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
+| 13 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | not measured | no | not yet | not yet |
+| 14 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
+| 15 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
+| 16 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
+| 17 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | `arm32/docs` |
 
-The parts were renumbered 0 to 12 on 2026-10-25, and reordered on
-2026-10-27. On 2026-11-28 (Q-5 1), wide values moved ahead of targets and
-the host, but kept the number 10. **Renumbered 2026-11-30:** the numbers
-now follow the order of the work. Wide values is part 8 (it was 10),
-targets is part 9 (it was 8) and the host is part 10 (it was 9). Wide
-values' PRs, 10a to 10e, are now 8a to 8e. The last Progress entry lists
-the changes. The entries above it use the numbers of their time.
+The parts have been renumbered several times. **Since 2026-11-30, every PR
+from part 4 on is its own part, with a plain number, in the order of the
+work.** Parts 11 to 17 are not started. Part 16 may need several PRs. If it
+does, each one gets its own plain number. The last Progress entry maps
+the old numbers to these. Entries above it use the numbers of their time.
 
-**Why part 8 comes first:** on a 4-byte word, the driver's 64-bit places
-(about 470) are compile errors until part 8 handles them. So no arm32
-program can be built before part 8. **Why targets, CI and the host path
-come right after it:** part 8 turns arm32 on after a local qemu test of
-linked objects (part 8's D4), and only arm32 tests running in CI keep
-guarding every site part 1 changed. The eval corpus on arm32 needs the
-targets and CI lane (9) and running code in-process (10), so they come
-right after part 8, and every later part lands with that guard in place.
-Until part 11 arrives, the lane runs with the NEON cases marked as known
+**Why parts 8 to 13 come first:** on a 4-byte word, the driver's 64-bit
+places (about 470) are compile errors until these parts handle them. So no
+arm32 program can be built before part 13. **Why targets, CI and the host
+path come right after part 13:** part 13 turns arm32 on after a local qemu
+test of linked objects (the wide-values RFC's D4), and only arm32 tests
+running in CI keep guarding every site part 1 changed. The eval corpus on
+arm32 needs the targets and CI lane (14) and running code in-process (15),
+so they come right after part 13, and every later part lands with that
+guard in place.
+Until part 16 arrives, the lane runs with the NEON cases marked as known
 failures. Two earlier parts folded into part 1 on 2026-10-24. One was a row
 of separate upstream bug fixes: the drafts that matter to arm32 are now in
 part 1, so the maintainers review them together with the change that needs
@@ -127,7 +126,7 @@ HANDOFF's reminder). Three cheap hooks keep that door open (parts 4 and 6).
 **Follow-up when the arm32 parts are done: Thumb-2 on ARMv7-M** (Cortex-M3,
 M4 and M7; noted 2026-11-14). The owner wants it, and it is a follow-up,
 not a change to this plan: doing it now would change the plan too much.
-Start it after part 12, with its own planning doc. The questions it has to
+Start it after part 17, with its own planning doc. The questions it has to
 answer are in HANDOFF's reminder "after Cortex-A, do Cortex-M".
 
 Parts 1, 2 and 3 together are the biggest change to upstream's own code. In
@@ -160,15 +159,15 @@ source -> parse -> canonicalize -> type check          (front end, unchanged)
        -> post-check: monotype, lambda sets, Boxy plan  (unchanged)
        -> LIR, with the target's word size              (unchanged, already 32-bit ready)
        -> dev backend:
-            LirCodeGen.zig, the shared driver            [1, 2, 3, 8, 11]
+            LirCodeGen.zig, the shared driver            [1-3, 8-13, 16]
               -> per-architecture CodeGen               [1, 6]
                    -> instruction encoder               [4]
               -> calls: C ABI and frames                [7]
        -> output, one of:
             object file (ELF32, relocations, DWARF)      [5]
-              -> link with the platform and C runtime   [9]
+              -> link with the platform and C runtime   [14]
               -> executable
-            code in memory, run by the compiler itself   [10]
+            code in memory, run by the compiler itself   [15]
 ```
 
 Everything up to and including LIR already works for a 32-bit target: LIR
@@ -191,17 +190,17 @@ it.
 - **7, calling convention:** in code generation, wherever a call is made or
   received. It decides which registers and stack slots hold arguments and
   results, so Roc code and C code (the platform, builtins) agree.
-- **8, wide values:** in the shared driver, where LIR operations on 64-bit
+- **8 to 13, wide values:** in the shared driver, where LIR operations on 64-bit
   and 128-bit values are lowered. On arm32 they need word pairs and four
   words.
-- **9, targets and platforms:** at both ends. The CLI accepts the target at
+- **14, targets and platforms:** at both ends. The CLI accepts the target at
   the start, and linking at the end needs the platform and C runtime files.
-- **10, host:** a second output path. Instead of an object file, the compiler
+- **15, host:** a second output path. Instead of an object file, the compiler
   writes the code into executable memory and runs it itself, which the
   eval tests and compile-time evaluation use.
-- **11, SIMD:** in the shared driver, where LIR operations on vector values
+- **16, SIMD:** in the shared driver, where LIR operations on vector values
   are lowered. On arm32 they need NEON registers.
-- **12, docs:** none.
+- **17, docs:** none.
 
 ## Each pull request
 
@@ -217,7 +216,7 @@ A message to the maintainers (their usual channel, Claude drafts it):
 - what we ask: yes or no to arm32 as a dev backend target, and their
   preferences (CI lane, how big a PR may be)
 - the runtime files: we propose building them instead of committing them
-  (part 9), and offer the same for the 32 runtime binaries upstream already
+  (part 14), and offer the same for the 32 runtime binaries upstream already
   commits for x64 and arm64
 
 Nothing else starts until they answer. If they want a different order or
@@ -231,7 +230,7 @@ cut, and is then closed.
 
 | Draft | Folds into | Fork PR | State | Checked with | Branch |
 |---|---|---|---|---|---|
-| 16, glibc stub writes `ret` for 32-bit ARM | 8 (moved from 1 on 2026-10-28) | [#4](https://github.com/InvisOn/roc/pull/4) | closed; in `dispatch/isa` as `3d73760a5b` | the stub assembles | `fix/glibc-stub-arm-returns` |
+| 16, glibc stub writes `ret` for 32-bit ARM | 14 (moved from 1 on 2026-10-28) | [#4](https://github.com/InvisOn/roc/pull/4) | closed; in `dispatch/isa` as `3d73760a5b` | the stub assembles | `fix/glibc-stub-arm-returns` |
 | 03, no instruction cache flush before JIT code runs | 1–3, the shared-driver PR, with an issue (decided 2026-10-28; issue draft to be reviewed before filing) | [#8](https://github.com/InvisOn/roc/pull/8) | closed; in `dispatch/isa` | `build-ci` on x86_64; ten eval runs and the unit tests on an aarch64 device in fold step 7 | `fix/flush-jit-instruction-cache` |
 | 07, 32-bit host readiness | split (2026-10-28): its target-word sites (#9 commits 4 to 7) go into the shared PR; its wasm-on-32-bit-host commits (8, 9) go to a part decided later | none (fold step 5) | in `dispatch/isa` | backend and eval tests, step 5 | `dispatch/isa` |
 | 12, abs64 relocation sized by the host | not the shared PR; another part, to be decided (2026-10-28) | [#3](https://github.com/InvisOn/roc/pull/3) | closed; in `dispatch/isa` | its unit test | `fix/abs64-relocation-width` |
@@ -248,7 +247,7 @@ fork PRs ([#5](https://github.com/InvisOn/roc/pull/5) for 26,
 [#7](https://github.com/InvisOn/roc/pull/7) for 02) stay open on their own.
 
 If upstream merges the owner's glibc stub PR (12513) first, draft 16 drops
-out of part 9.
+out of part 14.
 
 ### 1, 2 and 3. The shared driver for any backend (one PR)
 
@@ -295,7 +294,7 @@ explicit.
 
 `src/backend/dev/arm32/Emit.zig` and `Registers.zig` (integer, branch,
 memory, stack and VFP instructions, plus the three 128-bit vector moves
-part 6 needs; the rest of NEON comes with part 11), the encoding oracle
+part 6 needs; the rest of NEON comes with part 16), the encoding oracle
 (`ci/arm32_encoding_oracle.zig`, which reads the assembled ELF32 object
 itself, the `.s` file, the generated tests) and its build step
 `run-check-arm32-encoding-oracle`, run in `minici`'s source lane. Self-contained: nothing calls it yet. The oracle checks it byte
@@ -325,42 +324,51 @@ with their in-memory patching), `Dwarf.zig` (four-byte addresses), and a Zig bui
 `FrameBuilder.zig` and `CallingConvention.zig`, and
 `src/layout/abi/arm32.zig`. They are tested by unit tests that call the
 code generator and check the bytes it writes; the driver is not built for
-arm32 until part 8 (Q-5 1). Only the arm32 code generator writes or
+arm32 until part 8 lets unit tests build it, and no arm32 program is
+built until part 13 (Q-5 1). Only the arm32 code generator writes or
 patches instruction bytes, or knows the PC offset and branch ranges, so a
 Thumb code generator could change those in one place. The ABI shape tests
-run in part 8's linked-object test, and `test/fx/abi_call_shapes.roc`
-comes with part 9 (part 8's D4).
+run in part 13's linked-object test, and `test/fx/abi_call_shapes.roc`
+comes with part 14 (the wide-values RFC's D4).
 
 The driver's 8-byte assert allows the arm32 ABI's 4-byte word from part
-8's first PR, so unit tests can build the arm32 driver. No target selects
-arm32 until part 8's last PR (part 8's D3), and only together with tests
+8 on, so unit tests can build the arm32 driver. No target selects
+arm32 until part 13 (the wide-values RFC's D3), and only together with tests
 that cover every kind of site part 1 changed (the table "Tests that must
 cover step 6's sites" in
 `rfcs/part-01-dispatch-isa/step-6-word-size.md`). Those tests are linked
-objects run locally under qemu in part 8 (its D4, approved by the owner
-on 2026-11-29). They run in CI from part 9, and the eval corpus runs from
-part 10; both parts come directly after part 8. Before 8e runs them, only
+objects run locally under qemu in part 13 (D4, approved by the owner
+on 2026-11-29). They run in CI from part 14, and the eval corpus runs from
+part 15; both parts come directly after part 13. Before part 13 runs them, only
 the byte tests of finished families catch a word-sized site that goes back
 to `.w64`.
 
-### 8. Wide values
+### 8 to 13. Wide values
 
-64-bit values as register pairs, and 128-bit values as four words. Part 8
-comes right after part 7 (Q-5 1). It keeps 64-bit values in memory, loads
-them into register pairs inside one operation, and turns arm32 on in its
-last PR. Its linked-object test runs the first arm32 code. `roc build
---target=arm32musl --opt=dev` makes whole programs once part 9 adds the
-platforms and runtime files. Part 8 is six stacked PRs: 8a, 8b, 8b-2, 8c,
-8d and 8e (N-100). Decisions:
-`rfcs/part-08-wide-values/wide-values-rfc.md`.
+64-bit values as register pairs, and 128-bit values as four words. These
+six parts come right after part 7 (Q-5 1), and each is one PR. They keep
+64-bit values in memory and load them into register pairs inside one
+operation:
 
-### 9. Targets, platforms and CI
+- **8:** the driver's basic helpers.
+- **9:** 64-bit value helpers and integer arithmetic, including division.
+- **10:** unary operations, bit counts, conversions and floats.
+- **11:** 128-bit values and hashing.
+- **12:** collections, reference counting and dynamic values.
+- **13:** turns arm32 on. Its linked-object test runs the first arm32 code
+  under qemu.
+
+`roc build --target=arm32musl --opt=dev` makes whole programs once part 14
+adds the platforms and runtime files. Parts 9 and 10 were one part until
+N-100. Decisions: `rfcs/part-08-13-wide-values/wide-values-rfc.md`.
+
+### 14. Targets, platforms and CI
 
 Dev-backend, platform and CI support for the `arm32musl` and `arm32linux`
 targets, which already exist upstream: the test runner options
 (`--cross-target`, `--cross-run`), the `fx` and `int` platform entries, and
-an optional qemu CI lane. Part 8 lands first (Q-5 1). The lane runs from
-here on, with only the NEON cases marked as known failures, until part 11
+an optional qemu CI lane. Parts 8 to 13 land first (Q-5 1). The lane runs from
+here on, with only the NEON cases marked as known failures, until part 16
 lands.
 
 **The arm32 CPU floor (E-16 1, 2026-11-22).** `RocTarget.cpuContract`
@@ -371,7 +379,7 @@ comment stops saying arm32 runs on every CPU that can run it (ARMv6 and
 NEON-less ARMv7 cannot). The encoder's compile-time check
 (`arm32/Emit.zig`) then compares against this contract instead of Zig's
 baseline, and `.ARM.attributes` and the link smoke step follow from it.
-About 30 to 50 lines; part 9's RFC decides the details.
+About 30 to 50 lines; part 14's RFC decides the details.
 
 It also takes the glibc stub's 32-bit ARM body (draft 16, `#9`'s commit
 `3d73760a5b`): `src/build/glibc_stub.zig` returns with `mov r0, #0` and
@@ -407,7 +415,7 @@ So, in order of preference:
 Upstream commits 32 such files for x64 and arm64. Option 1 could later
 replace those too, as a separate proposal, if the maintainers want it.
 
-### 10. arm32 as a host
+### 15. arm32 as a host
 
 `HostSplice.zig`, `ExecutableMemory.zig`, the instruction cache flush, and
 the eval glue, so the compiler can run arm32 code it just generated.
@@ -416,31 +424,31 @@ the eval glue, so the compiler can run arm32 code it just generated.
 `isa.zig` (shared PR, decision 11), so from part 6, when arm32 joins `Isa`,
 arm32 dev builds reserve the 16-byte hot-reload capture prefix
 automatically. Upstream's rule is that every native dev build supports a
-hot-reload session; for arm32 that becomes true here, in part 10. Part 6
-decides whether parts 6 to 9 live with the unused prefix or handle it. The
+hot-reload session; for arm32 that becomes true here, in part 15. Part 6
+decides whether parts 6 to 14 live with the unused prefix or handle it. The
 instruction cache flush itself lands earlier, in the shared-driver PR
 (decided 2026-10-28). With this, the eval corpus runs on arm32
 in CI.
 
-### 11. SIMD
+### 16. SIMD
 
-The NEON block, in a few PRs by operation family. Until part 11, a program
-that uses SIMD gets an error on arm32. Part 11 also brings the rest of the NEON encoder
+The NEON block, in a few PRs by operation family. Until part 16, a program
+that uses SIMD gets an error on arm32. Part 16 also brings the rest of the NEON encoder
 (about 19 emitters and the operation enums, about 500 lines with their
-oracle lines), which part 4 leaves out (part 4's D7). Each part 11 PR makes a
+oracle lines), which part 4 leaves out (part 4's D7). Each part 16 PR makes a
 known set of eval cases pass in the CI lane, and takes them off its
-known-failure list. **Before part 11 starts, the shared fix for N-112 must
+known-failure list. **Before part 16 starts, the shared fix for N-112 must
 land:** generated code can skip saving a SIMD local that the driver
-records as saved (see `rfcs/part-08-wide-values/8b-wide64-rfc.md`).
+records as saved (see `rfcs/part-08-13-wide-values/part-09-10-wide64-rfc.md`).
 
-### 12. Docs and the required lane
+### 17. Docs and the required lane
 
 `src/backend/dev/arm32/DESIGN.md`, `GUIDE.md`, `TOOLS.md`, trimmed to what
 upstream wants to keep, and the CI lane made required.
 
 ## How each PR is made
 
-For each of parts 4 to 12 (decided 2026-11-22):
+For each of parts 4 to 17 (decided 2026-11-22):
 
 1. Write the branch's planning doc from `templates/rfc.md`, and settle its
    decisions, before cutting the topic. Required for every part.
@@ -511,7 +519,7 @@ costs the most:
 
 Not worth a run: part 4 (the assembler oracle checks every listed encoding,
 and its coverage check makes sure every instruction the code generator
-emits is listed), and parts 9, 10 and 12 (targets, host, docs and CI, which
+emits is listed), and parts 14, 15 and 17 (targets, host, docs and CI, which
 CI itself tests). If a part
 listed above turns out small and well covered when it is cut, give its run
 to part 6 (arm32 code generator) instead.
@@ -520,7 +528,7 @@ to part 6 (arm32 code generator) instead.
 
 **Changed 2026-11-22:** upstream reviews two PRs: 12983, then the one
 arm32 backend PR. The time goes into our own fork PRs first, then into one
-large upstream review. Nothing from parts 4 to 12 is upstream until all of
+large upstream review. Nothing from parts 4 to 17 is upstream until all of
 them are done.
 
 The earlier estimate, for one upstream PR per part: if the maintainers
@@ -886,3 +894,25 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   is now 8b D1. N numbers, branch names and fork PR numbers do not
   change. The entries above use the old numbers, and so do the RFCs for
   parts 1 to 3.
+- 2026-11-30: renumbered again, so each part has a plain number and
+  wide-values' PRs are parts of their own. Old to new: 8a to 8, 8b to 9,
+  8b-2 to 10, 8c to 11, 8d to 12, 8e to 13, 9 (targets) to 14, 10 (host)
+  to 15, 11 (SIMD) to 16, 12 (docs) to 17. From the numbers before
+  today: 10a to 8, 10b to 9, 10b-2 to 10, 10c to 11, 10d to 12, 10e to
+  13, 8 (targets) to 14, 9 (host) to 15, 11 (SIMD) to 16, 12 (docs) to
+  17. Parts 0 to 7 keep their numbers. The RFC folder is now
+  `rfcs/part-08-13-wide-values/`. Its step RFCs are now
+  `part-08-plumbing-rfc.md` and `part-09-10-wide64-rfc.md`. 8a D3 is now
+  part 8's D3, and 8b D1 is now part 9's D1. The branch RFC's decisions
+  are called the wide-values RFC's D1 to D7. N numbers, branch names and
+  fork PR numbers do not change. Entries above this one, and the RFCs
+  for parts 1 to 3, use the old numbers.
+- 2026-11-30: part 10 (was 10b-2) commit 6, `a3d7e9bce4`, after a review.
+  This is its last commit. The review found no wrong code, and the tests
+  caught all 28 deliberate mistakes. It includes N-118 (option 1: the
+  number-parsing test checks that registers are freed). The check list,
+  `zig fmt` and the `source` shard passed, and 884 backend tests passed.
+  Part 10 adds 1,310 lines and removes 317. Commit 6's oracle against
+  `b7e9c1cce1` and `linux-core` at the head are still running. **Part 10
+  has not been pushed to GitHub.** The descriptions of PRs 19 and 20 now
+  say part 8 and part 9.

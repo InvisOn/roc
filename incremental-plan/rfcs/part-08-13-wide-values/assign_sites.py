@@ -22,31 +22,31 @@ def own(pr, names):
     for n in names.split():
         assert n not in P, n
         P[n] = pr
-own('part 11', '''materializeVectorConstant emitSimdSplatFromGeneral generateSimdGetLane
+own('part 16', '''materializeVectorConstant emitSimdSplatFromGeneral generateSimdGetLane
  generateSimdRearrange generateSimdTableLookup generateSimdConcatShift emitSimdWiden
  generateSimdMultiply generateSimdWidthChange generateSimdDot generateSimdBitmask
  generateSimdShift generateSimdRoundedShift generateSimdSum emitSimdClmulBaseline
  generateSimdClmul simdArgParts emitBasicSimdVector''')
-own('8b', '''emitCheckedI64Mul emitCheckedIntMul emitCheckedSignedMinDivOverflow
+own('part 9', '''emitCheckedI64Mul emitCheckedIntMul emitCheckedSignedMinDivOverflow
  emitCheckedSignedMinRemainderZero emitCheckedU64Mul emitCheckedZeroDenominator
  emitIntMulOverflowFlag emitNarrowIntRangeCheck emitNarrowIntRangeFlag generateIntBinop
  storeWideScalarToStackOffset normalizeIntegerWidthInReg''')
-# N-101: 8b's commit 2 uses normalizeIntegerWidthInReg.
-# N-100: 8b's second PR has unary operations, bit counts, conversions and floats.
-own('8b-2', '''callFloatBinaryBuiltin callFloatUnaryBuiltin emitClz64 emitCtz64 emitNormalizeNanBitsInReg
+# N-101: part 9's commit 2 uses normalizeIntegerWidthInReg.
+# N-100: part 9's second PR has unary operations, bit counts, conversions and floats.
+own('part 10', '''callFloatBinaryBuiltin callFloatUnaryBuiltin emitClz64 emitCtz64 emitNormalizeNanBitsInReg
  emitPopcount64 emitPopcount64Swar generateBitCountScalar generateFloatBinop
  signExtendGeneral''')
-own('8c', '''bindPendingI128OverflowResult generateI128Binop
+own('part 11', '''bindPendingI128OverflowResult generateI128Binop
  callI128PartsToFloat callDecBinary callI128MulWithOverflow emitCheckedI128ZeroDenominator
  emitCheckedI128SignedMinDivOverflow emitCheckedI128SignedMinRemainderZero callI128DivRem
  callI128Mod callI128Shift generateBitCount128 decScaleParts getI128Parts emitSignExtendHighReg
  generateI128Equality generateI128Comparison generateAbsDiff128 storeI128ToMem''')
-own('8d', '''callStr1U64ToByte generateBuiltinInternalRcHelperBody emitZstListWithCapacity
+own('part 12', '''callStr1U64ToByte generateBuiltinInternalRcHelperBody emitZstListWithCapacity
  emitBoundZstCapacity emitZstListReserving emitZstListGrownBy emitZstSublist emitZstDropAt
  emitSizedCopy emitDynListItemAddr emitDynListGetUnsafe emitDynListWriteUnsafe generateDynFrameAlloc
  generateDyn generateDynElemLowLevel ensureValueOnStackForRc emitReleaseDynRegion
  emitBuiltinInternalRcHelperStr emitSaturatingSub''')
-own('8a', '''container boolRetReg ensureStableLocationsForStmtLocals loadAndMaskDiscriminant
+own('part 8', '''container boolRetReg ensureStableLocationsForStmtLocals loadAndMaskDiscriminant
  storeDiscriminant storeDiscriminantToPtr emitSizedLoadStack emitValueLoadStack emitSizedLoadMem
  emitSizedStoreMem emitCallToOffset repatchInternalCalls emitInternalCodeAddress emitPendingProcAddress
  emitPendingRcCall emitPendingRcAddrKey
@@ -66,27 +66,27 @@ own('8a', '''container boolRetReg ensureStableLocationsForStmtLocals loadAndMask
  queueAssembledSymbolicRef codeRefVeneer registerAssembledRefVeneer patchAssembledRef
  appendAssembledRelocation excerptRelocations normalizeExcerptRefSite
  normalizeExcerptCode finishImage ''')
-# 8a D3: plumbing in functions that first compile in a later PR goes there.
-own('8c', '''bindScalarIn generateEntrypointBodyCAbi moveToReturnRegisterWithLayout saveCallReturnValue storeResultToSavedPtr''')
-own('8d', '''compileRcHelperCallable generateCode generateEntrypointWrapper generateTailCall maybeDrainRcHelpers''')
-own('8e', '''compileAllProcSpecs compileProcSpec compileProcSpecsInOrder generateCAbiCall generateStmt''')
+# part 8's D3: plumbing in functions that first compile in a later PR goes there.
+own('part 11', '''bindScalarIn generateEntrypointBodyCAbi moveToReturnRegisterWithLayout saveCallReturnValue storeResultToSavedPtr''')
+own('part 12', '''compileRcHelperCallable generateCode generateEntrypointWrapper generateTailCall maybeDrainRcHelpers''')
+own('part 13', '''compileAllProcSpecs compileProcSpec compileProcSpecsInOrder generateCAbiCall generateStmt''')
 # Needs new UnitImage reference kinds, which linkers and the loader also read.
-own('8e', 'codeRefEdges')
+own('part 13', 'codeRefEdges')
 # Needs an arm32 text relocation for a data field (N-88).
-own('8e', 'emitRelocatableExpectSite')
-# 8b D1: these call 128-bit code. N-94: the hashing functions stay together.
-own('8c', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumAbs generateAbsDiff
+own('part 13', 'emitRelocatableExpectSite')
+# part 9's D1: these call 128-bit code. N-94: the hashing functions stay together.
+own('part 11', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumAbs generateAbsDiff
  hasherStateReg''')
 # Functions whose sites belong to several PRs: (function, first, last, PR).
-R = [('generateLowLevel', 2034, 2034, '8d'), ('generateLowLevel', 2062, 2062, '8d'),
-     ('generateLowLevel', 2216, 2221, '8d'), ('generateLowLevel', 2329, 2414, '8d'),
-     ('generateLowLevel', 2749, 3054, '8b-2'), ('generateLowLevel', 3138, 3313, '8c'),
-     # N-114: 128-bit negation and bitwise not go with 8c's 128-bit code.
-     ('generateLowLevel', 4244, 4261, '8c'), ('generateLowLevel', 4269, 4269, '8b-2'),
-     ('generateLowLevel', 4284, 4291, '8c'), ('generateLowLevel', 4299, 4460, '8b-2'), ('generateLowLevel', 4596, 4597, '8b'),
-     ('moveToReturnRegisterWithLayout', 20717, 20733, '8c'),
-     ('moveToReturnRegisterWithLayout', 20833, 20892, '8c'),
-     ('saveCallReturnValue', 19726, 19727, '8c')]
+R = [('generateLowLevel', 2034, 2034, 'part 12'), ('generateLowLevel', 2062, 2062, 'part 12'),
+     ('generateLowLevel', 2216, 2221, 'part 12'), ('generateLowLevel', 2329, 2414, 'part 12'),
+     ('generateLowLevel', 2749, 3054, 'part 10'), ('generateLowLevel', 3138, 3313, 'part 11'),
+     # N-114: 128-bit negation and bitwise not go with part 11's 128-bit code.
+     ('generateLowLevel', 4244, 4261, 'part 11'), ('generateLowLevel', 4269, 4269, 'part 10'),
+     ('generateLowLevel', 4284, 4291, 'part 11'), ('generateLowLevel', 4299, 4460, 'part 10'), ('generateLowLevel', 4596, 4597, 'part 9'),
+     ('moveToReturnRegisterWithLayout', 20717, 20733, 'part 11'),
+     ('moveToReturnRegisterWithLayout', 20833, 20892, 'part 11'),
+     ('saveCallReturnValue', 19726, 19727, 'part 11')]
 used, hit, out = set(), set(), []
 for i, f, kind in sites:
     ranges = [r for r in R if r[0] == f and r[1] <= i <= r[2]]
@@ -102,7 +102,7 @@ with open(sys.argv[2], 'w') as o:
     o.write('line\tfunction\tkind\towner\n')
     for r in out: o.write('\t'.join(map(str, r)) + '\n')
 c = collections.Counter((pr, 'arm' if k == 'arm' else 'use') for _, _, k, pr in out)
-PRS = ['8a', '8b', '8b-2', '8c', '8d', '8e', 'part 11']
+PRS = ['part 8', 'part 9', 'part 10', 'part 11', 'part 12', 'part 13', 'part 16']
 for pr in PRS:
     print(f"{pr}: arms={c[pr,'arm']} uses={c[pr,'use']} functions={len({f for _, f, _, p in out if p == pr})}")
 print('total', sum(v for (p, k), v in c.items() if k == 'arm'), sum(v for (p, k), v in c.items() if k == 'use'))
@@ -122,23 +122,23 @@ need = {f: set().union(*(own_prs.get(g, set()) for g in reach(f))) for f in own_
 done = set()
 for pr in PRS:
     done.add(pr)
-    # From 8e, a SIMD operation reports an error, so it needs no part 11 code.
-    if pr == '8e': done.add('part 11')
+    # From part 13, a SIMD operation reports an error, so it needs no part 16 code.
+    if pr == 'part 13': done.add('part 16')
     mine = [f for f in need if pr in own_prs[f]]
     ready = sorted(f for f in mine if need[f] <= done)
     print(f"\n{pr}: {len(ready)} of {len(mine)} functions with its sites can be compiled when it is done")
-    if pr == '8a':
+    if pr == 'part 8':
         late = sorted(set(mine) - set(ready))
-        ready_8a = ready
-        assert not late, ('8a D3: first compile later', late)
-arms = collections.Counter(f for _, f, k, pr in out if k == 'arm' and pr == '8a')
-uses = collections.Counter(f for _, f, k, pr in out if k != 'arm' and pr == '8a')
-print(f"\n10a functions that compile in 8a: {len(ready_8a)} functions, arms={sum(arms[f] for f in ready_8a)} uses={sum(uses[f] for f in ready_8a)}")
-print(f"8a functions that first compile later: {len(late)} functions, arms={sum(arms[f] for f in late)} uses={sum(uses[f] for f in late)}")
+        ready_part_8 = ready
+        assert not late, ("part 8's D3: first compile later", late)
+arms = collections.Counter(f for _, f, k, pr in out if k == 'arm' and pr == 'part 8')
+uses = collections.Counter(f for _, f, k, pr in out if k != 'arm' and pr == 'part 8')
+print(f"\n10a functions that compile in part 8: {len(ready_part_8)} functions, arms={sum(arms[f] for f in ready_part_8)} uses={sum(uses[f] for f in ready_part_8)}")
+print(f"part 8 functions that first compile later: {len(late)} functions, arms={sum(arms[f] for f in late)} uses={sum(uses[f] for f in late)}")
 for f in late:
     done = set(); first = '?'
     for pr in PRS:
         done.add(pr)
-        if pr == '8e': done.add('part 11')
+        if pr == 'part 13': done.add('part 16')
         if need[f] <= done: first = pr; break
     print(f"  {f}: arms={arms[f]} uses={uses[f]} first compiles in {first}; needs {' '.join(sorted(need[f]))}")
