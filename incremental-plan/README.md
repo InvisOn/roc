@@ -832,5 +832,20 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   lands.** This commit finishes 10b's last arm and 16 uses, so all 8
   arms and 86 uses are done. 10b adds 1,781 lines and removes 167. The
   check list, `zig fmt` and the `source` shard passed, and 870 backend
-  tests passed. Its oracle against `d157b441cc` and `linux-core` at its
-  head are still running. No code pushed to GitHub.
+  tests passed. Its oracle against `d157b441cc` passed. `linux-core` passed
+  at its head (71 passed, 0 failed, 36 skipped). **10b is open as fork
+  PR 20**, on top of PR 19 and in stack 18.
+- 2026-11-30: 10b-2 commit 5, `b7e9c1cce1`, after a review. It has
+  arm32's bit counts, integer conversions (including to floats),
+  negation and bitwise not. It also has the I64 absolute value, the U64
+  and I64 absolute difference and the I64 lowest-value check, which 10c
+  will connect. The operations are now helpers that unit tests can call.
+  The review found no wrong generated code. It includes N-115 (a
+  corrected comment), N-116 (a restored explanation) and N-117 (a test
+  for `signExtendGeneral`), all option 1. N-114 (option 1) moved 128-bit
+  negation and bitwise not to 10c. 10b-2 now has 12 arms and 55 uses,
+  and 10c has 24 and 161. Commit 5 finishes 6 arms and 49 uses, so 6
+  arms and 6 uses are left for commit 6. The check list, `zig fmt` and
+  the `source` shard passed, and 877 backend tests passed. Its oracle
+  against `bb3d7366a3` is still running. **10b-2 has not been pushed to
+  GitHub.**

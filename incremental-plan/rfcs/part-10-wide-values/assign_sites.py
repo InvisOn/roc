@@ -81,7 +81,9 @@ own('10c', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumA
 R = [('generateLowLevel', 2034, 2034, '10d'), ('generateLowLevel', 2062, 2062, '10d'),
      ('generateLowLevel', 2216, 2221, '10d'), ('generateLowLevel', 2329, 2414, '10d'),
      ('generateLowLevel', 2749, 3054, '10b-2'), ('generateLowLevel', 3138, 3313, '10c'),
-     ('generateLowLevel', 4244, 4460, '10b-2'), ('generateLowLevel', 4596, 4597, '10b'),
+     # N-114: 128-bit negation and bitwise not go with 10c's 128-bit code.
+     ('generateLowLevel', 4244, 4261, '10c'), ('generateLowLevel', 4269, 4269, '10b-2'),
+     ('generateLowLevel', 4284, 4291, '10c'), ('generateLowLevel', 4299, 4460, '10b-2'), ('generateLowLevel', 4596, 4597, '10b'),
      ('moveToReturnRegisterWithLayout', 20717, 20733, '10c'),
      ('moveToReturnRegisterWithLayout', 20833, 20892, '10c'),
      ('saveCallReturnValue', 19726, 19727, '10c')]

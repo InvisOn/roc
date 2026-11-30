@@ -42,12 +42,12 @@ the 24-byte field-entry assert (`:17617`), then the first unwritten arm.
 From `assign_sites.py` on `248413f978`. The script fails if a site has no
 owner or if an ownership rule matches nothing. The owners are my reading
 of the code. With D3, N-88, and 10b's D1, N-94, N-100,
-N-101 and N-108, they are:
+N-101, N-108 and N-114, they are:
 
 - **10a:** 84 arms, 66 uses, in 78 functions and the container
 - **10b:** 8 arms, 86 uses, in 13 functions
-- **10b-2:** 13 arms, 61 uses, in 11 functions
-- **10c:** 23 arms, 155 uses, in 30 functions
+- **10b-2:** 12 arms, 55 uses, in 11 functions
+- **10c:** 24 arms, 161 uses, in 30 functions
 - **10d:** 21 arms, 70 uses, in 25 functions
 - **10e:** 15 arms, 10 uses, in 7 functions
 - **Part 11:** 25 arms, 22 uses, in 18 functions

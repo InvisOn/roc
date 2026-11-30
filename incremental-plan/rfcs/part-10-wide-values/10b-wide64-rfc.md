@@ -1,10 +1,11 @@
 # 10b: word and 64-bit values
 
-- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-113)
+- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-117)
 - **Scope:** Step
 - **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
-- **Branches:** `arm32/wide64` for 10b. 10b-2's is not created yet.
-- **Fork PRs:** not yet (10b goes on top of 10a's PR 19, then 10b-2)
+- **Branches:** `arm32/wide64` for 10b and `arm32/unary-and-float-ops`
+  for 10b-2
+- **Fork PRs:** PR 20 for 10b, on top of 10a's PR 19. 10b-2 has none yet.
 - **Parent:** `wide-values-rfc.md`
 - **Base:** 10a's head, `2f1487d964`
 
@@ -182,13 +183,15 @@ This is over 1,400 lines, so 10b is two stacked PRs (N-100, option 1,
 - **10b (8 arms, 86 uses, 13 functions, 4 unmarked entries):** commits 2
   to 4 below. The name-based estimate says everything here except
   `generateLowLevel` can compile without 10b-2.
-- **10b-2 (13 arms, 61 uses, 11 functions, 2 unmarked entries):** commits
+- **10b-2 (12 arms, 55 uses, 11 functions, 2 unmarked entries):** commits
   5 and 6 below.
 
 The counts include N-101 (option 1, 2026-11-30).
 `normalizeIntegerWidthInReg`'s 6 uses moved from 10b-2 to 10b, because
 commit 2 uses it. They also include N-108 (option 1, 2026-11-30). The
 three uses in `num_from_le_bytes_unchecked` moved from 10b to 10d.
+N-114 (option 1, 2026-11-30) moved 128-bit negation and bitwise not, 1
+arm and 6 uses, from 10b-2 to 10c.
 `generateLowLevel` has sites in both. "10b" elsewhere in this RFC means
 both PRs.
 
@@ -608,7 +611,21 @@ The order is:
    tests caught 28 of 29 deliberate mistakes. N-113 catches the other.
 5. Add the unary operations, bit counts and integer conversions,
    including the 64-bit helpers for 10c's four functions (D1, D4 and
-   D6).
+   D6). **Committed as `b7e9c1cce1`** with N-115 to N-117. N-114 to
+   N-117 were all decided on 2026-11-30:
+   - N-114 (option 1): 128-bit negation and bitwise not move to 10c.
+   - N-115 (option 1): the lowest-value check's comment says the sign
+     bit is flipped.
+   - N-116 (option 1): a comment explains why x86_64 and AArch64 can use
+     a signed conversion for unsigned integers of at most 32 bits.
+   - N-117 (option 1): an arm32 test covers `signExtendGeneral`.
+
+   The generated code for 116 sequences ran under qemu on the desktop.
+   All 2,505,702 cases were right. In 54 of them, rounding an F32 twice
+   would give the wrong answer. The `__aeabi_*` functions came from the
+   cross-compiler's library, **not Zig's compiler-rt**. This does not
+   cover whole Roc programs. The tests caught 29 of 30 deliberate
+   mistakes. N-117 catches the other.
 6. Add the float operations, the F64 bit code and 10b's remaining calls
    (D5 and D6).
 
