@@ -252,8 +252,9 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
      valid program can reach them, so it is not a compiler invariant.
 - **Recommendation:** Alternative 1.
 - **Consequences:** the error path must cover every way a vector can
-  enter the driver, including constants, copies and calls, not only the
-  `generateSimd*` functions. The PR that turns arm32 on lists them.
+  enter the driver, including constants, copies, calls and returned
+  results (N-126), not only the `generateSimd*` functions. The PR that
+  turns arm32 on lists them.
 
 ### D6. How the driver chooses the pair or word path
 

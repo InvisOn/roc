@@ -358,7 +358,8 @@ operation:
 - **12:** hashing, call results and entry points.
 - **13:** collections, reference counting and dynamic values.
 - **14:** turns arm32 on. Its linked-object test runs the first arm32 code
-  under qemu.
+  under qemu. It must also test that a program that returns a SIMD vector
+  gets the user-facing SIMD error (N-126).
 
 `roc build --target=arm32musl --opt=dev` makes whole programs once part 15
 adds the platforms and runtime files. Parts 9 and 10 were one part until
@@ -442,6 +443,8 @@ known set of eval cases pass in the CI lane, and takes them off its
 known-failure list. **Before part 17 starts, the shared fix for N-112 must
 land:** generated code can skip saving a SIMD local that the driver
 records as saved (see `rfcs/part-08-14-wide-values/part-09-10-wide64-rfc.md`).
+Part 17 must also add and test its own code for storing vector results on
+arm32 (N-126, see `rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md`).
 
 ### 18. Docs and the required lane
 
@@ -915,14 +918,17 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   number-parsing test checks that registers are freed). The check list,
   `zig fmt` and the `source` shard passed, and 884 backend tests passed.
   Part 10 adds 1,310 lines and removes 317. Commit 6's oracle against
-  `b7e9c1cce1` and `linux-core` at the head are still running. **Part 10
+  `b7e9c1cce1` passed. `linux-core` at the head is still running. **Part 10
   has not been pushed to GitHub.** The descriptions of PRs 19 and 20 now
   say part 8 and part 9.
 - 2026-11-30: part 11's RFC (`part-11-12-wide128-rfc.md`) has D1 to D5
   accepted, all option 1 (D2 only if its caller check passes). After a
   review, the RFC is accepted with N-119 to N-125, all option 1. They
   add eight unmarked entries to part 12, which now has 29. Commit 1's
-  checks are in progress. No code yet. D5 splits part 11: it keeps 128-bit
+  checks are done. N-126 (option 1) keeps D2's rule strict, so D2's
+  caller check passes. Part 14 must test that a program that returns a
+  vector gets the SIMD error, and part 17 needs its own code for storing
+  vector results. Commit 2 is next. No code yet. D5 splits part 11: it keeps 128-bit
   values and Dec, and the new part 12 has hashing, call results and
   entry points. Old to new: 12 to 13, 13 to 14, 14 (targets) to 15, 15
   (host) to 16, 16 (SIMD) to 17, 17 (docs) to 18. Parts 0 to 10 do not
