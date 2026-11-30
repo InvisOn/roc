@@ -1,8 +1,8 @@
-# 10a: scalar and control-flow plumbing
+# 8a: scalar and control-flow plumbing
 
 - **Status:** Accepted (2026-11-29)
 - **Scope:** Step
-- **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
+- **Plan row:** 8, 64-bit and 128-bit values on 32-bit registers
 - **Branch:** `arm32/driver-plumbing`
 - **Fork PR:** 19, in stack 18 after PR 17
 - **Parent:** `wide-values-rfc.md`
@@ -11,7 +11,7 @@
 
 ## Abstract
 
-10a lets unit tests build the arm32 driver, fills the driver's basic arm32
+8a lets unit tests build the arm32 driver, fills the driver's basic arm32
 helpers and adds the word-by-word handling for 64-bit values that later
 PRs build on. No target selects arm32. `sites.tsv` gives an owner to each
 of the driver's 189 unwritten arm32 arms and 470 wide-width uses. These
@@ -30,7 +30,7 @@ the 24-byte field-entry assert (`:17617`), then the first unwritten arm.
 
 ## What this enables
 
-- **Follows directly:** byte tests of the arm32 driver. 10b to 10d use
+- **Follows directly:** byte tests of the arm32 driver. 8b to 8d use
   the helpers.
 - **Possible later, not planned:** `assign_sites.py` can measure another
   instruction set's unwritten arms the same way.
@@ -41,60 +41,60 @@ the 24-byte field-entry assert (`:17617`), then the first unwritten arm.
 
 From `assign_sites.py` on `248413f978`. The script fails if a site has no
 owner or if an ownership rule matches nothing. The owners are my reading
-of the code. With D3, N-88, and 10b's D1, N-94, N-100,
+of the code. With D3, N-88, and 8b's D1, N-94, N-100,
 N-101, N-108 and N-114, they are:
 
-- **10a:** 84 arms, 66 uses, in 78 functions and the container
-- **10b:** 8 arms, 86 uses, in 13 functions
-- **10b-2:** 12 arms, 55 uses, in 11 functions
-- **10c:** 24 arms, 161 uses, in 30 functions
-- **10d:** 21 arms, 70 uses, in 25 functions
-- **10e:** 15 arms, 10 uses, in 7 functions
+- **8a:** 84 arms, 66 uses, in 78 functions and the container
+- **8b:** 8 arms, 86 uses, in 13 functions
+- **8b-2:** 12 arms, 55 uses, in 11 functions
+- **8c:** 24 arms, 161 uses, in 30 functions
+- **8d:** 21 arms, 70 uses, in 25 functions
+- **8e:** 15 arms, 10 uses, in 7 functions
 - **Part 11:** 25 arms, 22 uses, in 18 functions
 - **Total:** 189 arms and 470 uses. Some functions have sites in more than
-  one PR, so the function counts overlap. Part 9's arms are in other
+  one PR, so the function counts overlap. Part 10's arms are in other
   files, so none of these belong to it.
 
 `generateLowLevel`, `moveToReturnRegisterWithLayout` and
 `saveCallReturnValue` are split by line range. These ranges are for this
 commit only and must be updated if the base moves.
 
-`codeRefEdges` is in 10e, not 10a. It needs new `UnitImage` reference
+`codeRefEdges` is in 8e, not 8a. It needs new `UnitImage` reference
 kinds, which linkers and the image loader also read.
-`emitRelocatableExpectSite` is in 10e too (N-88, option 1). Its data field
+`emitRelocatableExpectSite` is in 8e too (N-88, option 1). Its data field
 needs a relocation that the ELF writer rejects in arm32 code. The totals
 above include this move. The 79 functions in the rest of this RFC were
 counted before it.
 
-### What 10a can compile
+### What 8a can compile
 
 Zig compiles a function together with everything it calls. The script
 follows calls by name, so it is an estimate: it can miss calls through
 function values and can match names that are not calls.
 
-- **79 functions with 10a sites:** 84 arms and 66 uses. The other 10a
+- **79 functions with 8a sites:** 84 arms and 66 uses. The other 8a
   arm is the container's `call_stack_alignment`. In scratch builds with
   placeholder arms, all 66 non-generic functions compiled, and so did 10
   of the 13 generic ones. `emitStoreFloatToMem`,
   `generateDiscriminantAccess` and `queueAssembledSymbolicRef` were not
   called.
 - **15 functions first compile later** (still an estimate). D3 moves
-  their 10a sites:
-  - **10c (13 arms, 2 uses):** `bindScalarIn`,
+  their 8a sites:
+  - **8c (13 arms, 2 uses):** `bindScalarIn`,
     `generateEntrypointBodyCAbi`, `moveToReturnRegisterWithLayout`,
     `saveCallReturnValue`, `storeResultToSavedPtr`
-  - **10d (14 arms, 1 use):** `compileRcHelperCallable`, `generateCode`,
+  - **8d (14 arms, 1 use):** `compileRcHelperCallable`, `generateCode`,
     `generateEntrypointWrapper`, `generateTailCall`,
     `maybeDrainRcHelpers`
-  - **10e (13 arms, 10 uses):** `compileAllProcSpecs`, `compileProcSpec`,
+  - **8e (13 arms, 10 uses):** `compileAllProcSpecs`, `compileProcSpec`,
     `compileProcSpecsInOrder` (a test helper), `generateCAbiCall`,
     `generateStmt`
 
-For 10e, the estimate counts the SIMD error (D5 in the branch RFC) as the
+For 8e, the estimate counts the SIMD error (D5 in the branch RFC) as the
 answer to part 11's sites.
 
 A wider build referenced 334 non-generic functions that the call graph
-says need no site after 10a. Some have no sites and handle later PRs'
+says need no site after 8a. Some have no sites and handle later PRs'
 values. It compiled after the probe worked around the API, size and
 compile problems and left out `addRegArgWide64` callers,
 `releaseLinkedCode` and the aarch64-only `emitBranchIslandIfNeeded`.
@@ -111,7 +111,7 @@ problem's line, status, owner and kind. `confirmed` means the code was
 read or the compiler reported the error. `check` means the owner still
 has to read it. Line numbers are for `248413f978`.
 
-- **How 10a was checked:** all 145 functions in the call graph of the 79
+- **How 8a was checked:** all 145 functions in the call graph of the 79
   were read, with the container, the arm32 `CodeGen` helpers that
   mattered, and `generateTailCall`'s argument code. Callers were then
   searched for the kinds of problem found. A further 270 functions had no
@@ -121,12 +121,12 @@ has to read it. Line numbers are for `248413f978`.
 - **Not covered:** later PRs' other functions. A function belongs to the
   PR that handles its values, not to the first PR where it can compile
   (N-73, option 1). Each later step RFC lists and reads its own
-  functions, with and without sites, and extends the list. 10e's step
+  functions, with and without sites, and extends the list. 8e's step
   RFC checks that every function has an owner. The
   83 calls to `ensureInGeneralReg` or `moveToReg` and the 62 places that
   return a `.general_reg` are not listed one by one.
 
-10a's confirmed problems are:
+8a's confirmed problems are:
 
 - **Counts:** `calcArgRegCount`, `calcParamRegCount`,
   `placeCallArguments` and `spillArgToStack`.
@@ -160,28 +160,28 @@ source is the constant 0. The entry is removed from the list.
 **Outside the driver:** `static_data.zig` (lines 2304 and 2322) uses the
 compiler's word size for a callable's capture offset and allocation
 size, while `freezeCallable` uses the target's. No failure has been
-reproduced. 10d fixes it, with a test for 32-bit targets (N-72,
+reproduced. 8d fixes it, with a test for 32-bit targets (N-72,
 option 1). If it can be reproduced on another 32-bit target, ask again
 about a separate upstream PR.
 
 `addRegArgWide64` has 59 uses in 21 functions, and each is a compile error
-on arm32. `sites.tsv` does not count them. None belongs to 10a.
+on arm32. `sites.tsv` does not count them. None belongs to 8a.
 
 ### Size
 
 Estimates, not measurements:
 
-- **10a: 700 to 1,050 lines with tests**, with low confidence. D3 moves
+- **8a: 700 to 1,050 lines with tests**, with low confidence. D3 moves
   40 arms out. The unmarked problems and the new patch methods (D5) add
   work. The reference's four main plumbing commits add 565 lines, but
   they include work that D3 moves, and they do not match our current
   code-reference functions exactly.
-- **10d: 500 to 900 lines with tests, before D3's 14 arms and 1 use and
+- **8d: 500 to 900 lines with tests, before D3's 14 arms and 1 use and
   the unmarked sites**, with very low confidence. Before D3 it had 73
   sites in 20 functions. The
   reference has one function with `Dyn` in its name and the driver has
   19, and dynamic-value functions without a counted site may still need
-  work. **No split is proposed yet.** 10d's step RFC must list those
+  work. **No split is proposed yet.** 8d's step RFC must list those
   functions and measure again before any code is written.
 
 ## Discussion
@@ -202,7 +202,7 @@ Estimates, not measurements:
 
 ## Decisions
 
-These are numbered within this step: "10a D1" is not the branch RFC's D1.
+These are numbered within this step: "8a D1" is not the branch RFC's D1.
 
 ### D1. What replaces the 8-byte assert
 
@@ -227,16 +227,16 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
 - **Context:** `emitDynFieldAddr` multiplies a slot by the field-entry
   size: 24 bytes on a 64-bit target, 20 on arm32. The type cannot be
   built while the assert requires 24. The rest of the function belongs
-  to 10d.
+  to 8d.
 - **Alternatives:**
   1. **Move the scaling into a helper that switches on the entry size.**
      24 keeps today's instructions. 20 is `(slot * 4 + slot) * 4`. Any
      other size is a compile error. Implications: a small helper that
-     has its own byte test in 10a, and the size still comes from the
+     has its own byte test in 8a, and the size still comes from the
      runtime's layout.
-  2. **Move the assert into `emitDynFieldAddr` until 10d.** Implications:
-     less code in 10a, but the function still cannot be compiled for
-     arm32 until 10d.
+  2. **Move the assert into `emitDynFieldAddr` until 8d.** Implications:
+     less code in 8a, but the function still cannot be compiled for
+     arm32 until 8d.
 - **Recommendation:** Alternative 1.
 - **Consequences:** the 24-byte case must emit the same instructions in
   the same order. The oracle checks this only where its cases reach the
@@ -249,31 +249,31 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
 
 - **Status:** Accepted (2026-11-29, alternative 1)
 - **Context:** the branch RFC's D7 puts calls, returns, procedures and
-  entry wrappers in 10a, but these 15 functions call code from later PRs.
+  entry wrappers in 8a, but these 15 functions call code from later PRs.
 - **Alternatives:**
-  1. **Move each function's 10a sites to the PR where it first
-     compiles.** 10a then has 85 arms and 66 uses. 10c gains 13 arms and
-     2 uses, 10d gains 14 and 1, and 10e gains 13 and 10. Implications:
+  1. **Move each function's 8a sites to the PR where it first
+     compiles.** 8a then has 85 arms and 66 uses. 8c gains 13 arms and
+     2 uses, 8d gains 14 and 1, and 8e gains 13 and 10. Implications:
      these 15 functions' sites go where they can be compiled, but returns
      and entry points are spread over later PRs. It does not fix
-     the same problem in 10b to 10d. This changes D7's 10a scope.
-  2. **Keep all 125 arms in 10a, as D7 says.** Implications: one review
+     the same problem in 8b to 8d. This changes D7's 8a scope.
+  2. **Keep all 125 arms in 8a, as D7 says.** Implications: one review
      covers the plumbing, but Zig does not compile 40 of the arms for
-     arm32 until 10c to 10e. Errors in them appear there.
-  3. **Keep them in 10a and first split the functions into testable
+     arm32 until 8c to 8e. Errors in them appear there.
+  3. **Keep them in 8a and first split the functions into testable
      helpers.** Implications: more is tested early, but it refactors
      shared 64-bit code just for this, and the parts that remain still
      cannot be compiled.
 - **Recommendation:** Alternative 1.
 - **Consequences:** `assign_sites.py`, `sites.tsv` and D7 are updated,
-  and each later step RFC lists the functions it gains. 10b still has six
+  and each later step RFC lists the functions it gains. 8b still has six
   functions that cannot be compiled when it is done: `generateLowLevel`,
   `generateIntBinop`, `generateIntTryConversion`,
   `emitCheckedSignedLowestValue`, `generateNumAbs` and `generateAbsDiff`.
-  10b's step RFC moves the other five functions' sites to the PR where
+  8b's step RFC moves the other five functions' sites to the PR where
   they first compile, or splits out helpers that can be tested.
-  `generateLowLevel` is also the only such function in 10c and 10d. It
-  stays split across PRs: each PR tests the helpers it calls, and 10e
+  `generateLowLevel` is also the only such function in 8c and 8d. It
+  stays split across PRs: each PR tests the helpers it calls, and 8e
   compiles it whole. If
   a real build shows that the estimate is wrong for a function, its
   sites move to the right PR and the change is recorded.
@@ -301,13 +301,13 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
   other multi-word values. `freezeCallArg` must first put a multi-word
   immediate or float register in a stack slot. A pointer passed on the
   stack takes one word in `placeCallArguments`, `bindProcParams` and
-  `callArgBlock`. `computePassByPtrPlan` must agree with them. 10a tests
+  `callArgBlock`. `computePassByPtrPlan` must agree with them. 8a tests
   each one, with a U64 that does not fit for both the caller and the
-  callee. Vectors stay with part 11. In 10d, a tail call copies the
+  callee. Vectors stay with part 11. In 8d, a tail call copies the
   pointed-to value into the new argument block, because a pointer into
   the replaced frame would not stay valid. `generateTailCall`
   has its own register loop and must agree too. Under D3's alternative 1
-  it gets its test in 10d. C calls still use part 7's AAPCS32 rules.
+  it gets its test in 8d. C calls still use part 7's AAPCS32 rules.
 
 ### D5. What arm32 code references do about veneers
 
@@ -330,7 +330,7 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
   address sequence. Patching that sequence, and resetting calls and
   addresses in excerpts, needs new methods with byte tests in commit 6.
   An out-of-range program must be reported to the user
-  before arm32 is turned on (10e, N-51). Until then no target can
+  before arm32 is turned on (8e, N-51). Until then no target can
   select arm32. `inline_call` stays aarch64-only.
 
 ## Risks
@@ -339,13 +339,13 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
 
 - **Likelihood:** Medium
 - **Impact:** Low (a function moves to another PR)
-- **How we'd notice:** a 10a test references each function that should
+- **How we'd notice:** a 8a test references each function that should
   compile. Zig reports any that cannot.
-- **Mitigation:** the scratch builds above checked 10a's functions with
+- **Mitigation:** the scratch builds above checked 8a's functions with
   placeholders, so rely on each commit's build test, not on them or on
   the script. The 15 later functions are still an estimate.
 - **If it happens:** record the function's new PR, and ask first if
-  10a's scope changes.
+  8a's scope changes.
 
 ### R2. The caller and callee count argument words differently
 
@@ -353,7 +353,7 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
 - **Impact:** High (wrong arguments)
 - **How we'd notice:** tests of the caller and the callee with the same
   mixes of one-word, two-word and four-word values, including one that
-  does not fit in the registers. 10d tests the tail-call loop. 10e's
+  does not fit in the registers. 8d tests the tail-call loop. 8e's
   linked tests run whole calls.
 - **Mitigation:** callers and callees count words separately today
   (`calcArgRegCount` and `calcParamRegCount`). Commit 5 replaces both
@@ -374,7 +374,7 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
 
 - **Likelihood:** High (the check found such code)
 - **Impact:** High (wrong results)
-- **How we'd notice:** byte tests for each kind of problem, then 10e's
+- **How we'd notice:** byte tests for each kind of problem, then 8e's
   linked tests.
 - **Mitigation:** `unmarked-sites.tsv` gives each known problem an owner.
   Each later step RFC reads its own functions before code starts.
@@ -384,7 +384,7 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
 ## Testing
 
 - **Build test:** a list of references such as `_ = &CG.emitLoad` covers
-  each non-generic function that should compile in 10a. Functions with
+  each non-generic function that should compile in 8a. Functions with
   `comptime` or `anytype` parameters are called instead, including
   `emitStoreFloatToMem`, `generateDiscriminantAccess` and
   `queueAssembledSymbolicRef`. The list grows with each commit.
@@ -400,12 +400,12 @@ These are numbered within this step: "10a D1" is not the branch RFC's D1.
   new files, `zig fmt --check ci build.zig src`, the `source` shard and
   the relative oracle.
 - **PR head:** the `linux-core` shard (74 minutes on part 7).
-- **qemu and the Pis:** no runs in 10a. The linked tests come in 10e, and
+- **qemu and the Pis:** no runs in 8a. The linked tests come in 8e, and
   the Pis need the owner's explicit OK.
 
 ## Recommendation
 
-10a D1 1, D2 1, D3 1, D4 1, D5 1, all accepted on 2026-11-29. The commits
+8a D1 1, D2 1, D3 1, D4 1, D5 1, all accepted on 2026-11-29. The commits
 are:
 
 1. Allow the arm32 driver type to be built: D1, D2,
@@ -413,7 +413,7 @@ are:
 2. Move the `TAIL_CALL_DELTA_REG` read into the aarch64 code and remove
    x86_64's unused constant (E-20).
 3. Add the arm32 load, store, immediate, compare, shift and stack-address
-   helpers. Put a `switch (isa)` in `emitMovRegReg` and send 10a's shared
+   helpers. Put a `switch (isa)` in `emitMovRegReg` and send 8a's shared
    register moves through it (N-66, option 1). Each later PR does this for
    its own calls. Do the same for compares in `emitCmpReg` (N-71,
    option 1). Skip the sign-extending shift by 0.
@@ -432,10 +432,10 @@ are:
    in D5 are `patchPcRelAddress`, which also resets an address to point at
    itself, and `resetCall`. Byte tests cover reference-count helper
    references, linked procedures and the exact reset bytes (N-89 and
-   N-90, option 1). `emitRelocatableExpectSite` moves to 10e (N-88,
+   N-90, option 1). `emitRelocatableExpectSite` moves to 8e (N-88,
    option 1).
    Four arm32 cases keep the offset reads that match aarch64's (N-92,
-   option 1). 10d updates the shared comments that name only ADR/LEA as
+   option 1). 8d updates the shared comments that name only ADR/LEA as
    address references, to include arm32's sequence (N-93, option 1).
 
 Before each commit, its sites from `sites.tsv` and `unmarked-sites.tsv`

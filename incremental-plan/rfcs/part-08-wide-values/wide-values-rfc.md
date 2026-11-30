@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Scope:** Branch
-- **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
+- **Plan row:** 8, 64-bit and 128-bit values on 32-bit registers
 - **Branch:** several, by operation family (D7), on top of fork stack 18
 - **Fork PR:** not yet
 - **Parent:** none
@@ -11,9 +11,9 @@
 
 ## Abstract
 
-Part 10 makes the shared driver compile for a 4-byte word. It fills the
+Part 8 makes the shared driver compile for a 4-byte word. It fills the
 driver's unwritten arm32 arms except SIMD (part 11) and the arms for an
-arm32 host (part 9). It gives every 64-bit and 128-bit value a
+arm32 host (part 10). It gives every 64-bit and 128-bit value a
 representation on 32-bit registers, then lets the arm32 targets reach the
 dev backend. The recommended design keeps a 64-bit value in memory and
 loads it into a register pair only inside one operation (D1), and keeps a
@@ -54,8 +54,8 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 
 ## What this enables
 
-- **Follows directly:** arm32 object files from real Roc programs. Part 8
-  can link them with its platforms and run them in its CI lane, part 9 can
+- **Follows directly:** arm32 object files from real Roc programs. Part 9
+  can link them with its platforms and run them in its CI lane, part 10 can
   run the same code in-process, and part 11 has a driver to add NEON to.
 - **Possible later, not planned:** another 32-bit instruction set could
   reuse the split between one-word and wider values.
@@ -120,8 +120,8 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
    PR would be too large to review (D7).
 5. **Plan order** (Q-5): 6, 7, 10, 8, 9, 11, 12. **There is a conflict:**
    the README lifts the assert only together with arm32 tests running in
-   CI, but the CI lane is in part 8 and the eval corpus on arm32 is in
-   part 9 (D4).
+   CI, but the CI lane is in part 9 and the eval corpus on arm32 is in
+   part 10 (D4).
 
 ### Alternatives considered
 
@@ -204,35 +204,35 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 
 - **Status:** Accepted (2026-11-29)
 - **Context:** byte tests cannot show that a whole program is right. The
-  README asks for eval cases in CI, but parts 8 and 9 come later. The
-  `fx` platform has no arm32 entry until part 8, so part 7's D4 shape
-  tests cannot run through it in part 10 either. `qemu-arm-static` is
+  README asks for eval cases in CI, but parts 9 and 10 come later. The
+  `fx` platform has no arm32 entry until part 9, so part 7's D4 shape
+  tests cannot run through it in part 8 either. `qemu-arm-static` is
   installed on the desktop.
 - **Alternatives:**
-  1. **A linked-object test in part 10:** build LIR procedures into an
+  1. **A linked-object test in part 8:** build LIR procedures into an
      arm32 object, link it with a small C host through the pinned
      `zig cc`, and run it under qemu. It covers every kind of site in the
      step 6 table, and C calls for each AAPCS32 shape. The full `fx` and
-     eval runs follow in parts 8 and 9. Implications: a new test
-     harness that needs qemu to run, so in part 10 it is a required local
-     check. Part 8 adds it to CI.
-  2. **Move part 8's platform entries, runtime files and qemu lane into
-     part 10.** Implications: real Roc programs and CI sooner, but part
-     10 grows and takes on part 8's runtime-file decision. The eval
-     corpus still needs part 9.
+     eval runs follow in parts 9 and 10. Implications: a new test
+     harness that needs qemu to run, so in part 8 it is a required local
+     check. Part 9 adds it to CI.
+  2. **Move part 9's platform entries, runtime files and qemu lane into
+     part 8.** Implications: real Roc programs and CI sooner, but part
+     8 grows and takes on part 9's runtime-file decision. The eval
+     corpus still needs part 10.
   3. **Select arm32 after byte tests only.** Implications: the smallest
      change, but a wrong sequence could reach users unseen, and it breaks
      the README's rule.
 - **Recommendation:** Alternative 1. It proves generated code early
   without changing the part order.
 - **Consequences:** the README's "in CI" condition becomes "the local
-  qemu test in part 10, CI in part 8, the eval corpus in part 9". Part 7's
+  qemu test in part 8, CI in part 9, the eval corpus in part 10". Part 7's
   D4 changes: the C shape tests run through this harness, and the `fx`
-  program moves to part 8. This is weaker than the current rule until
-  part 8 lands; the owner approved that on 2026-11-29. No run on the
+  program moves to part 9. This is weaker than the current rule until
+  part 9 lands; the owner approved that on 2026-11-29. No run on the
   Pis is part of this decision.
 
-### D5. What SIMD does between parts 10 and 11
+### D5. What SIMD does between parts 8 and 11
 
 - **Status:** Accepted (2026-11-29)
 - **Context:** `generateLowLevel` chooses the operation at run time, so
@@ -242,7 +242,7 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 - **Alternatives:**
   1. **Report an error when a program uses SIMD on arm32.** The build
      returns a specific unsupported-operation error, which the CLI shows
-     to the user. Implications: other programs build, and part 8's
+     to the user. Implications: other programs build, and part 9's
      known failures are real results. It needs a small error path
      through the driver and the object compiler, which part 11 removes.
   2. **Land part 11's SIMD before turning arm32 on.** Implications: no
@@ -278,30 +278,30 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   stay compile errors on a 4-byte word, so Zig finds missed uses in the
   code it analyzes.
 
-### D7. How to split part 10
+### D7. How to split part 8
 
 - **Status:** Accepted (2026-11-29)
 - **Context:** the work is too large for one review, but the families
   depend on shared helpers.
 - **Alternatives:**
   1. **Five stacked PRs, by dependency:**
-     - **10a, scalar and control-flow plumbing:** the assert change (D3),
+     - **8a, scalar and control-flow plumbing:** the assert change (D3),
        register and memory helpers, calls, returns, procedures, code
        references, entry wrappers, and E-20.
-     - **10b, 64-bit values:** integer and float-bit operations,
+     - **8b, 64-bit values:** integer and float-bit operations,
        conversions, 64-bit call arguments, and division calls for 32-bit
        and 64-bit integers.
-     - **10c, 128-bit values:** I128, U128 and Dec.
-     - **10d, collections and dynamic values:** remaining list, string,
+     - **8c, 128-bit values:** I128, U128 and Dec.
+     - **8d, collections and dynamic values:** remaining list, string,
        zero-size-list, reference-counting and dynamic-value paths, with
        the 20-byte field entries.
-     - **10e, turn arm32 on:** the SIMD error (D5), the 32 MiB error, the
+     - **8e, turn arm32 on:** the SIMD error (D5), the 32 MiB error, the
        linked tests (D4), the target switch, and every exhaustive switch
        or CLI path that the new target reaches.
 
      Implications: each PR has one subject and byte tests. Some shared
      functions, such as `generateLowLevel`, cannot be compiled whole
-     until 10e, so tests before then call their helpers.
+     until 8e, so tests before then call their helpers.
   2. **Two PRs: all lowering, then the target switch.** Implications:
      fewer branches and oracle runs, but the first PR would be at least
      as large as the reference's 2,396 added lines for this work, plus
@@ -309,24 +309,24 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   3. **One PR per function group.** Implications: the smallest reviews,
      but many dependent branches and many full end-of-part runs.
 - **Recommendation:** Alternative 1.
-- **Changed by 10a D3 (2026-11-29):** 15 functions cannot be compiled for
-  arm32 in 10a. Their plumbing sites, including call results, returns,
+- **Changed by 8a D3 (2026-11-29):** 15 functions cannot be compiled for
+  arm32 in 8a. Their plumbing sites, including call results, returns,
   procedures, tail calls and entry wrappers, go to the PR where each
-  function first compiles (10c, 10d or 10e). `10a-plumbing-rfc.md` lists
+  function first compiles (8c, 8d or 8e). `8a-plumbing-rfc.md` lists
   them.
-- **Changed by N-100 (2026-11-29):** 10b is two stacked PRs, 10b and
-  10b-2, because of its size. 10b-2 has unary operations, bit counts,
+- **Changed by N-100 (2026-11-29):** 8b is two stacked PRs, 8b and
+  8b-2, because of its size. 8b-2 has unary operations, bit counts,
   conversions and floats.
-- **Changed by 10b D1 and N-94 (2026-11-29):** 10b takes
-  `storeWideScalarToStackOffset` from 10c. 10c takes
+- **Changed by 8b D1 and N-94 (2026-11-29):** 8b takes
+  `storeWideScalarToStackOffset` from 8c. 8c takes
   `generateIntTryConversion`, `emitCheckedSignedLowestValue`,
   `generateNumAbs`, `generateAbsDiff` and the hashing functions from
-  10b. `10b-wide64-rfc.md` has the reasons and the unmarked entries that
-  move. Part 8 must check that real arm32 links provide the `__aeabi_*`
-  functions 10b calls (10b D4, N-95).
+  8b. `8b-wide64-rfc.md` has the reasons and the unmarked entries that
+  move. Part 9 must check that real arm32 links provide the `__aeabi_*`
+  functions 8b calls (8b D4, N-95).
 - **Consequences:** each PR gets its own step RFC with a site list and a
-  measured size before code starts. 10a's step RFC assigns all 189 arms
-  and 470 width uses to a PR, part 9 or part 11. These are only marked
+  measured size before code starts. 8a's step RFC assigns all 189 arms
+  and 470 width uses to a PR, part 10 or part 11. These are only marked
   sites. `unmarked-sites.tsv` lists the other problems found so far, and
   each later step RFC checks its own functions for more. If one PR is too large,
   its step RFC can propose a split without renumbering the others.
@@ -353,11 +353,11 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   state each sequence's most live registers in its step RFC.
 - **If it happens:** change that sequence. Do not add a fallback.
 
-### R3. A function is never compiled for arm32 before 10e
+### R3. A function is never compiled for arm32 before 8e
 
 - **Likelihood:** High
 - **Impact:** Medium (late work)
-- **How we'd notice:** 10e's full driver build. Zig does not check methods
+- **How we'd notice:** 8e's full driver build. Zig does not check methods
   that no test uses.
 - **Mitigation:** each step RFC lists its functions, and its tests must
   use each one that can be compiled by then.
@@ -366,11 +366,11 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 ### R4. Dynamic values have almost no reference code
 
 - **Likelihood:** High
-- **Impact:** Medium (10d's size is unknown)
-- **How we'd notice:** 10d's site list.
-- **Mitigation:** measure 10d early, in 10a's step RFC, and test layouts
+- **Impact:** Medium (8d's size is unknown)
+- **How we'd notice:** 8d's site list.
+- **Mitigation:** measure 8d early, in 8a's step RFC, and test layouts
   against the runtime's own target-width functions.
-- **If it happens:** split 10d before code starts.
+- **If it happens:** split 8d before code starts.
 
 ### R5. 64-bit output changes
 
@@ -385,14 +385,14 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 - **Each commit:** the README's check list, with new files added by
   `git add -N` first, `zig fmt --check ci build.zig src`, the `source`
   shard and the relative oracle.
-- **10a to 10d:** byte tests that use `LirCodeGen(.arm32_aapcs_vfp)`
+- **8a to 8d:** byte tests that use `LirCodeGen(.arm32_aapcs_vfp)`
   directly. The test list names each function that the tests compile.
-- **10b and 10c edge cases:** zero, all ones, carries and borrows between
+- **8b and 8c edge cases:** zero, all ones, carries and borrows between
   words, signed minimum and maximum, shifts by 0, 31, 32, 33 and 63,
   overflow in each mode, division by zero, signed minimum divided by -1,
   and NaN bits. 128-bit values also test each word boundary and a
   wrapping multiply that overflows.
-- **10e:** the linked tests under qemu cover every row of the step 6
+- **8e:** the linked tests under qemu cover every row of the step 6
   table and compare C calls with `zig cc`-compiled C. They check that the
   SIMD and branch-range errors are reported, and the full arm32 driver
   build shows that no needed compile error is left.
@@ -404,7 +404,7 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 
 D1 1, D2 1, D3 1, D4 1, D5 1, D6 1, D7 1.
 
-All accepted on 2026-11-29. The next document is 10a's step RFC, which
+All accepted on 2026-11-29. The next document is 8a's step RFC, which
 assigns every arm and width use before any code is written. The README
-and part 7's D4 have D4's new test order; `design.md` changes in 10a for
+and part 7's D4 have D4's new test order; `design.md` changes in 8a for
 D3.

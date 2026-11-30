@@ -1,17 +1,17 @@
-# 10b: word and 64-bit values
+# 8b: word and 64-bit values
 
 - **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-117)
 - **Scope:** Step
-- **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
-- **Branches:** `arm32/wide64` for 10b and `arm32/unary-and-float-ops`
-  for 10b-2
-- **Fork PRs:** PR 20 for 10b, on top of 10a's PR 19. 10b-2 has none yet.
+- **Plan row:** 8, 64-bit and 128-bit values on 32-bit registers
+- **Branches:** `arm32/wide64` for 8b and `arm32/unary-and-float-ops`
+  for 8b-2
+- **Fork PRs:** PR 20 for 8b, on top of 8a's PR 19. 8b-2 has none yet.
 - **Parent:** `wide-values-rfc.md`
-- **Base:** 10a's head, `2f1487d964`
+- **Base:** 8a's head, `2f1487d964`
 
 ## Abstract
 
-10b writes arm32's integer and float operations for values of up to 64
+8b writes arm32's integer and float operations for values of up to 64
 bits. U64, I64 and F64 stay in memory (branch D1), and each integer
 operation loads a short-lived register pair. Values of 32 bits or fewer
 use one register. Division and some conversions call `__aeabi_*`
@@ -51,13 +51,13 @@ result would be wrong:
 None of these has been run, because the driver's arm32 code for them does
 not exist yet. Problem 1 comes from reading the code, and the reference's
 code supports it: it uses the flags for 32-bit values. Each commit adds
-byte tests for the problems it fixes. 10e's linked tests run the code.
+byte tests for the problems it fixes. 8e's linked tests run the code.
 
 ## What this enables
 
-- **Follows directly:** 10c builds its 128-bit operations from the same
+- **Follows directly:** 8c builds its 128-bit operations from the same
   add, subtract and compare instructions, and uses the same calls for
-  division. 10d uses the 64-bit loads, stores and call results.
+  division. 8d uses the 64-bit loads, stores and call results.
 - **Possible later, not planned:** nothing else.
 
 ## Background
@@ -72,22 +72,22 @@ byte tests for the problems it fixes. 10e's linked tests run the code.
   unmarked entries. The reading then found 2 more, so there are 6. The
   rest of this section describes the sites before that change.
 - **Largest:** `generateIntBinop` has 44 marked sites and
-  `generateLowLevel`'s 10b sections have 38.
+  `generateLowLevel`'s 8b sections have 38.
 
-### What 10b can compile
+### What 8b can compile
 
-This is a name-based estimate, from the same kind of call graph as 10a's.
+This is a name-based estimate, from the same kind of call graph as 8a's.
 A real build must confirm it.
 
-- **Six functions with marked sites need 10c code:** `generateLowLevel`,
-  which 10e compiles whole, and the five below.
+- **Six functions with marked sites need 8c code:** `generateLowLevel`,
+  which 8e compiles whole, and the five below.
   - `generateIntBinop` (3 arms, 41 uses) reaches
     `storeWideScalarToStackOffset` when it binds an overflow result.
   - `generateIntTryConversion` (7 uses),
     `emitCheckedSignedLowestValue` (4 uses) and `generateNumAbs`
     (2 arms, 3 uses) call `getI128Parts`.
   - `generateAbsDiff` (1 arm, 7 uses) calls `generateAbsDiff128`.
-- **Three functions with only unmarked problems also need 10c code:**
+- **Three functions with only unmarked problems also need 8c code:**
   `generateHasherLowLevel`, `callIntToStr` and
   `generateFloatDecTryUnsafeConversion`. Each calls `getI128Parts`.
 
@@ -95,7 +95,7 @@ A real build must confirm it.
 
 `e0fa273ebf` has working versions of most of this. `915f1df86b` (64-bit
 operations) adds 792 lines, and `bc15ab97c1` (128-bit operations and word
-division) adds 1,039, mostly for 10c. Both came before upstream's later
+division) adds 1,039, mostly for 8c. Both came before upstream's later
 changes. Three things cannot be copied as they are:
 
 - It chooses code with `isa == .arm32`, which `design.md` forbids.
@@ -111,7 +111,7 @@ Zig 0.17.1's compiler-rt source defines all eight functions below, and
 the source for each one's export was found. The export condition includes
 the ABIs of both arm32 targets, `gnueabihf` and `musleabihf` (N-96).
 
-**10b's check passed on 2026-11-29.** For both targets, Zig 0.17.1's
+**8b's check passed on 2026-11-29.** For both targets, Zig 0.17.1's
 compiler-rt defines all eight functions. A test object that calls all
 eight links directly against it, and without it the link reports all
 eight as undefined. The functions are weak, hidden symbols. They work
@@ -130,7 +130,7 @@ that a real Roc program links (D4).
 
 **Where they come from:** `build.zig` builds a compiler-rt object for the
 default platform on some targets, but its cross-target lists have no
-arm32 entry. arm32's platforms and runtime files come in part 8. No real
+arm32 entry. arm32's platforms and runtime files come in part 9. No real
 arm32 link has been checked (N-95, D4).
 
 **Float to integer:** wrapping conversions (`callFloatToIntWrap`) call
@@ -140,11 +140,11 @@ were read in `generateFloatDecTryUnsafeConversion`. None of these calls
 
 ### What has been read
 
-Every function with marked 10b sites was read before any code was
-written, along with `generateLowLevel`'s 10b sections, the number
-functions that stay in 10b and all 13 uses of `scalarRetReg`. A search
+Every function with marked 8b sites was read before any code was
+written, along with `generateLowLevel`'s 8b sections, the number
+functions that stay in 8b and all 13 uses of `scalarRetReg`. A search
 for number functions by name also found ones with no listed problem. The
-ones that belong to 10b were read. The search can miss a function whose
+ones that belong to 8b were read. The search can miss a function whose
 name does not match, so each commit still checks the functions it
 changes and calls. The results:
 
@@ -173,30 +173,30 @@ the first estimate of 900 to 1,400.
 
 - **Code: 750 to 950 lines.** The reference's matching helper functions
   have 581 lines. The rest is a guess for changes to shared functions.
-- **Tests: 1,100 to 2,200 lines.** 10a's commits 3 to 6 added 558 lines
+- **Tests: 1,100 to 2,200 lines.** 8a's commits 3 to 6 added 558 lines
   of code and 1,313 of tests, or about 2.4 lines of tests per line of
   code. The estimate uses about 1.5 to 2.4.
 
-This is over 1,400 lines, so 10b is two stacked PRs (N-100, option 1,
+This is over 1,400 lines, so 8b is two stacked PRs (N-100, option 1,
 2026-11-29):
 
-- **10b (8 arms, 86 uses, 13 functions, 4 unmarked entries):** commits 2
+- **8b (8 arms, 86 uses, 13 functions, 4 unmarked entries):** commits 2
   to 4 below. The name-based estimate says everything here except
-  `generateLowLevel` can compile without 10b-2.
-- **10b-2 (12 arms, 55 uses, 11 functions, 2 unmarked entries):** commits
+  `generateLowLevel` can compile without 8b-2.
+- **8b-2 (12 arms, 55 uses, 11 functions, 2 unmarked entries):** commits
   5 and 6 below.
 
 The counts include N-101 (option 1, 2026-11-30).
-`normalizeIntegerWidthInReg`'s 6 uses moved from 10b-2 to 10b, because
+`normalizeIntegerWidthInReg`'s 6 uses moved from 8b-2 to 8b, because
 commit 2 uses it. They also include N-108 (option 1, 2026-11-30). The
-three uses in `num_from_le_bytes_unchecked` moved from 10b to 10d.
+three uses in `num_from_le_bytes_unchecked` moved from 8b to 8d.
 N-114 (option 1, 2026-11-30) moved 128-bit negation and bitwise not, 1
-arm and 6 uses, from 10b-2 to 10c.
-`generateLowLevel` has sites in both. "10b" elsewhere in this RFC means
+arm and 6 uses, from 8b-2 to 8c.
+`generateLowLevel` has sites in both. "8b" elsewhere in this RFC means
 both PRs.
 
-10b adds 1,781 lines and removes 167, including tests. Commit 4 stays in
-10b (N-109, option 1, 2026-11-30), because 10a added 1,941. Each PR
+8b adds 1,781 lines and removes 167, including tests. Commit 4 stays in
+8b (N-109, option 1, 2026-11-30), because 8a added 1,941. Each PR
 runs `linux-core` at its head.
 
 ## Discussion
@@ -221,53 +221,53 @@ runs `linux-core` at its head.
 
 ## Decisions
 
-These are numbered within this step: "10b D1" is not the branch RFC's D1.
+These are numbered within this step: "8b D1" is not the branch RFC's D1.
 
 ### D1. Where the five blocked functions go
 
 - **Status:** Accepted (2026-11-29, alternative 1, with N-94)
-- **Context:** 10a's D3 says to move these functions' sites to the PR
+- **Context:** 8a's D3 says to move these functions' sites to the PR
   where they first compile, or split out helpers that can be tested.
-  `generateIntBinop` has most of 10b's integer operations, and one
+  `generateIntBinop` has most of 8b's integer operations, and one
   function blocks it. The other four call 128-bit code directly.
 - **Alternatives:**
-  1. **Move `storeWideScalarToStackOffset` to 10b, and the other four
-     functions' sites to 10c.** 10b still writes and tests the 64-bit
+  1. **Move `storeWideScalarToStackOffset` to 8b, and the other four
+     functions' sites to 8c.** 8b still writes and tests the 64-bit
      absolute value, absolute difference and lowest-value helpers those
      four will call. Implications: the estimate says `generateIntBinop`
-     can compile whole in 10b, with its 44 sites. 10b gains 1 arm and 19
+     can compile whole in 8b, with its 44 sites. 8b gains 1 arm and 19
      uses and loses 3 arms and 21 uses, for 21 arms and 151 uses in 24
-     functions. 10c has 23 arms and 154 uses in 29 functions. N-94
-     changes these counts (see the consequences). 10b also writes one
-     128-bit store (branch D2), and 10c connects the four functions to
+     functions. 8c has 23 arms and 154 uses in 29 functions. N-94
+     changes these counts (see the consequences). 8b also writes one
+     128-bit store (branch D2), and 8c connects the four functions to
      their helpers.
-  2. **Move all five functions' sites to 10c.** Implications: no
-     128-bit code in 10b, but 6 arms and 62 uses move. Most of 10b's
+  2. **Move all five functions' sites to 8c.** Implications: no
+     128-bit code in 8b, but 6 arms and 62 uses move. Most of 8b's
      integer work would either go with them or be tested only through
      new helpers.
-  3. **Split all five into helpers that compile in 10b.** Implications:
+  3. **Split all five into helpers that compile in 8b.** Implications:
      more of the shared code is tested sooner, but this rearranges
-     64-bit code only so that 10b can compile it. 10c still has to
+     64-bit code only so that 8b can compile it. 8c still has to
      compile the remaining parts.
-- **Recommendation:** Alternative 1. It moves one function to 10b and
+- **Recommendation:** Alternative 1. It moves one function to 8b and
   keeps `generateIntBinop`'s code and tests together.
 - **Consequences:**
-  - **The hashing functions all move to 10c (N-94, option 1).**
+  - **The hashing functions all move to 8c (N-94, option 1).**
     `generateHasherLowLevel` already compiles on 64-bit targets, so it
     must change together with `callHasherWriteU64` and
     `callHasherWriteBits`. `hasherStateReg` returns one register, which
     cannot hold a 64-bit hash state on arm32. Its one use and the other
-    two functions' 6 unmarked entries move too. **10b has 21 arms and 150
-    uses in 23 functions. 10c has 23 arms and 155 uses in 30.**
+    two functions' 6 unmarked entries move too. **8b has 21 arms and 150
+    uses in 23 functions. 8c has 23 arms and 155 uses in 30.**
   - `assign_sites.py`, `sites.tsv`, `unmarked-sites.tsv`, the branch
-    RFC's D7 and 10a's site counts change together.
+    RFC's D7 and 8a's site counts change together.
   - `generateHasherLowLevel`, `callIntToStr` and
-    `generateFloatDecTryUnsafeConversion` first compile in 10c, so their
+    `generateFloatDecTryUnsafeConversion` first compile in 8c, so their
     10 unmarked entries move there. So do `generateIntTryConversion`'s 5
-    and `callHasherWriteU128`'s 1, because the first moves to 10c and
+    and `callHasherWriteU128`'s 1, because the first moves to 8c and
     the second handles 128-bit values. Together with the 6 above, 22
     entries move. One more was not a problem and is removed (N-96), so
-    **10b keeps 4 of the 27.**
+    **8b keeps 4 of the 27.**
   - If a real build shows another blocker, the owner decides again.
 
 ### D2. How U32 and I32 overflow is found
@@ -303,14 +303,14 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
     miss it for 65536 * 32768.
   - Tests include the U32 and I32 limits, U16 65535 * 65535, the I16
     minimum times itself, and I32 -1 * 1 and 65536 * 32768. Byte tests
-    check the generated code, and 10e's linked tests check the results.
+    check the generated code, and 8e's linked tests check the results.
 
 ### D3. How 64-bit shifts and multiplies work
 
 - **Status:** Accepted (2026-11-29, alternative 1)
 - **Context:** shift counts are taken modulo 64. A32 register shifts use
   the count's bottom byte. `lsl` or `lsr` by 32 to 255 gives 0, and `asr`
-  gives the sign. 10a's `emitShiftReg` masks its count to 0-31 for
+  gives the sign. 8a's `emitShiftReg` masks its count to 0-31 for
   one-word values, so it must not be used for a pair's word shifts.
 - **Alternatives:**
   1. **Generate the code inline, as the reference does.** Mask the count
@@ -332,7 +332,7 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
   - Byte tests cover shift counts held in a register. They show that the
     generated code masks the count, not that each count gives the right
     result.
-  - **10e's linked tests run each kind of shift with counts 0, 31, 32,
+  - **8e's linked tests run each kind of shift with counts 0, 31, 32,
     33, 63 and 64.** They also run checked multiplies just inside and
     just past the limits.
   - A test checks how many registers the checked multiply uses. Callers
@@ -340,7 +340,7 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
 
 ### D4. How division and 64-bit integer-to-float conversion work
 
-- **Status:** Accepted (2026-11-29, alternative 1, if 10b's check
+- **Status:** Accepted (2026-11-29, alternative 1, if 8b's check
   passes, with N-95 and N-98)
 - **Context:** part 6 decided that division calls `__aeabi_*` functions
   from the driver, because a call overwrites r0-r3. VFP has no
@@ -361,21 +361,21 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
      Implications: fewer runtime functions, but converting the two
      halves and adding them rounds F32 results more than once, which
      gives wrong results for some inputs.
-- **Recommendation:** Alternative 1, **only if 10b's check below passes
+- **Recommendation:** Alternative 1, **only if 8b's check below passes
   before any division code is written.**
 - **Consequences:**
-  - **10b's check, first (N-95, option 1):** build Zig 0.17.1's
+  - **8b's check, first (N-95, option 1):** build Zig 0.17.1's
     compiler-rt for both arm32 targets. Check that each build defines all
     eight functions, and link a small test object directly against it.
     This does not show that a real Roc program links. If it fails, the
     owner decides again.
-  - **Part 8's check:** show that the default platform, and platforms
+  - **Part 9's check:** show that the default platform, and platforms
     with their own host, provide all eight functions in real arm32
-    links. 10e's `zig cc` test does not count, because Zig can add
+    links. 8e's `zig cc` test does not count, because Zig can add
     compiler-rt itself. If a platform does not provide them, the owner
-    decides again. 10e turns arm32 on before this check.
+    decides again. 8e turns arm32 on before this check.
   - Object and shim code use relocations. Running the code in the
-    compiler's own process is part 9's work. **10b must not add an
+    compiler's own process is part 10's work. **8b must not add an
     arm32 path there that uses an address from the wrong machine.** Its
     step design must say what that path does and how it compiles.
   - One helper makes the calls. **It does not save live general
@@ -419,17 +419,17 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
      mistake is easier to miss.
 - **Recommendation:** Alternative 1.
 - **Consequences:**
-  - Each 10b use of `addRegArgWide64` and `scalarRetReg` is recorded
+  - Each 8b use of `addRegArgWide64` and `scalarRetReg` is recorded
     with its value's width. `list_owned_unique` and `list_slack_unique`
     return a U64, so both words must be saved. `box_prepare_update`
     returns a pointer and stays one word, like a call that returns a Bool
     (N-96).
   - Hash states and U64 hash results are always two words, even when the
-    hashed value is narrower. 10c uses this step's helpers for them
+    hashed value is narrower. 8c uses this step's helpers for them
     (N-94).
   - If checking shows that a call belongs to another PR, its entry moves
     and the change is recorded.
-  - 10c's `saveCallReturnValue` uses the same result helper.
+  - 8c's `saveCallReturnValue` uses the same result helper.
 
 ### D6. How bit counts and F64 bits work
 
@@ -462,7 +462,7 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
 
 - **Likelihood:** Medium
 - **Impact:** High
-- **How we'd notice:** D2's byte tests, and 10e's linked tests with
+- **How we'd notice:** D2's byte tests, and 8e's linked tests with
   values at the limits.
 - **Mitigation:** choose flags or a range check in one helper, and read
   the flags before anything can change them.
@@ -471,12 +471,12 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
 
 ### R2. The `__aeabi_*` functions are missing when linking
 
-- **Likelihood:** Unknown until part 8's check
+- **Likelihood:** Unknown until part 9's check
 - **Impact:** High
-- **How we'd notice:** 10b's check shows whether Zig's compiler-rt has
-  the functions. Only part 8's check shows whether real links have them,
-  and that comes after 10e turns arm32 on.
-- **Mitigation:** part 8 must check the default platform and platforms
+- **How we'd notice:** 8b's check shows whether Zig's compiler-rt has
+  the functions. Only part 9's check shows whether real links have them,
+  and that comes after 8e turns arm32 on.
+- **Mitigation:** part 9 must check the default platform and platforms
   with their own host (D4).
 - **If it happens:** ask the owner to choose again. Do not add a
   fallback.
@@ -510,9 +510,9 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
 
 ## Testing
 
-- **Build test:** references every non-generic 10b function that can
+- **Build test:** references every non-generic 8b function that can
   compile, and calls the generic ones. This includes each 64-bit helper
-  that 10c will connect (D1).
+  that 8c will connect (D1).
 - **Byte tests:**
   - add, subtract and multiply for every integer width, in each overflow
     mode, with values from memory and from immediates;
@@ -523,7 +523,7 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
   - sign and zero extension, wrapping and integer-to-float conversions,
     with different high and low words;
   - bit counts, F32 and F64 arithmetic, and F64 NaN bits;
-  - all five float comparisons for F32 and F64. 10e's linked tests run
+  - all five float comparisons for F32 and F64. 8e's linked tests run
     each one with NaN on the left, on the right and on both sides
     (N-99);
   - 64-bit arguments that need a register pair, skip a register or go on
@@ -534,7 +534,7 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
   remainder.
 - **Limits of byte tests:** they compare instructions with the expected
   ones. **They do not show that those instructions give the right
-  answer.** 10e's linked tests under qemu run the edge cases above and
+  answer.** 8e's linked tests under qemu run the edge cases above and
   those in the branch RFC, before any target selects arm32.
 - **Each commit:** the README's check list, with `git add -N` first for
   new files, `zig fmt --check ci build.zig src`, the `source` shard and
@@ -544,12 +544,12 @@ These are numbered within this step: "10b D1" is not the branch RFC's D1.
 
 ## Recommendation
 
-10b D1 1, D2 1, D3 1, D4 1 (if 10b's check passes), D5 1 and D6 1, with
+8b D1 1, D2 1, D3 1, D4 1 (if 8b's check passes), D5 1 and D6 1, with
 N-94 option 1, N-95 option 1, N-96 to N-99 and N-100 option 1. All were
-accepted on 2026-11-29. Commits 2 to 4 are in 10b, and 5 and 6 in 10b-2.
+accepted on 2026-11-29. Commits 2 to 4 are in 8b, and 5 and 6 in 8b-2.
 The order is:
 
-1. Before any code: finish the reading, do 10b's check from D4, update
+1. Before any code: finish the reading, do 8b's check from D4, update
    the site lists with anything new and measure the size again. Report
    the results and get any new decisions. **Done on 2026-11-29.**
 2. Add the 64-bit pair, argument and result helpers (D3 and D5), and
@@ -564,7 +564,7 @@ The order is:
 
    No unit test can check that `list_owned_unique` and
    `list_slack_unique` keep both result words, because
-   `generateLowLevel` does not compile for arm32 before 10e. **10e's
+   `generateLowLevel` does not compile for arm32 before 8e. **8e's
    linked tests must run both.**
 3. Add the word and 64-bit add, subtract, multiply, shift, bitwise and
    compare code, with their overflow checks (D2 and D3). **Committed as
@@ -577,7 +577,7 @@ The order is:
    - N-106: `addSubOverflowCond` lists every operation, and a multiply
      there is an invariant error.
    - N-107: byte tests cover the first limit of the U8, U16, I8 and I16
-     crash checks. **10e's linked tests must cover both limits.**
+     crash checks. **8e's linked tests must cover both limits.**
 
    The generated code for 21 sequences each for U64 and I64 ran under
    qemu on the desktop. All 883,008 cases were right. This does not
@@ -592,8 +592,8 @@ The order is:
      which may not fit in 32 bits. They now generate object code. **An
      arm32 test that emits a call or a crash must use object mode.**
    - N-111 (option 1): native execution of an `__aeabi_*` call is an
-     invariant error until part 9. **Nothing may select native
-     execution for arm32 before part 9, including 10e.**
+     invariant error until part 10. **Nothing may select native
+     execution for arm32 before part 10, including 8e.**
    - N-112 (option 1): `emitCrashOnCond` saves SIMD locals only in the
      crash branch, but the driver records them as saved on every path.
      This was confirmed in x86_64 driver output. AArch64 shares the code
@@ -610,10 +610,10 @@ The order is:
    Zig's compiler-rt**. This does not cover whole Roc programs. The
    tests caught 28 of 29 deliberate mistakes. N-113 catches the other.
 5. Add the unary operations, bit counts and integer conversions,
-   including the 64-bit helpers for 10c's four functions (D1, D4 and
+   including the 64-bit helpers for 8c's four functions (D1, D4 and
    D6). **Committed as `b7e9c1cce1`** with N-115 to N-117. N-114 to
    N-117 were all decided on 2026-11-30:
-   - N-114 (option 1): 128-bit negation and bitwise not move to 10c.
+   - N-114 (option 1): 128-bit negation and bitwise not move to 8c.
    - N-115 (option 1): the lowest-value check's comment says the sign
      bit is flipped.
    - N-116 (option 1): a comment explains why x86_64 and AArch64 can use
@@ -626,7 +626,7 @@ The order is:
    cross-compiler's library, **not Zig's compiler-rt**. This does not
    cover whole Roc programs. The tests caught 29 of 30 deliberate
    mistakes. N-117 catches the other.
-6. Add the float operations, the F64 bit code and 10b's remaining calls
+6. Add the float operations, the F64 bit code and 8b's remaining calls
    (D5 and D6).
 
 Before each commit, its sites in `sites.tsv` and `unmarked-sites.tsv` are
