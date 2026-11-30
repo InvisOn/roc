@@ -935,9 +935,19 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   saves a checked result also covers a local that already has a slot, and
   checks that registers are freed). The check list, `zig fmt` and the
   `source` shard passed, and 890 backend tests passed. Its oracle against
-  `a3d7e9bce4` is still running. **Part 11 has not been pushed to GitHub.**
-  Part 11 stays one PR (N-127, option 1), now estimated at 1,600 to 2,150
-  lines. D5 splits part 11: it keeps 128-bit values and Dec, and the new
+  `a3d7e9bce4` passed. Commit 3, `4e7816bf80`, adds 508 lines and removes
+  97. Its review found a real bug: on arm32, a 128-bit shift whose count
+  was marked as 128 bits stopped the compiler (N-129, option 1: the count
+  keeps its own size on arm32). It also includes N-130 (option 1: the Dec
+  multiply test uses `dec_mul`), N-131 (option 2: the shift count is
+  always extended), N-132 (option 1: no special case for checked Dec
+  division) and N-133 (option 1: a test that Dec math calls free their
+  registers). The check list, `zig fmt` and the `source` shard passed, and
+  896 backend tests passed. Its oracle against `de57a4d058` is still
+  running. Part 14 must test real 128-bit shifts. **Part 11 has not been
+  pushed to GitHub.** Part 11 stays one PR (N-127, option 1), now
+  estimated at about 2,010 lines. Commit 4 is written but not committed
+  or reviewed. D5 splits part 11: it keeps 128-bit values and Dec, and the new
   part 12 has hashing, call results and entry points. Old to new: 12 to
   13, 13 to 14, 14 (targets) to 15, 15 (host) to 16, 16 (SIMD) to 17, 17
   (docs) to 18. Parts 0 to 10 do not change. Part 11 has 11 arms and 134

@@ -1,6 +1,6 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
-- **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-128)
+- **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133)
 - **Scope:** Step
 - **Plan rows:** 11, 128-bit values (I128, U128 and Dec), and 12,
   hashing, call results and entry points
@@ -528,10 +528,10 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    subtract, bitwise, compare, negate and not code (D1 and D2). Then
    measure the size again. **Committed as `de57a4d058` (+643/−46).** The
    check list, `zig fmt` and the `source` shard passed. Its oracle
-   against `a3d7e9bce4` is still running. It finishes 5 arms and 22
-   uses, and includes N-128 (option 1, 2026-11-30): the test that saves a checked result
-   covers a new local and one that already has a slot, and checks that
-   registers are freed.
+   against `a3d7e9bce4` passed. It finishes 5 arms and 22 uses, and
+   includes N-128 (option 1, 2026-11-30): the test that saves a checked
+   result covers a new local and one that already has a slot, and checks
+   that registers are freed.
 
    The generated code for 28 sequences ran under qemu on the desktop.
    All 574,812 cases were right. This does not cover builtin calls,
@@ -541,7 +541,32 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    unit test cannot check. **Commit 3 must test each operation through
    `generateI128Binop`.**
 3. Add multiply, shifts, division, remainder, modulo and Dec operations,
-   with their checks. Compile `generateI128Binop` whole.
+   with their checks. Compile `generateI128Binop` whole. **Committed as
+   `4e7816bf80` (+508/−97).** The check list, `zig fmt` and the `source`
+   shard passed. Its oracle against `de57a4d058` is still running. It
+   includes these findings (2026-11-30):
+   - **N-129 (option 1), a real bug:** `generateLowLevel` marks a right
+     operand in memory as 128 bits, but a shift count is a U8. On arm32
+     that was an invariant error. The count now keeps its own size
+     there, through `i128BinopRhs`. 64-bit output does not change. Tests
+     and qemu had called `generateI128Binop` directly and missed it.
+     **Part 14's linked tests must cover real 128-bit shifts.**
+   - **N-130 (option 1):** the Dec multiply test uses `dec_mul`.
+   - **N-131 (option 2):** the count is always zero-extended, as AAPCS32
+     requires. The results were already right, because the builtins use
+     only its low 7 bits.
+   - **N-132 (option 1):** no special case for checked Dec division,
+     which `checkedOp` never produces.
+   - **N-133 (option 1):** a test checks that Dec math calls free their
+     registers on 64-bit targets.
+
+   The generated code for 39 sequences ran under qemu on the desktop,
+   with C versions of the builtins. All 141,071 cases were right, and
+   every shift count was extended. This does not cover Roc's own
+   builtins, the results of Dec multiply or divide, Dec math functions,
+   constants, saving an overflow result to a local or whole Roc
+   programs. Before the fixes, the tests caught 34 of 37 deliberate
+   mistakes. After them, they caught all 9 new ones.
 4. Add bit counts, conversions, strings, absolute values and absolute
    differences. Connect part 10's helpers.
 5. Add hashing (N-94), and call results and returns (D3).
