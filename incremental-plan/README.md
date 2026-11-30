@@ -79,7 +79,7 @@ stay out of upstream. They will change as upstream moves.
 | 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
 | 8 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
 | 9 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
-| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | not measured | no | 10a: PR 19 | six stacked PRs: 10a, 10b, 10b-2, 10c, 10d, 10e |
+| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | 10a: 1,941; 10b: 1,781; the rest not measured | no | 10a: [#19](https://github.com/InvisOn/roc/pull/19), 10b: [#20](https://github.com/InvisOn/roc/pull/20) | six stacked PRs. 10a: `arm32/driver-plumbing`, 10b: `arm32/wide64`, 10b-2: `arm32/unary-and-float-ops`; 10c, 10d and 10e: not yet |
 | 11 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
 | 12 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | `arm32/docs` |
 
@@ -407,8 +407,8 @@ keeps 64-bit values in memory and loads them into register pairs inside
 one operation, and turns arm32 on in its last PR. Its linked-object test
 runs the first arm32 code; `roc build --target=arm32musl --opt=dev` makes
 whole programs once part 8 adds the platforms and runtime files. Until
-part 11, a program that uses SIMD gets an error on arm32. Part 10 is five
-stacked PRs, 10a to 10e. Decisions:
+part 11, a program that uses SIMD gets an error on arm32. Part 10 is six
+stacked PRs: 10a, 10b, 10b-2, 10c, 10d and 10e (N-100). Decisions:
 `rfcs/part-10-wide-values/wide-values-rfc.md`. Part 11 also brings the rest of the NEON encoder
 (about 19 emitters and the operation enums, about 500 lines with their
 oracle lines), which part 4 leaves out (part 4's D7). Each part 11 PR makes a
@@ -849,3 +849,16 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   the `source` shard passed, and 877 backend tests passed. Its oracle
   against `bb3d7366a3` is still running. **10b-2 has not been pushed to
   GitHub.**
+- 2026-11-30: 10b-2 commit 6, its last, is written but not committed,
+  and its review is in progress. It has arm32's float comparisons,
+  arithmetic, square roots, F32 and F64 conversions, F64 bits, float
+  builtin calls and float to string. The generated code for 25 sequences
+  ran under qemu on the desktop. All 764,992 cases were right, including
+  comparisons with NaN on the left, the right and both sides. This does
+  not cover builtin calls, float to string, number parsing or whole Roc
+  programs. `generateNumFromStr` needs no change, because copying its
+  result uses the size from the layout. A new test covers it. This
+  finishes 10b-2's last 6 arms, 6 uses and 2 unmarked entries. The check
+  list, `zig fmt` and the `source` shard passed, and 884 backend tests
+  passed. Its oracle and 10b-2's `linux-core` have not run yet. **10e's
+  linked tests must still run the NaN comparisons (N-99).**
