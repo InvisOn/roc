@@ -6,9 +6,9 @@ line	function	kind	owner
 1784	generateCode	arm	10d
 2034	generateLowLevel	arm	10d
 2062	generateLowLevel	wide64_width	10d
-2216	generateLowLevel	wide64_width	10b
-2218	generateLowLevel	wide64_width	10b
-2221	generateLowLevel	wide64_width	10b
+2216	generateLowLevel	wide64_width	10d
+2218	generateLowLevel	wide64_width	10d
+2221	generateLowLevel	wide64_width	10d
 2329	generateLowLevel	wide64_width	10d
 2332	generateLowLevel	wide64_width	10d
 2337	generateLowLevel	wide64_width	10d
@@ -134,12 +134,12 @@ line	function	kind	owner
 7202	emitBasicSimdVector	arm	part 11
 7788	callStr1U64ToByte	arm	10d
 7797	callStr1U64ToByte	arm	10d
-7912	normalizeIntegerWidthInReg	scalar_bits	10b-2
-7913	normalizeIntegerWidthInReg	scalar_bits	10b-2
-7914	normalizeIntegerWidthInReg	scalar_bits	10b-2
-7920	normalizeIntegerWidthInReg	scalar_width	10b-2
-7922	normalizeIntegerWidthInReg	scalar_width	10b-2
-7924	normalizeIntegerWidthInReg	scalar_width	10b-2
+7912	normalizeIntegerWidthInReg	scalar_bits	10b
+7913	normalizeIntegerWidthInReg	scalar_bits	10b
+7914	normalizeIntegerWidthInReg	scalar_bits	10b
+7920	normalizeIntegerWidthInReg	scalar_width	10b
+7922	normalizeIntegerWidthInReg	scalar_width	10b
+7924	normalizeIntegerWidthInReg	scalar_width	10b
 8331	emitNormalizeNanBitsInReg	scalar_width	10b-2
 8334	emitNormalizeNanBitsInReg	wide64_width	10b-2
 8336	emitNormalizeNanBitsInReg	scalar_width	10b-2

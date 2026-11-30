@@ -413,7 +413,9 @@ stacked PRs, 10a to 10e. Decisions:
 (about 19 emitters and the operation enums, about 500 lines with their
 oracle lines), which part 4 leaves out (part 4's D7). Each part 11 PR makes a
 known set of eval cases pass in the CI lane, and takes them off its
-known-failure list.
+known-failure list. **Before part 11 starts, the shared fix for N-112 must
+land:** generated code can skip saving a SIMD local that the driver
+records as saved (see `rfcs/part-10-wide-values/10b-wide64-rfc.md`).
 
 ### 12. Docs and the required lane
 
@@ -795,3 +797,40 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   comparisons and division. **10b-2** has unary operations, bit counts,
   conversions and floats. 10b has 8 arms and 83 uses, and 10b-2 has 13
   and 67.
+- 2026-11-30: 10b commit 2 (its first code commit), `5ce17a1a38`, after
+  a review. It has arm32's 64-bit pair, argument and result helpers, and
+  128-bit stores one word at a time. It also reuses
+  `normalizeIntegerWidthInReg` (N-101, option 1), adds a debug check for
+  the size of 64-bit stack values (N-102) and adds tests (N-103). It
+  finishes 26 of 10b's marked sites and 2 unmarked entries. N-101 moved
+  6 uses, so 10b has 8 arms and 89 uses, and 10b-2 has 13 and 61. The
+  check list, `zig fmt` and the `source` shard passed. Its oracle
+  against `2f1487d964` passed. **10e's linked tests must run
+  both list checks that return a U64.** No code pushed to GitHub.
+- 2026-11-30: 10b commit 3, `d157b441cc`, after a review. It has arm32's
+  word and 64-bit add, subtract, multiply, shift, bitwise and compare
+  code, with the overflow checks. The review found no wrong generated
+  code. N-104 to N-107 are approved and included. N-108 (option 1) moved
+  3 uses to 10d, so 10b has 8 arms and 86 uses, and 10d has 21 and 70.
+  Commit 4 stays in 10b (N-109, option 1). Commit 3 finishes 6 arms, 45
+  uses and 2 unmarked entries. The 1 arm and 16 uses left in 10b are all
+  for commit 4's division, remainder and modulo. The check list,
+  `zig fmt` and the `source` shard passed, and 867 backend tests passed.
+  Its oracle against `5ce17a1a38` passed. **Commit 4 must test each
+  operation through `generateIntBinop`, at both sizes. 10e's linked tests
+  must cover both limits of the narrow crash checks.** No code pushed to
+  GitHub.
+- 2026-11-30: 10b commit 4, `bb3d7366a3`, after a review. It has arm32's
+  integer division, remainder and modulo, which call four `__aeabi_*`
+  functions, and `generateIntBinop` now compiles whole. The review found
+  no wrong arithmetic. It includes N-110 (option 1: four tests from
+  commit 3 no longer depend on host addresses) and N-113 (option 1: the
+  tests compare symbol scopes). N-111 (option 1) keeps native execution
+  of these calls an invariant error until part 9. **No earlier part may
+  select native execution for arm32, including 10e.** N-112 (option 1)
+  needs a separate upstream fix. **Part 11 cannot start before that fix
+  lands.** This commit finishes 10b's last arm and 16 uses, so all 8
+  arms and 86 uses are done. 10b adds 1,781 lines and removes 167. The
+  check list, `zig fmt` and the `source` shard passed, and 870 backend
+  tests passed. Its oracle against `d157b441cc` and `linux-core` at its
+  head are still running. No code pushed to GitHub.

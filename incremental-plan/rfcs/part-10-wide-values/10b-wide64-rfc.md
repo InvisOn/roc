@@ -1,6 +1,6 @@
 # 10b: word and 64-bit values
 
-- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-100)
+- **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-113)
 - **Scope:** Step
 - **Plan row:** 10, 64-bit and 128-bit values on 32-bit registers
 - **Branches:** `arm32/wide64` for 10b. 10b-2's is not created yet.
@@ -179,15 +179,22 @@ the first estimate of 900 to 1,400.
 This is over 1,400 lines, so 10b is two stacked PRs (N-100, option 1,
 2026-11-29):
 
-- **10b (8 arms, 83 uses, 12 functions, 4 unmarked entries):** commits 2
+- **10b (8 arms, 86 uses, 13 functions, 4 unmarked entries):** commits 2
   to 4 below. The name-based estimate says everything here except
   `generateLowLevel` can compile without 10b-2.
-- **10b-2 (13 arms, 67 uses, 12 functions, 2 unmarked entries):** commits
+- **10b-2 (13 arms, 61 uses, 11 functions, 2 unmarked entries):** commits
   5 and 6 below.
 
+The counts include N-101 (option 1, 2026-11-30).
+`normalizeIntegerWidthInReg`'s 6 uses moved from 10b-2 to 10b, because
+commit 2 uses it. They also include N-108 (option 1, 2026-11-30). The
+three uses in `num_from_le_bytes_unchecked` moved from 10b to 10d.
 `generateLowLevel` has sites in both. "10b" elsewhere in this RFC means
-both PRs. 10b's size is measured again after commit 3. Each PR runs
-`linux-core` at its head.
+both PRs.
+
+10b adds 1,781 lines and removes 167, including tests. Commit 4 stays in
+10b (N-109, option 1, 2026-11-30), because 10a added 1,941. Each PR
+runs `linux-core` at its head.
 
 ## Discussion
 
@@ -543,11 +550,62 @@ The order is:
    the site lists with anything new and measure the size again. Report
    the results and get any new decisions. **Done on 2026-11-29.**
 2. Add the 64-bit pair, argument and result helpers (D3 and D5), and
-   `storeWideScalarToStackOffset` (D1).
+   `storeWideScalarToStackOffset` (D1). **Committed as `5ce17a1a38`**
+   with N-101 to N-103, all accepted on 2026-11-30:
+   - N-101 (option 1): it makes `normalizeIntegerWidthInReg` word-sized
+     and uses it for narrow arguments.
+   - N-102: debug builds check that a U64, I64 or F64 stack value passed
+     to `prepareWide64Arg` is marked as 8 bytes.
+   - N-103: tests cover narrow arguments in stack slots, and that an F64
+     argument's register is freed.
+
+   No unit test can check that `list_owned_unique` and
+   `list_slack_unique` keep both result words, because
+   `generateLowLevel` does not compile for arm32 before 10e. **10e's
+   linked tests must run both.**
 3. Add the word and 64-bit add, subtract, multiply, shift, bitwise and
-   compare code, with their overflow checks (D2 and D3).
+   compare code, with their overflow checks (D2 and D3). **Committed as
+   `d157b441cc`**
+   with N-104 to N-107, all accepted on 2026-11-30:
+   - N-104: a test loops over the shift operations instead of using a
+     `switch` with `else`, which the lint rejects.
+   - N-105: a test checks that 16 operations return their registers to
+     both pools.
+   - N-106: `addSubOverflowCond` lists every operation, and a multiply
+     there is an invariant error.
+   - N-107: byte tests cover the first limit of the U8, U16, I8 and I16
+     crash checks. **10e's linked tests must cover both limits.**
+
+   The generated code for 21 sequences each for U64 and I64 ran under
+   qemu on the desktop. All 883,008 cases were right. This does not
+   cover crash code, narrow types or whole Roc programs.
 4. Add division, remainder and modulo, with their checks (D4). Compile
-   `generateIntBinop` whole.
+   `generateIntBinop` whole. **Test each operation through
+   `generateIntBinop`, at both word and 64-bit sizes.** No test before
+   this commit can find a mistake in how it picks the 64-bit code.
+   **Committed as `bb3d7366a3`** with N-110 and N-113. N-110 to N-113
+   were all decided on 2026-11-30:
+   - N-110 (option 1): four tests from commit 3 used host addresses,
+     which may not fit in 32 bits. They now generate object code. **An
+     arm32 test that emits a call or a crash must use object mode.**
+   - N-111 (option 1): native execution of an `__aeabi_*` call is an
+     invariant error until part 9. **Nothing may select native
+     execution for arm32 before part 9, including 10e.**
+   - N-112 (option 1): `emitCrashOnCond` saves SIMD locals only in the
+     crash branch, but the driver records them as saved on every path.
+     This was confirmed in x86_64 driver output. AArch64 shares the code
+     but was not tested, and no real program has shown a wrong result.
+     arm32's checked remainder and modulo can also skip the save, but
+     arm32 has no SIMD locals before part 11. The shared bug needs a
+     separate upstream PR, which must also cover the arm32 skip. **It
+     must land before part 11 starts.**
+   - N-113 (option 1): the tests also compare symbol scopes.
+
+   The generated code for 64 sequences (8 operations on 8 integer types)
+   ran under qemu on the desktop. All 1,329,115 cases were right. The
+   division functions came from the cross-compiler's library, **not
+   Zig's compiler-rt**. This does not cover whole Roc programs. The
+   tests caught 28 of 29 deliberate mistakes. N-113 catches the other.
 5. Add the unary operations, bit counts and integer conversions,
    including the 64-bit helpers for 10c's four functions (D1, D4 and
    D6).

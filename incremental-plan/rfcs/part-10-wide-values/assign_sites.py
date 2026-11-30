@@ -30,11 +30,12 @@ own('part 11', '''materializeVectorConstant emitSimdSplatFromGeneral generateSim
 own('10b', '''emitCheckedI64Mul emitCheckedIntMul emitCheckedSignedMinDivOverflow
  emitCheckedSignedMinRemainderZero emitCheckedU64Mul emitCheckedZeroDenominator
  emitIntMulOverflowFlag emitNarrowIntRangeCheck emitNarrowIntRangeFlag generateIntBinop
- storeWideScalarToStackOffset''')
+ storeWideScalarToStackOffset normalizeIntegerWidthInReg''')
+# N-101: 10b's commit 2 uses normalizeIntegerWidthInReg.
 # N-100: 10b's second PR has unary operations, bit counts, conversions and floats.
 own('10b-2', '''callFloatBinaryBuiltin callFloatUnaryBuiltin emitClz64 emitCtz64 emitNormalizeNanBitsInReg
  emitPopcount64 emitPopcount64Swar generateBitCountScalar generateFloatBinop
- normalizeIntegerWidthInReg signExtendGeneral''')
+ signExtendGeneral''')
 own('10c', '''bindPendingI128OverflowResult generateI128Binop
  callI128PartsToFloat callDecBinary callI128MulWithOverflow emitCheckedI128ZeroDenominator
  emitCheckedI128SignedMinDivOverflow emitCheckedI128SignedMinRemainderZero callI128DivRem
@@ -78,7 +79,7 @@ own('10c', '''generateIntTryConversion emitCheckedSignedLowestValue generateNumA
  hasherStateReg''')
 # Functions whose sites belong to several PRs: (function, first, last, PR).
 R = [('generateLowLevel', 2034, 2034, '10d'), ('generateLowLevel', 2062, 2062, '10d'),
-     ('generateLowLevel', 2216, 2221, '10b'), ('generateLowLevel', 2329, 2414, '10d'),
+     ('generateLowLevel', 2216, 2221, '10d'), ('generateLowLevel', 2329, 2414, '10d'),
      ('generateLowLevel', 2749, 3054, '10b-2'), ('generateLowLevel', 3138, 3313, '10c'),
      ('generateLowLevel', 4244, 4460, '10b-2'), ('generateLowLevel', 4596, 4597, '10b'),
      ('moveToReturnRegisterWithLayout', 20717, 20733, '10c'),
