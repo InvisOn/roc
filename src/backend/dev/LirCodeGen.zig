@@ -4026,8 +4026,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         return self.generateFloatBinop(plainBinaryOp(ll.op), lhs_loc, rhs_loc, operand_layout);
                     } else if (is_i128_op) {
                         const adj_lhs = if (is_i128_op and lhs_loc == .stack) ValueLocation{ .stack_i128 = lhs_loc.stack.offset } else lhs_loc;
-                        const adj_rhs = if (is_i128_op and rhs_loc == .stack) ValueLocation{ .stack_i128 = rhs_loc.stack.offset } else rhs_loc;
-                        return self.generateI128Binop(ll.op, adj_lhs, adj_rhs, operand_layout);
+                        return self.generateI128Binop(ll.op, adj_lhs, i128BinopRhs(ll.op, rhs_loc), operand_layout);
                     } else {
                         return self.generateIntBinop(ll.op, lhs_loc, rhs_loc, operand_layout);
                     }
@@ -9696,6 +9695,16 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return @intCast(lowest);
         }
 
+        /// The right operand of a 128-bit operation, marked as 128 bits if it is
+        /// in memory. A shift count is a U8, so at a 4-byte word it keeps its
+        /// own size. At an 8-byte word it is still marked as 128 bits, and the
+        /// shift builtins ignore the extra bits.
+        fn i128BinopRhs(op: lir.LowLevel, loc: ValueLocation) ValueLocation {
+            const is_shift = op == .num_shift_left_by or op == .num_shift_right_by or op == .num_shift_right_zf_by;
+            if (widths.word_bits == 32 and is_shift) return loc;
+            return if (loc == .stack) .{ .stack_i128 = loc.stack.offset } else loc;
+        }
+
         /// Generate 128-bit integer binary operation
         fn generateI128Binop(
             self: *Self,
@@ -9798,7 +9807,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         // result_hi = high64(a_lo * b_lo) + low64(a_lo * b_hi) + low64(a_hi * b_lo)
 
                         switch (isa) {
-                            .arm32 => @compileError("arm32: generateI128Binop is not written yet"),
+                            .arm32 => @compileError("a 128-bit integer only fits two registers at an 8-byte word"),
                             .aarch64 => {
                                 // aarch64: Use MUL for low and UMULH for high
                                 // 1. a_lo * b_lo -> result_low (low), temp (high via UMULH)
@@ -10530,58 +10539,72 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .stack = .{ .offset = result_offset } };
         }
 
+        /// Call a builtin that takes 128-bit operands as 64-bit halves:
+        /// `fn(out_low: *u64, out_high: *u64, a_low: u64, a_high: u64, ...)`.
+        /// A shift count follows the operands. The 128-bit result goes to
+        /// `result_slot`, and any other result stays in the return register.
+        fn callI128Builtin(
+            self: *Self,
+            builtin_fn: BuiltinFn,
+            result_slot: i32,
+            operands: []const I128Arg,
+            shift_count: ?GeneralReg,
+        ) Allocator.Error!void {
+            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
+            defer builder.deinit();
+            try builder.addLeaArg(frame_ptr, result_slot); // out_low
+            try builder.addLeaArg(frame_ptr, result_slot + 8); // out_high
+            for (operands) |operand| try addI128Arg(&builder, operand);
+            if (shift_count) |count| try builder.addRegArg(count);
+            try self.callBuiltin(&builder, builtin_fn);
+        }
+
+        /// The builtin for a 128-bit shift.
+        fn i128ShiftBuiltin(op: lir.LowLevel, operand_layout: layout.Idx) BuiltinFn {
+            if (builtin.mode == .debug and operand_layout == .dec) {
+                base.invariant(
+                    "LirCodeGen invariant violated: decimal layout reached i128 shift lowering",
+                    .{},
+                );
+            }
+
+            return if (op == .num_shift_left_by)
+                .num_shl_u128
+            else if (op == .num_shift_right_by)
+                if (operand_layout == .u128) .num_shr_u128 else .num_shr_i128
+            else if (op == .num_shift_right_zf_by)
+                .num_shr_u128
+            else
+                unreachable; // both callers pass only these shift ops
+        }
+
         /// Call a Dec binary arithmetic builtin `op` via its decomposed wrapper:
         /// (out_low: *u64, out_high: *u64, a_low: u64, a_high: u64, b_low: u64, b_high: u64, roc_ops: *RocOps) -> void
         fn callDecBinary(self: *Self, comptime op: lir.LowLevel, lhs_parts: I128Parts, rhs_parts: I128Parts, result_low: GeneralReg, result_high: GeneralReg) Allocator.Error!void {
             const result_slot = self.codegen.allocStackSlot(16);
 
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot); // out_low
-            try builder.addLeaArg(frame_ptr, result_slot + 8); // out_high
-            try builder.addRegArgWide64(lhs_parts.low);
-            try builder.addRegArgWide64(lhs_parts.high);
-            try builder.addRegArgWide64(rhs_parts.low);
-            try builder.addRegArgWide64(rhs_parts.high);
-            try self.callBuiltin(&builder, LowLevelBuiltins.decBinaryArith(op));
+            try self.callI128Builtin(LowLevelBuiltins.decBinaryArith(op), result_slot, &.{ lhs_parts, rhs_parts }, null);
 
             try self.codegen.emitLoadStack(widths.wide64_width, result_low, result_slot);
             try self.codegen.emitLoadStack(widths.wide64_width, result_high, result_slot + 8);
         }
 
         fn callDecUnaryMathBuiltin(self: *Self, src_loc: ValueLocation, builtin_fn: BuiltinFn) Allocator.Error!ValueLocation {
-            const src_parts = try self.getI128Parts(src_loc, .signed);
+            const src = try self.prepareI128Arg(src_loc, .signed);
             const result_slot = self.codegen.allocStackSlot(16);
-
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot);
-            try builder.addLeaArg(frame_ptr, result_slot + 8);
-            try builder.addRegArgWide64(src_parts.low);
-            try builder.addRegArgWide64(src_parts.high);
-            try self.callBuiltin(&builder, builtin_fn);
-
-            self.freeGenerals(.{ src_parts.low, src_parts.high });
+            try self.callI128Builtin(builtin_fn, result_slot, &.{src}, null);
+            self.freeI128Arg(src);
 
             return .{ .stack_i128 = result_slot };
         }
 
         fn callDecBinaryMathBuiltin(self: *Self, lhs_loc: ValueLocation, rhs_loc: ValueLocation, builtin_fn: BuiltinFn) Allocator.Error!ValueLocation {
-            const lhs_parts = try self.getI128Parts(lhs_loc, .signed);
-            const rhs_parts = try self.getI128Parts(rhs_loc, .signed);
+            const lhs = try self.prepareI128Arg(lhs_loc, .signed);
+            const rhs = try self.prepareI128Arg(rhs_loc, .signed);
             const result_slot = self.codegen.allocStackSlot(16);
-
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot);
-            try builder.addLeaArg(frame_ptr, result_slot + 8);
-            try builder.addRegArgWide64(lhs_parts.low);
-            try builder.addRegArgWide64(lhs_parts.high);
-            try builder.addRegArgWide64(rhs_parts.low);
-            try builder.addRegArgWide64(rhs_parts.high);
-            try self.callBuiltin(&builder, builtin_fn);
-
-            self.freeGenerals(.{ lhs_parts.low, lhs_parts.high, rhs_parts.low, rhs_parts.high });
+            try self.callI128Builtin(builtin_fn, result_slot, &.{ lhs, rhs }, null);
+            self.freeI128Arg(lhs);
+            self.freeI128Arg(rhs);
 
             return .{ .stack_i128 = result_slot };
         }
@@ -10600,15 +10623,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             const result_slot = self.codegen.allocStackSlot(16);
 
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot);
-            try builder.addLeaArg(frame_ptr, result_slot + 8);
-            try builder.addRegArgWide64(lhs_parts.low);
-            try builder.addRegArgWide64(lhs_parts.high);
-            try builder.addRegArgWide64(rhs_parts.low);
-            try builder.addRegArgWide64(rhs_parts.high);
-            try self.callBuiltin(&builder, builtin_fn);
+            try self.callI128Builtin(builtin_fn, result_slot, &.{ lhs_parts, rhs_parts }, null);
 
             const overflow_reg = try self.allocTempGeneral();
             try self.emitMovRegReg(widths.word_width, overflow_reg, ret_reg_0);
@@ -10701,15 +10716,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             const result_slot = self.codegen.allocStackSlot(16);
 
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot); // out_low
-            try builder.addLeaArg(frame_ptr, result_slot + 8); // out_high
-            try builder.addRegArgWide64(lhs_parts.low);
-            try builder.addRegArgWide64(lhs_parts.high);
-            try builder.addRegArgWide64(rhs_parts.low);
-            try builder.addRegArgWide64(rhs_parts.high);
-            try self.callBuiltin(&builder, builtin_fn);
+            try self.callI128Builtin(builtin_fn, result_slot, &.{ lhs_parts, rhs_parts }, null);
 
             // Load results from stack slot
             try self.codegen.emitLoadStack(widths.wide64_width, result_low, result_slot);
@@ -10727,15 +10734,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         ) Allocator.Error!void {
             const result_slot = self.codegen.allocStackSlot(16);
 
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot); // out_low
-            try builder.addLeaArg(frame_ptr, result_slot + 8); // out_high
-            try builder.addRegArgWide64(lhs_parts.low);
-            try builder.addRegArgWide64(lhs_parts.high);
-            try builder.addRegArgWide64(rhs_parts.low);
-            try builder.addRegArgWide64(rhs_parts.high);
-            try self.callBuiltin(&builder, LowLevelBuiltins.i128Mod(false));
+            try self.callI128Builtin(LowLevelBuiltins.i128Mod(false), result_slot, &.{ lhs_parts, rhs_parts }, null);
 
             try self.codegen.emitLoadStack(widths.wide64_width, result_low, result_slot);
             try self.codegen.emitLoadStack(widths.wide64_width, result_high, result_slot + 8);
@@ -10752,34 +10751,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             operand_layout: layout.Idx,
             op: lir.LowLevel,
         ) Allocator.Error!void {
-            if (builtin.mode == .debug and operand_layout == .dec) {
-                base.invariant(
-                    "LirCodeGen invariant violated: decimal layout reached i128 shift lowering",
-                    .{},
-                );
-            }
-
-            const builtin_fn: BuiltinFn = if (op == .num_shift_left_by)
-                .num_shl_u128
-            else if (op == .num_shift_right_by)
-                if (operand_layout == .u128) .num_shr_u128 else .num_shr_i128
-            else if (op == .num_shift_right_zf_by)
-                .num_shr_u128
-            else
-                unreachable; // the sole caller, generateI128Binop, passes only these shift ops
+            const builtin_fn = i128ShiftBuiltin(op, operand_layout);
 
             const shift_reg = try self.ensureInGeneralReg(shift_loc);
             defer self.codegen.freeGeneral(shift_reg);
 
             const result_slot = self.codegen.allocStackSlot(16);
-            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
-            defer builder.deinit();
-            try builder.addLeaArg(frame_ptr, result_slot);
-            try builder.addLeaArg(frame_ptr, result_slot + 8);
-            try builder.addRegArgWide64(lhs_parts.low);
-            try builder.addRegArgWide64(lhs_parts.high);
-            try builder.addRegArg(shift_reg);
-            try self.callBuiltin(&builder, builtin_fn);
+            try self.callI128Builtin(builtin_fn, result_slot, &.{lhs_parts}, shift_reg);
 
             try self.codegen.emitLoadStack(widths.wide64_width, result_low, result_slot);
             try self.codegen.emitLoadStack(widths.wide64_width, result_high, result_slot + 8);
@@ -11505,15 +11483,9 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         ) Allocator.Error!ValueLocation {
             return switch (narrowEnum(IntBinOp, plainBinaryOp(op))) {
                 .num_plus, .num_minus => self.generateWide128AddSub(op, lhs_loc, rhs_loc, operand_layout),
-                .num_times,
-                .num_div_by,
-                .num_div_trunc_by,
-                .num_rem_by,
-                .num_mod_by,
-                .num_shift_left_by,
-                .num_shift_right_by,
-                .num_shift_right_zf_by,
-                => @compileError("arm32: 128-bit multiply, division and shifts are not written yet"),
+                .num_times => self.generateWide128Mul(op, lhs_loc, rhs_loc, operand_layout),
+                .num_div_by, .num_div_trunc_by, .num_rem_by, .num_mod_by => self.generateWide128DivRem(op, lhs_loc, rhs_loc, operand_layout),
+                .num_shift_left_by, .num_shift_right_by, .num_shift_right_zf_by => self.generateWide128Shift(op, lhs_loc, rhs_loc, operand_layout),
                 .num_bitwise_and, .num_bitwise_or, .num_bitwise_xor => self.generateWide128Bitwise(op, lhs_loc, rhs_loc),
                 .num_is_eq, .num_is_gt, .num_is_gte, .num_is_lt, .num_is_lte => self.generateWide128Compare(op, lhs_loc, rhs_loc, operand_layout),
             };
@@ -11539,8 +11511,19 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 .sub => try self.emitWide128Words(slot, lhs, rhs, .sub, .sbc, true),
                 .mul => base.invariant("LIR/codegen invariant violated: {t} is not an add or subtract", .{op}),
             }
+            return self.finishWide128Overflow(slot, addSubOverflowCond(entry.operation, operand_layout == .u128), entry);
+        }
+
+        /// Finish an add, subtract or multiply whose result is at `slot`. In a
+        /// checked mode, the flags say `overflow` when it does not fit. They
+        /// are read before anything can change them.
+        fn finishWide128Overflow(
+            self: *Self,
+            slot: i32,
+            overflow: Condition,
+            entry: CheckedArithmetic.FamilyEntry,
+        ) Allocator.Error!ValueLocation {
             const result: ValueLocation = .{ .stack_i128 = slot };
-            const overflow = addSubOverflowCond(entry.operation, operand_layout == .u128);
             switch (entry.mode) {
                 .wrap, .proven_cannot_overflow => return result,
                 .crash_on_overflow => {
@@ -11554,6 +11537,182 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     if (self.pending_overflow_result_target) |target| try self.bindAssignedLocal(target, result);
                     return .{ .general_reg = overflow_reg };
                 },
+            }
+        }
+
+        /// Multiply two I128, U128 or Dec values at a 4-byte word.
+        fn generateWide128Mul(
+            self: *Self,
+            op: lir.LowLevel,
+            lhs_loc: ValueLocation,
+            rhs_loc: ValueLocation,
+            operand_layout: layout.Idx,
+        ) Allocator.Error!ValueLocation {
+            const lhs = try self.wide128OnStack(lhs_loc);
+            const rhs = try self.wide128OnStack(rhs_loc);
+            const slot = self.codegen.allocStackSlot(16);
+            if (operand_layout == .dec) {
+                // dec_mul crashes on overflow.
+                try self.callI128Builtin(LowLevelBuiltins.decBinaryArith(.dec_mul), slot, &.{ lhs, rhs }, null);
+                return .{ .stack_i128 = slot };
+            }
+            const entry = CheckedArithmetic.classify(op) orelse base.invariant(
+                "LIR/codegen invariant violated: {t} is not an integer arithmetic op",
+                .{op},
+            );
+            switch (entry.mode) {
+                .wrap, .proven_cannot_overflow => try self.emitWide128MulWrap(slot, lhs, rhs),
+                .crash_on_overflow, .overflows => {
+                    try self.callI128Builtin(LowLevelBuiltins.checkedMul128(operand_layout == .u128), slot, &.{ lhs, rhs }, null);
+                    // The builtin returns whether the product overflowed.
+                    try self.emitCmpImm(widths.word_width, ret_reg_0, 0);
+                },
+            }
+            return self.finishWide128Overflow(slot, condCode(.not_equal), entry);
+        }
+
+        /// Store the low 128 bits of `lhs * rhs` at `result`, which is neither
+        /// operand. Uses four registers.
+        fn emitWide128MulWrap(self: *Self, result: i32, lhs: i32, rhs: i32) Allocator.Error!void {
+            switch (isa) {
+                .arm32 => {
+                    const a, const b, const sum, const carry = try self.allocTempGenerals(4);
+                    try self.emitLoadImm(widths.word_width, sum, 0);
+                    var word: i32 = 0;
+                    while (word < 16) : (word += target_ptr_size) try self.codegen.emitStoreStack(widths.word_width, result + word, sum);
+                    // Add each word of `lhs` times `rhs` at its place. Words
+                    // above the fourth are dropped.
+                    var i: i32 = 0;
+                    while (i < 16) : (i += target_ptr_size) {
+                        try self.codegen.emitLoadStack(widths.word_width, a, lhs + i);
+                        try self.emitLoadImm(widths.word_width, carry, 0);
+                        var j: i32 = 0;
+                        while (i + j < 16) : (j += target_ptr_size) {
+                            try self.codegen.emitLoadStack(widths.word_width, b, rhs + j);
+                            try self.codegen.emitLoadStack(widths.word_width, sum, result + i + j);
+                            try self.codegen.emit.umaal(sum, carry, a, b);
+                            try self.codegen.emitStoreStack(widths.word_width, result + i + j, sum);
+                        }
+                    }
+                    self.freeGenerals(.{ a, b, sum, carry });
+                },
+                .aarch64, .x86_64 => @compileError("a 128-bit integer only fits two registers at an 8-byte word"),
+            }
+        }
+
+        /// Shift an I128 or U128 at a 4-byte word.
+        fn generateWide128Shift(
+            self: *Self,
+            op: lir.LowLevel,
+            lhs_loc: ValueLocation,
+            count_loc: ValueLocation,
+            operand_layout: layout.Idx,
+        ) Allocator.Error!ValueLocation {
+            const lhs = try self.wide128OnStack(lhs_loc);
+            const count = try self.ensureInGeneralReg(count_loc);
+            defer self.codegen.freeGeneral(count);
+            // AAPCS32 has the caller extend a U8 argument.
+            try self.normalizeIntegerWidthInReg(count, 1, false);
+            const slot = self.codegen.allocStackSlot(16);
+            try self.callI128Builtin(i128ShiftBuiltin(op, operand_layout), slot, &.{lhs}, count);
+            return .{ .stack_i128 = slot };
+        }
+
+        /// Divide two I128, U128 or Dec values at a 4-byte word, for a
+        /// quotient, remainder or modulo.
+        fn generateWide128DivRem(
+            self: *Self,
+            op: lir.LowLevel,
+            lhs_loc: ValueLocation,
+            rhs_loc: ValueLocation,
+            operand_layout: layout.Idx,
+        ) Allocator.Error!ValueLocation {
+            const plain_op = plainBinaryOp(op);
+            const unsigned = operand_layout == .u128;
+            const quotient = plain_op == .num_div_by or plain_op == .num_div_trunc_by;
+            const lhs = try self.wide128OnStack(lhs_loc);
+            const rhs = try self.wide128OnStack(rhs_loc);
+            const slot = self.codegen.allocStackSlot(16);
+
+            var zero_result_patch: ?usize = null;
+            // Dec has no checked forms. A Dec quotient's builtin does its own
+            // checks.
+            if (crashingBinaryOp(op)) |checked_op| {
+                try self.emitWide128IsZero(rhs);
+                try self.emitCrashOnCond(condCode(.equal), checkedZeroDenominatorMessage(checked_op, operand_layout));
+                // The lowest I128 divided by -1 overflows, and its remainder
+                // is 0.
+                if (operand_layout == .i128) {
+                    try self.emitWide128IsLowestByMinusOne(lhs, rhs);
+                    if (quotient) {
+                        try self.emitCrashOnCond(condCode(.equal), checkedOverflowMessage(checked_op));
+                    } else {
+                        const divide_patch = try self.emitJumpIfNotEqual();
+                        const zero = try self.allocTempGeneral();
+                        try self.emitStoreImmWide64(frame_ptr, slot, 0, zero);
+                        try self.emitStoreImmWide64(frame_ptr, slot + 8, 0, zero);
+                        self.codegen.freeGeneral(zero);
+                        zero_result_patch = try self.codegen.emitJump();
+                        try self.codegen.patchJump(divide_patch, self.codegen.currentOffset());
+                    }
+                }
+            }
+
+            const builtin_fn: BuiltinFn = if (quotient and operand_layout == .dec)
+                LowLevelBuiltins.decBinaryArith(plain_op)
+            else if (quotient)
+                LowLevelBuiltins.i128DivRem(false, unsigned)
+            else if (plain_op == .num_rem_by)
+                LowLevelBuiltins.i128DivRem(true, unsigned)
+            else
+                // Modulo takes the divisor's sign. Dec uses its raw value.
+                LowLevelBuiltins.i128Mod(unsigned);
+            try self.callI128Builtin(builtin_fn, slot, &.{ lhs, rhs }, null);
+            if (zero_result_patch) |patch| try self.codegen.patchJump(patch, self.codegen.currentOffset());
+            return .{ .stack_i128 = slot };
+        }
+
+        /// Set the flags to `equal` if all four words at `value` are 0.
+        fn emitWide128IsZero(self: *Self, value: i32) Allocator.Error!void {
+            switch (isa) {
+                .arm32 => {
+                    const bits, const word = try self.allocTempGenerals(2);
+                    try self.codegen.emitLoadStack(widths.word_width, bits, value);
+                    var offset: i32 = target_ptr_size;
+                    while (offset < 16) : (offset += target_ptr_size) {
+                        try self.codegen.emitLoadStack(widths.word_width, word, value + offset);
+                        try self.codegen.emit.dataProc(.al, .orr, true, bits, bits, .{ .reg = word });
+                    }
+                    self.freeGenerals(.{ bits, word });
+                },
+                .aarch64, .x86_64 => @compileError("a 128-bit integer only fits two registers at an 8-byte word"),
+            }
+        }
+
+        /// Set the flags to `equal` if `lhs` is the lowest I128 and `rhs` is
+        /// -1.
+        fn emitWide128IsLowestByMinusOne(self: *Self, lhs: i32, rhs: i32) Allocator.Error!void {
+            switch (isa) {
+                .arm32 => {
+                    const emit = &self.codegen.emit;
+                    // Collect the bits that differ from those two values.
+                    const bits, const word = try self.allocTempGenerals(2);
+                    try self.codegen.emitLoadStack(widths.word_width, bits, lhs + 12);
+                    try emit.eorRegRegModImm(bits, bits, arm32.ModImm.of(0x8000_0000));
+                    var offset: i32 = 0;
+                    while (offset < 12) : (offset += target_ptr_size) {
+                        try self.codegen.emitLoadStack(widths.word_width, word, lhs + offset);
+                        try emit.orrRegRegReg(bits, bits, word);
+                    }
+                    offset = 0;
+                    while (offset < 16) : (offset += target_ptr_size) {
+                        try self.codegen.emitLoadStack(widths.word_width, word, rhs + offset);
+                        try emit.mvnRegReg(word, word);
+                        try emit.dataProc(.al, .orr, true, bits, bits, .{ .reg = word });
+                    }
+                    self.freeGenerals(.{ bits, word });
+                },
+                .aarch64, .x86_64 => @compileError("a 128-bit integer only fits two registers at an 8-byte word"),
             }
         }
 
@@ -26661,6 +26820,18 @@ test "the arm32 code generator can be built, with 4-byte-word layouts" {
     _ = &CG.freeI128Arg;
     _ = &CG.emitWide128Words;
     _ = &CG.generateWide128AddSub;
+    _ = &CG.callI128Builtin;
+    _ = &CG.callDecUnaryMathBuiltin;
+    _ = &CG.callDecBinaryMathBuiltin;
+    _ = &CG.finishWide128Overflow;
+    _ = &CG.generateWide128Mul;
+    _ = &CG.emitWide128MulWrap;
+    _ = &CG.generateWide128Shift;
+    _ = &CG.generateWide128DivRem;
+    _ = &CG.emitWide128IsZero;
+    _ = &CG.emitWide128IsLowestByMinusOne;
+    _ = &CG.generateWide128Binop;
+    _ = &CG.generateI128Binop;
     _ = &CG.generateWide128Bitwise;
     _ = &CG.generateWide128Compare;
     _ = &CG.generateI128Negate;
@@ -29689,6 +29860,246 @@ test "arm32 negates, inverts and stores all four words of 128-bit values" {
         switch (operation) {
             .negate, .not => try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack_i128 = firstArm32Slot(16) }, result),
             .store, .store_constant => {},
+        }
+    }
+}
+
+/// Call a builtin with a 128-bit result at `slot` and the operands at
+/// `operands`, then a shift count if it has one.
+fn callArm32TestI128Builtin(want: *Arm32CodeGen, name: []const u8, slot: i32, operands: []const i32, count: ?arm32.GeneralReg) Arm32TestError!void {
+    var builder = try Arm32CodeGen.Builder.init(&want.codegen.emit, &want.codegen.stack_offset);
+    defer builder.deinit();
+    try builder.addLeaArg(.fp, slot);
+    try builder.addLeaArg(.fp, slot + 8);
+    for (operands) |offset| {
+        try builder.addMemArgWide64(.fp, offset);
+        try builder.addMemArgWide64(.fp, offset + 8);
+    }
+    if (count) |reg| try builder.addRegArg(reg);
+    try builder.callRelocatable(try want.codegen.symbols.intern(want.allocator, name, .shared), &want.codegen);
+}
+
+fn runArm32TestWide128Binop(cg: *Arm32CodeGen, case: Arm32Wide128Case) Arm32TestError!Arm32CodeGen.ValueLocation {
+    return cg.generateI128Binop(case.op, arm32_test_wide128_lhs, arm32_test_wide128_rhs, case.layout_idx);
+}
+
+test "arm32 multiplies 128-bit values inline, or calls a builtin that checks for overflow" {
+    for (std.enums.values(CheckedArithmetic.Mode)) |mode| {
+        for ([_]layout.Idx{ .u128, .i128, .dec }) |layout_idx| {
+            if (layout_idx == .dec and mode != .crash_on_overflow) continue;
+            const op: lir.LowLevel = if (layout_idx == .dec) .dec_mul else CheckedArithmetic.member(.mul, mode);
+            const result = try expectArm32Unary(Arm32Wide128Case{ .op = op, .layout_idx = layout_idx }, runArm32TestWide128Binop, struct {
+                fn build(want: *Arm32CodeGen, case: Arm32Wide128Case) Arm32TestError!void {
+                    const emit = &want.codegen.emit;
+                    const slot = want.codegen.allocStackSlot(16);
+                    if (case.layout_idx == .dec) return callArm32TestI128Builtin(want, "roc_builtins_dec_mul", slot, &.{ -32, -48 }, null);
+                    const case_mode = CheckedArithmetic.classify(case.op).?.mode;
+                    if (case_mode == .wrap or case_mode == .proven_cannot_overflow) {
+                        // r0 and r1 are the two words, r2 the sum and r3 the
+                        // carry.
+                        try emit.movRegImm32(.r2, 0);
+                        for ([_]i32{ 0, 4, 8, 12 }) |word| try emit.strRegMem(.r2, .fp, slot + word);
+                        const steps = [_][2]i32{
+                            .{ 0, 0 }, .{ 0, 4 },  .{ 0, 8 }, .{ 0, 12 },
+                            .{ 4, 0 }, .{ 4, 4 },  .{ 4, 8 }, .{ 8, 0 },
+                            .{ 8, 4 }, .{ 12, 0 },
+                        };
+                        for (steps) |step| {
+                            if (step[1] == 0) {
+                                try emit.ldrRegMem(.r0, .fp, -32 + step[0]);
+                                try emit.movRegImm32(.r3, 0);
+                            }
+                            try emit.ldrRegMem(.r1, .fp, -48 + step[1]);
+                            try emit.ldrRegMem(.r2, .fp, slot + step[0] + step[1]);
+                            try emit.umaal(.r2, .r3, .r0, .r1);
+                            try emit.strRegMem(.r2, .fp, slot + step[0] + step[1]);
+                        }
+                        return;
+                    }
+                    try callArm32TestI128Builtin(want, if (case.layout_idx == .u128) "roc_builtins_num_mul_with_overflow_u128" else "roc_builtins_num_mul_with_overflow_i128", slot, &.{ -32, -48 }, null);
+                    try emit.cmpRegModImm(.r0, arm32.ModImm.of(0));
+                    if (case_mode == .crash_on_overflow)
+                        return want.emitCrashOnCond(.ne, CheckedArithmetic.overflowMessage(case.op).?);
+                    try emit.movRegModImm(.r0, arm32.ModImm.of(0));
+                    try emit.movRegModImmCond(.ne, .r0, arm32.ModImm.of(1));
+                }
+            }.build);
+            if (mode == .overflows)
+                try std.testing.expect(result == .general_reg)
+            else
+                try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack_i128 = firstArm32Slot(16) }, result);
+        }
+    }
+}
+
+test "arm32 divides 128-bit values with a call, after its checks" {
+    for (arm32_test_div_ops) |op| {
+        for ([_]layout.Idx{ .u128, .i128, .dec }) |layout_idx| {
+            // Dec has no checked division, remainder or modulo.
+            const checked = CheckedArithmetic.uncheckedOp(op) != null;
+            if (checked and CheckedArithmetic.zeroDenominatorMessage(op, layout_idx) == null) continue;
+            const result = try expectArm32Unary(Arm32Wide128Case{ .op = op, .layout_idx = layout_idx }, runArm32TestWide128Binop, struct {
+                fn build(want: *Arm32CodeGen, case: Arm32Wide128Case) Arm32TestError!void {
+                    const cg = &want.codegen;
+                    const emit = &want.codegen.emit;
+                    const plain_op = CheckedArithmetic.uncheckedOp(case.op) orelse case.op;
+                    const quotient = plain_op == .num_div_by or plain_op == .num_div_trunc_by;
+                    const dec = case.layout_idx == .dec;
+                    const unsigned = case.layout_idx == .u128;
+                    const slot = cg.allocStackSlot(16);
+                    var done: ?usize = null;
+                    if (case.op != plain_op) {
+                        try emit.ldrRegMem(.r0, .fp, -48);
+                        for ([_]i32{ -44, -40, -36 }) |offset| {
+                            try emit.ldrRegMem(.r1, .fp, offset);
+                            try emit.dataProc(.al, .orr, true, .r0, .r0, .{ .reg = .r1 });
+                        }
+                        try want.emitCrashOnCond(.eq, CheckedArithmetic.zeroDenominatorMessage(case.op, case.layout_idx).?);
+                        if (case.layout_idx == .i128) {
+                            try emit.ldrRegMem(.r0, .fp, -20);
+                            try emit.eorRegRegModImm(.r0, .r0, arm32.ModImm.of(0x8000_0000));
+                            for ([_]i32{ -32, -28, -24 }) |offset| {
+                                try emit.ldrRegMem(.r1, .fp, offset);
+                                try emit.orrRegRegReg(.r0, .r0, .r1);
+                            }
+                            for ([_]i32{ -48, -44, -40, -36 }) |offset| {
+                                try emit.ldrRegMem(.r1, .fp, offset);
+                                try emit.mvnRegReg(.r1, .r1);
+                                try emit.dataProc(.al, .orr, true, .r0, .r0, .{ .reg = .r1 });
+                            }
+                            if (quotient) {
+                                try want.emitCrashOnCond(.eq, CheckedArithmetic.overflowMessage(case.op).?);
+                            } else {
+                                const divide = try cg.emitCondJump(.ne);
+                                for ([_]i32{ 0, 4, 8, 12 }) |word| {
+                                    try emit.movRegImm32(.r0, 0);
+                                    try emit.strRegMem(.r0, .fp, slot + word);
+                                }
+                                done = try cg.emitJump();
+                                try cg.patchJump(divide, cg.currentOffset());
+                            }
+                        }
+                    }
+                    const name = if (dec and plain_op == .num_div_by)
+                        "roc_builtins_dec_div"
+                    else if (dec and quotient)
+                        "roc_builtins_dec_div_trunc"
+                    else if (quotient)
+                        (if (unsigned) "roc_builtins_num_div_trunc_u128" else "roc_builtins_num_div_trunc_i128")
+                    else if (unsigned)
+                        "roc_builtins_num_rem_trunc_u128"
+                    else if (plain_op == .num_rem_by)
+                        "roc_builtins_num_rem_trunc_i128"
+                    else
+                        "roc_builtins_num_mod_i128";
+                    try callArm32TestI128Builtin(want, name, slot, &.{ -32, -48 }, null);
+                    if (done) |patch| try cg.patchJump(patch, cg.currentOffset());
+                }
+            }.build);
+            try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack_i128 = firstArm32Slot(16) }, result);
+        }
+    }
+}
+
+test "arm32 shifts 128-bit values with a call that takes the extended count last" {
+    const Case = struct { op: lir.LowLevel, layout_idx: layout.Idx, count_in_memory: bool };
+    for ([_]lir.LowLevel{ .num_shift_left_by, .num_shift_right_by, .num_shift_right_zf_by }) |op| {
+        for ([_]layout.Idx{ .u128, .i128 }) |layout_idx| {
+            for ([_]bool{ false, true }) |count_in_memory| {
+                const result = try expectArm32Unary(Case{ .op = op, .layout_idx = layout_idx, .count_in_memory = count_in_memory }, struct {
+                    fn run(cg: *Arm32CodeGen, case: Case) Arm32TestError!Arm32CodeGen.ValueLocation {
+                        const count: Arm32CodeGen.ValueLocation = if (case.count_in_memory)
+                            .{ .stack = .{ .offset = -49, .size = .byte, .layout_idx = .u8 } }
+                        else
+                            .{ .general_reg = try cg.allocTempGeneral() };
+                        // generateLowLevel passes the count through the same helper.
+                        return cg.generateI128Binop(case.op, arm32_test_wide128_lhs, Arm32CodeGen.i128BinopRhs(case.op, count), case.layout_idx);
+                    }
+                }.run, struct {
+                    fn build(want: *Arm32CodeGen, case: Case) Arm32TestError!void {
+                        if (case.count_in_memory) try want.codegen.emitLoadStackByte(.r0, -49);
+                        try extendArm32TestReg(&want.codegen.emit, .r0, 8, false);
+                        const name = if (case.op == .num_shift_left_by)
+                            "roc_builtins_num_shl_u128"
+                        else if (case.op == .num_shift_right_by and case.layout_idx == .i128)
+                            "roc_builtins_num_shr_i128"
+                        else
+                            "roc_builtins_num_shr_u128";
+                        try callArm32TestI128Builtin(want, name, want.codegen.allocStackSlot(16), &.{-32}, .r0);
+                    }
+                }.build);
+                try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack_i128 = firstArm32Slot(16) }, result);
+            }
+        }
+    }
+    // Other operands in memory are 128 bits.
+    const in_memory: Arm32CodeGen.ValueLocation = .{ .stack = .{ .offset = -48 } };
+    try std.testing.expectEqual(arm32_test_wide128_rhs, Arm32CodeGen.i128BinopRhs(.num_int_add_wrap, in_memory));
+}
+
+test "arm32 picks the code for each 128-bit operation that needs no call" {
+    const ops = [_]lir.LowLevel{
+        .num_int_add_wrap, .num_int_sub_overflows, .num_int_add_crash_on_overflow, .num_bitwise_and,
+        .num_bitwise_or,   .num_bitwise_xor,       .num_is_eq,                     .num_is_lt,
+        .num_is_lte,       .num_is_gt,             .num_is_gte,
+    };
+    // Other tests check the code each function emits.
+    for (ops) |op| {
+        for ([_]layout.Idx{ .u128, .i128 }) |layout_idx| {
+            _ = try expectArm32Unary(Arm32Wide128Case{ .op = op, .layout_idx = layout_idx }, runArm32TestWide128Binop, struct {
+                fn build(want: *Arm32CodeGen, case: Arm32Wide128Case) Arm32TestError!void {
+                    _ = if (CheckedArithmetic.isFamily(case.op))
+                        try want.generateWide128AddSub(case.op, arm32_test_wide128_lhs, arm32_test_wide128_rhs, case.layout_idx)
+                    else if (case.op == .num_bitwise_and or case.op == .num_bitwise_or or case.op == .num_bitwise_xor)
+                        try want.generateWide128Bitwise(case.op, arm32_test_wide128_lhs, arm32_test_wide128_rhs)
+                    else
+                        try want.generateWide128Compare(case.op, arm32_test_wide128_lhs, arm32_test_wide128_rhs, case.layout_idx);
+                }
+            }.build);
+        }
+    }
+}
+
+test "arm32 calls Dec math builtins with operands in memory" {
+    for ([_]bool{ false, true }) |binary| {
+        const result = try expectArm32Unary(binary, struct {
+            fn run(cg: *Arm32CodeGen, two: bool) Arm32TestError!Arm32CodeGen.ValueLocation {
+                return if (two)
+                    cg.callDecBinaryMathBuiltin(arm32_test_wide128_lhs, arm32_test_wide128_rhs, .dec_pow)
+                else
+                    cg.callDecUnaryMathBuiltin(arm32_test_wide128_lhs, .dec_sqrt);
+            }
+        }.run, struct {
+            fn build(want: *Arm32CodeGen, two: bool) Arm32TestError!void {
+                const slot = want.codegen.allocStackSlot(16);
+                const operands: []const i32 = if (two) &.{ -32, -48 } else &.{-32};
+                try callArm32TestI128Builtin(want, if (two) "roc_builtins_dec_pow" else "roc_builtins_dec_sqrt", slot, operands, null);
+            }
+        }.build);
+        try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack_i128 = firstArm32Slot(16) }, result);
+    }
+}
+
+test "64-bit Dec math calls free their operands' registers" {
+    const allocator = std.testing.allocator;
+    inline for (.{ RocTarget.x64linux, RocTarget.x64win, RocTarget.arm64linux }) |target| {
+        const CG = LirCodeGen(abiOf(target));
+        for ([_]bool{ false, true }) |binary| {
+            var store = LirStore.init(allocator);
+            defer store.deinit();
+            var state = try TestLayoutState.init(allocator);
+            defer state.deinit();
+            var cg = try CG.init(allocator, &store, &state.layout_store, .{}, .default);
+            defer cg.deinit();
+            cg.generation_mode = .object_file;
+            const caller_saved = cg.codegen.free_general;
+            const callee_saved = cg.codegen.callee_saved_available;
+            _ = if (binary)
+                try cg.callDecBinaryMathBuiltin(.{ .stack_i128 = -32 }, .{ .stack_i128 = -48 }, .dec_pow)
+            else
+                try cg.callDecUnaryMathBuiltin(.{ .stack_i128 = -32 }, .dec_sqrt);
+            try std.testing.expectEqual(caller_saved, cg.codegen.free_general);
+            try std.testing.expectEqual(callee_saved, cg.codegen.callee_saved_available);
         }
     }
 }
