@@ -79,7 +79,7 @@ stay out of upstream. They will change as upstream moves.
 | 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
 | 8 | The arm32 driver's basic helpers: loads, stores, moves, internal calls and code references | dev backend: shared driver | 1,941 | no | [#19](https://github.com/InvisOn/roc/pull/19) | `arm32/driver-plumbing` |
 | 9 | 64-bit value helpers and integer arithmetic, including division | dev backend: shared driver | 1,781 | no | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` |
-| 10 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | 1,310 | no | not yet | `arm32/unary-and-float-ops` |
+| 10 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | 1,310 | no | [#21](https://github.com/InvisOn/roc/pull/21) | `arm32/unary-and-float-ops` |
 | 11 | 128-bit values (I128, U128 and Dec) | dev backend: shared driver | not measured | no | not yet | not yet |
 | 12 | Hashing, call results and entry points | dev backend: shared driver | not measured | no | not yet | not yet |
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
@@ -919,8 +919,9 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   `zig fmt` and the `source` shard passed, and 884 backend tests passed.
   Part 10 adds 1,310 lines and removes 317. Commit 6's oracle against
   `b7e9c1cce1` passed. `linux-core` passed at the head (71 passed, 0
-  failed, 36 skipped). **Part 10 has not been pushed to GitHub.** The
-  descriptions of PRs 19 and 20 now say part 8 and part 9.
+  failed, 36 skipped). **Part 10 is fork PR 21**, on top of PR 20 and
+  last in stack 18. The descriptions of PRs 19 and 20 now say part 8 and
+  part 9.
 - 2026-11-30: part 11's RFC (`part-11-12-wide128-rfc.md`) has D1 to D5
   accepted, all option 1 (D2 only if its caller check passes). After a
   review, the RFC is accepted with N-119 to N-125, all option 1. They add

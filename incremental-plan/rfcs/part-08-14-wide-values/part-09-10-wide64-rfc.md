@@ -5,7 +5,8 @@
 - **Plan rows:** 9 and 10, 64-bit and 128-bit values on 32-bit registers
 - **Branches:** `arm32/wide64` for part 9 and `arm32/unary-and-float-ops`
   for part 10
-- **Fork PRs:** PR 20 for part 9, on top of part 8's PR 19. Part 10 has none yet.
+- **Fork PRs:** PR 20 for part 9, on top of part 8's PR 19, and PR 21 for
+  part 10, on top of PR 20.
 - **Parent:** `wide-values-rfc.md`
 - **Base:** part 8's head, `2f1487d964`
 
