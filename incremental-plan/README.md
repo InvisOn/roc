@@ -79,7 +79,12 @@ stay out of upstream. They will change as upstream moves.
 | 7 | AAPCS32 calling convention | dev backend: calls (C ABI, frames) | 1,348 | no | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` |
 | 8 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
 | 9 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
-| 10 | 64-bit and 128-bit values on 32-bit registers | dev backend: shared driver | 10a: 1,941; 10b: 1,781; the rest not measured | no | 10a: [#19](https://github.com/InvisOn/roc/pull/19), 10b: [#20](https://github.com/InvisOn/roc/pull/20) | six stacked PRs. 10a: `arm32/driver-plumbing`, 10b: `arm32/wide64`, 10b-2: `arm32/unary-and-float-ops`; 10c, 10d and 10e: not yet |
+| 10a | The arm32 driver's basic helpers: loads, stores, moves, internal calls and code references | dev backend: shared driver | 1,941 | no | [#19](https://github.com/InvisOn/roc/pull/19) | `arm32/driver-plumbing` |
+| 10b | 64-bit value helpers and integer arithmetic, including division | dev backend: shared driver | 1,781 | no | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` |
+| 10b-2 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | about 1,310 (not final) | no | not yet | `arm32/unary-and-float-ops` |
+| 10c | 128-bit values (I128, U128 and Dec), and hashing | dev backend: shared driver | not measured | no | not yet | not yet |
+| 10d | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
+| 10e | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | not measured | no | not yet | not yet |
 | 11 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
 | 12 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | `arm32/docs` |
 
