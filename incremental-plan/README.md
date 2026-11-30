@@ -847,8 +847,7 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   and 10c has 24 and 161. Commit 5 finishes 6 arms and 49 uses, so 6
   arms and 6 uses are left for commit 6. The check list, `zig fmt` and
   the `source` shard passed, and 877 backend tests passed. Its oracle
-  against `bb3d7366a3` is still running. **10b-2 has not been pushed to
-  GitHub.**
+  against `bb3d7366a3` passed. **10b-2 has not been pushed to GitHub.**
 - 2026-11-30: 10b-2 commit 6, its last, is written but not committed,
   and its review is in progress. It has arm32's float comparisons,
   arithmetic, square roots, F32 and F64 conversions, F64 bits, float
