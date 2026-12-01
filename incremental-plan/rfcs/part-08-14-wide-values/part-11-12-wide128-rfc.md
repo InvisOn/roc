@@ -1,16 +1,17 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
 - **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133;
-  N-134 to N-139 on 2026-12-01)
+  N-134 to N-141 on 2026-12-01)
 - **Scope:** Step
 - **Plan rows:** 11, 128-bit values (I128, U128 and Dec), and 12,
   hashing, call results and entry points
-- **Branches:** not created yet
-- **Fork PRs:** not yet. Part 11's goes on top of part 10's, which is not
-  open, and part 12's goes on top of part 11's.
+- **Branches:** `arm32/wide128` for part 11, and
+  `arm32/hashing-and-entry-points` for part 12 (not on GitHub yet)
+- **Fork PRs:** PR 22 for part 11, on top of part 10's PR 21. Part 12's
+  is not open yet, and goes on top of PR 22.
 - **Parent:** `wide-values-rfc.md`
 - **Base:** part 10's head, `a3d7e9bce4`
-- **Head:** none yet
+- **Head:** `23b47edc33` for part 11. Part 12 has no commits yet.
 
 ## Abstract
 
@@ -571,8 +572,8 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
 4. Add bit counts, conversions, strings, absolute values and absolute
    differences. Connect part 10's helpers. **Committed as
    `23b47edc33` (+977/−204).** The check list, `zig fmt` and the
-   `source` shard passed. Its oracle against `4e7816bf80` is still
-   running. These findings were decided on 2026-12-01:
+   `source` shard passed. Its oracle against `4e7816bf80` passed.
+   These findings were decided on 2026-12-01:
    - **N-134 (option 1):** add a test for narrow and 64-bit absolute
      values, absolute differences and lowest-value checks.
    - **N-135 (option 1):** extend N-133's test to integer-to-Dec calls.
@@ -592,5 +593,25 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    own builtins or whole Roc programs. The tests caught 28 of 36
    deliberate mistakes. N-134 and N-135 catch 7 of the other 8. The last
    one gives the same result.
-5. Add hashing (N-94), and call results and returns (D3).
-6. Add entry-point arguments and results (D4).
+5. Add hashing (N-94), and call results and returns (D3). **Written
+   (+644/−133), but not reviewed or committed yet.** 912 backend tests
+   pass. The check list, `zig fmt` and the `source` shard passed. Before
+   N-140 and N-141, the tests caught 18 of 21 deliberate mistakes. With
+   them, they catch all 21. These findings were decided on 2026-12-01:
+   - **N-140 (option 1):** test that 64-bit hashing frees its operands'
+     registers, with 6 operations on 3 targets.
+   - **N-141 (option 1):** test that storing a closure's only capture
+     through the saved pointer stores both words of a U64 or F64. No
+     real Roc program has been shown to produce this case.
+
+   The runtime-result test does not check any copy into the local's own
+   slot.
+6. Add entry-point arguments and results (D4). **First version written
+   (+342/−18 on top of commit 5). It has not had the full checks, a
+   review or a commit.** 914 backend tests pass, and the tests caught
+   all 13 deliberate mistakes. No test checks all of an entry point's
+   code when it has both arguments and a result. Part 14's linked tests
+   must cover that.
+
+Neither commit's generated code has run under qemu. They add no new
+arithmetic, which is what the qemu checks are for.
