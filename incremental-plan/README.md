@@ -80,7 +80,7 @@ stay out of upstream. They will change as upstream moves.
 | 8 | The arm32 driver's basic helpers: loads, stores, moves, internal calls and code references | dev backend: shared driver | 1,941 | no | [#19](https://github.com/InvisOn/roc/pull/19) | `arm32/driver-plumbing` |
 | 9 | 64-bit value helpers and integer arithmetic, including division | dev backend: shared driver | 1,781 | no | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` |
 | 10 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | 1,310 | no | [#21](https://github.com/InvisOn/roc/pull/21) | `arm32/unary-and-float-ops` |
-| 11 | 128-bit values (I128, U128 and Dec) | dev backend: shared driver | not measured | no | not yet | not yet |
+| 11 | 128-bit values (I128, U128 and Dec) | dev backend: shared driver | not measured | no | not yet | `arm32/wide128` (not on GitHub yet) |
 | 12 | Hashing, call results and entry points | dev backend: shared driver | not measured | no | not yet | not yet |
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | not measured | no | not yet | not yet |
@@ -943,11 +943,15 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   always extended), N-132 (option 1: no special case for checked Dec
   division) and N-133 (option 1: a test that Dec math calls free their
   registers). The check list, `zig fmt` and the `source` shard passed, and
-  896 backend tests passed. Its oracle against `de57a4d058` is still
-  running. Part 14 must test real 128-bit shifts. **Part 11 has not been
-  pushed to GitHub.** Part 11 stays one PR (N-127, option 1), now
-  estimated at about 2,010 lines. Commit 4 is written but not committed
-  or reviewed. D5 splits part 11: it keeps 128-bit values and Dec, and the new
+  896 backend tests passed. Its oracle against `de57a4d058`
+  passed. Part 14 must test real 128-bit shifts. **Part 11 has not been
+  pushed to GitHub.** Part 11 stays one PR (N-127, option 1). Commit 4 is
+  written but not committed. A review on 2026-11-30 of that day's code
+  found no new wrong code. It is not finished: the final changes of
+  commits 3 and 4 still have to be reread from start to finish. N-134 to
+  N-138 were decided on 2026-12-01, all option 1, and the parts 11 and 12
+  RFC lists them. With them, part 11 is +2,107/−326 by Git's histogram
+  method, and +4,895/−3,114 by its default method. D5 splits part 11: it keeps 128-bit values and Dec, and the new
   part 12 has hashing, call results and entry points. Old to new: 12 to
   13, 13 to 14, 14 (targets) to 15, 15 (host) to 16, 16 (SIMD) to 17, 17
   (docs) to 18. Parts 0 to 10 do not change. Part 11 has 11 arms and 134

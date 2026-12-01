@@ -1,6 +1,7 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
-- **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133)
+- **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133;
+  N-134 to N-138 on 2026-12-01)
 - **Scope:** Step
 - **Plan rows:** 11, 128-bit values (I128, U128 and Dec), and 12,
   hashing, call results and entry points
@@ -543,7 +544,7 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
 3. Add multiply, shifts, division, remainder, modulo and Dec operations,
    with their checks. Compile `generateI128Binop` whole. **Committed as
    `4e7816bf80` (+508/−97).** The check list, `zig fmt` and the `source`
-   shard passed. Its oracle against `de57a4d058` is still running. It
+   shard passed. Its oracle against `de57a4d058` passed. It
    includes these findings (2026-11-30):
    - **N-129 (option 1), a real bug:** `generateLowLevel` marks a right
      operand in memory as 128 bits, but a shift count is a U8. On arm32
@@ -568,6 +569,17 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    programs. Before the fixes, the tests caught 34 of 37 deliberate
    mistakes. After them, they caught all 9 new ones.
 4. Add bit counts, conversions, strings, absolute values and absolute
-   differences. Connect part 10's helpers.
+   differences. Connect part 10's helpers. **Not committed yet.** These
+   findings were decided on 2026-12-01:
+   - **N-134 (option 1):** add a test for narrow and 64-bit absolute
+     values, absolute differences and lowest-value checks.
+   - **N-135 (option 1):** extend N-133's test to integer-to-Dec calls.
+     It checks how the integer is extended and that its register is
+     freed, on 64-bit targets.
+   - **N-136 (option 1):** give both diff sizes in the PR description,
+     by Git's histogram and default methods.
+   - **N-137 (option 1):** list part 11's branch in the README.
+   - **N-138 (option 1):** correct commit 3's comment in this commit:
+     Dec has no checked *division* forms.
 5. Add hashing (N-94), and call results and returns (D3).
 6. Add entry-point arguments and results (D4).
