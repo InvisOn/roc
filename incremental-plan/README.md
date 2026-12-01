@@ -945,14 +945,17 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   registers). The check list, `zig fmt` and the `source` shard passed, and
   896 backend tests passed. Its oracle against `de57a4d058`
   passed. Part 14 must test real 128-bit shifts. **Part 11 has not been
-  pushed to GitHub.** Part 11 stays one PR (N-127, option 1). Commit 4 is
-  written but not committed. A review on 2026-11-30 of that day's code
-  found no new wrong code. It is not finished: the final changes of
-  commits 3 and 4 still have to be reread from start to finish. N-134 to
-  N-138 were decided on 2026-12-01, all option 1, and the parts 11 and 12
-  RFC lists them. With them, part 11 is +2,107/−326 by Git's histogram
-  method, and +4,895/−3,114 by its default method. D5 splits part 11: it keeps 128-bit values and Dec, and the new
-  part 12 has hashing, call results and entry points. Old to new: 12 to
+  pushed to GitHub.** Part 11 stays one PR (N-127, option 1). Commit 4,
+  `23b47edc33`, adds 977 lines and removes 204. A review on 2026-11-30 and
+  2026-12-01 read the final changes of commits 3 and 4 from start to
+  finish and found no new wrong code. Commit 4 includes N-134, N-135,
+  N-138 and N-139. N-134 to N-139 were decided on 2026-12-01, all option
+  1, and the parts 11 and 12 RFC lists them. The check list, `zig fmt` and
+  the `source` shard passed, and 905 backend tests passed. Its oracle
+  against `4e7816bf80` and part 11's `linux-core` are still running. Part
+  11 is +2,108/−327 by Git's histogram method, and +4,896/−3,115 by its
+  default method. D5 splits part 11: it keeps 128-bit values and Dec, and
+  the new part 12 has hashing, call results and entry points. Old to new: 12 to
   13, 13 to 14, 14 (targets) to 15, 15 (host) to 16, 16 (SIMD) to 17, 17
   (docs) to 18. Parts 0 to 10 do not change. Part 11 has 11 arms and 134
   uses, and part 12 has 13 and 27. The totals are still 189 and 470. The

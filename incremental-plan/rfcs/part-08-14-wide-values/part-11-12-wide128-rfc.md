@@ -1,7 +1,7 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
 - **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133;
-  N-134 to N-138 on 2026-12-01)
+  N-134 to N-139 on 2026-12-01)
 - **Scope:** Step
 - **Plan rows:** 11, 128-bit values (I128, U128 and Dec), and 12,
   hashing, call results and entry points
@@ -569,8 +569,10 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    programs. Before the fixes, the tests caught 34 of 37 deliberate
    mistakes. After them, they caught all 9 new ones.
 4. Add bit counts, conversions, strings, absolute values and absolute
-   differences. Connect part 10's helpers. **Not committed yet.** These
-   findings were decided on 2026-12-01:
+   differences. Connect part 10's helpers. **Committed as
+   `23b47edc33` (+977/−204).** The check list, `zig fmt` and the
+   `source` shard passed. Its oracle against `4e7816bf80` is still
+   running. These findings were decided on 2026-12-01:
    - **N-134 (option 1):** add a test for narrow and 64-bit absolute
      values, absolute differences and lowest-value checks.
    - **N-135 (option 1):** extend N-133's test to integer-to-Dec calls.
@@ -581,5 +583,14 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    - **N-137 (option 1):** list part 11's branch in the README.
    - **N-138 (option 1):** correct commit 3's comment in this commit:
      Dec has no checked *division* forms.
+   - **N-139 (option 1):** correct two comments that no longer matched
+     the code.
+
+   The generated code for 170 sequences ran under qemu on the desktop,
+   with C versions of the builtins. All 378,930 cases were right. Only
+   comments and tests changed after that run. This does not cover Roc's
+   own builtins or whole Roc programs. The tests caught 28 of 36
+   deliberate mistakes. N-134 and N-135 catch 7 of the other 8. The last
+   one gives the same result.
 5. Add hashing (N-94), and call results and returns (D3).
 6. Add entry-point arguments and results (D4).
