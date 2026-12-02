@@ -81,7 +81,7 @@ stay out of upstream. They will change as upstream moves.
 | 9 | 64-bit value helpers and integer arithmetic, including division | dev backend: shared driver | 1,781 | no | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` |
 | 10 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | 1,310 | no | [#21](https://github.com/InvisOn/roc/pull/21) | `arm32/unary-and-float-ops` |
 | 11 | 128-bit values (I128, U128 and Dec) | dev backend: shared driver | 2,108 | no | [#22](https://github.com/InvisOn/roc/pull/22) | `arm32/wide128` |
-| 12 | Hashing, call results and entry points | dev backend: shared driver | not measured | no | not yet | `arm32/hashing-and-entry-points` (not on GitHub yet) |
+| 12 | Hashing, call results and entry points | dev backend: shared driver | 1,000 | no | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` |
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | not measured | no | not yet | not yet |
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
@@ -91,7 +91,7 @@ stay out of upstream. They will change as upstream moves.
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
-work.** Parts 11 to 18 are not started. Part 17 may need several PRs. If it
+work.** Parts 13 to 18 are not started. Part 17 may need several PRs. If it
 does, each one gets its own plain number. The last Progress entry maps
 the old numbers to these. Entries above it use the numbers of their time.
 
@@ -965,3 +965,22 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   uses, and part 12 has 13 and 27. The totals are still 189 and 470. The
   RFC folder is now `rfcs/part-08-14-wide-values/`. The entries above use
   the old numbers.
+- 2026-12-02: **part 12 is fork PR 24**, on top of PR 22 and last in
+  stack 18. Commit 5, `37ff98d74e`, adds 644 lines and removes 133.
+  Commit 6, `720b9f88eb`, adds 356 and removes 22. Part 12 is
+  +1,000/−155 by both of Git's diff methods. Each commit passed the check
+  list, `zig fmt` and the `source` shard, and its oracle against its
+  parent. Part 12's `linux-core` passed. Commit 6's review found N-142
+  (the argument test now checks that saved arguments are passed on) and
+  N-143 (a comment), both option 1. Before those, C code compiled by GCC
+  called the generated entry points under qemu, and 507 cases matched.
+  While reading for part 13, N-144 turned out to be an upstream bug:
+  growing a list of zero-sized items never checked the new length. On
+  wasm32, `append_range_within`, `append_sublist`, concat, append and
+  prepend wrapped it at 2^32. On 64-bit, a count of 2^64 - 1 gave a
+  length of zero with LLVM and crashed the compiler in the interpreter.
+  The fix limits such a list to `RocList.max_zero_sized_capacity` items
+  and crashes past that, with the message an allocation that does not
+  fit gives. It is fork PR 23, `fix/zero-sized-list-length`, on top of
+  upstream `main` at `4962c6b3f1`. The fork's `main` was fast-forwarded
+  to that commit. Part 13 must follow the same limit on arm32: 2^31 - 1.
