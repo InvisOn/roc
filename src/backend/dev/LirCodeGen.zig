@@ -374,6 +374,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
     // Every dev-backend ABI is 64-bit.
     const target_ptr_size: u32 = 8;
 
+    // The longest a list of zero-sized items can be on the target: the most
+    // the target's capacity word encodes, since such a list's capacity is
+    // never below its length. `RocList.max_zero_sized_capacity` is the
+    // compiler machine's limit, which differs on a 32-bit compiler.
+    const max_zst_capacity: u64 = (@as(u64, 1) << @intCast(target_ptr_size * 8 - RocList.capacity_shift)) - 1;
+
     const roc_str_size: u32 = RocStr.word_count * target_ptr_size;
     const small_str_max_len: u32 = roc_str_size - 1;
     const str_bytes_offset: i32 = @intCast(RocStr.targetFieldOffset(.bytes, target_ptr_size));
@@ -15703,7 +15709,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             /// No more than its length.
             exact,
             /// The count in this register, or its length when that is larger.
-            /// The count never exceeds `RocList.max_zero_sized_capacity`.
+            /// The count never exceeds `max_zst_capacity`.
             at_least: GeneralReg,
         };
 
@@ -15751,11 +15757,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return self.emitZstListWithCapacity(len_reg, .{ .at_least = count_reg });
         }
 
-        /// Bound the capacity count in `count_reg` by
-        /// `RocList.max_zero_sized_capacity`, the most a capacity word encodes.
+        /// Bound the capacity count in `count_reg` by `max_zst_capacity`, the
+        /// most the target's capacity word encodes.
         fn emitBoundZstCapacity(self: *Self, count_reg: GeneralReg) Allocator.Error!void {
             const max_reg, const over_reg = try self.allocTempGenerals(2);
-            try self.codegen.emitLoadImm(max_reg, @intCast(RocList.max_zero_sized_capacity));
+            try self.codegen.emitLoadImm(max_reg, @intCast(max_zst_capacity));
             // min(count, max) is max -| (max -| count).
             try self.emitSaturatingSub(over_reg, max_reg, count_reg);
             try self.emitSaturatingSub(count_reg, max_reg, over_reg);
@@ -15795,14 +15801,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Add the count in `count_reg` to the length of zero-width items in
         /// `len_reg`. Crashes, as an allocation that does not fit would, when
-        /// the sum is past `RocList.max_zero_sized_capacity`, the longest
-        /// such a list can be: its capacity is never below its length.
+        /// the sum is past `max_zst_capacity`, the longest such a list can
+        /// be: its capacity is never below its length.
         /// Comparing the count with the room left cannot overflow, even for
         /// a length already past the limit.
         fn emitZstGrowLen(self: *Self, len_reg: GeneralReg, count_reg: GeneralReg) Allocator.Error!void {
             const room_reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(room_reg);
-            try self.codegen.emitLoadImm(room_reg, @intCast(RocList.max_zero_sized_capacity));
+            try self.codegen.emitLoadImm(room_reg, @intCast(max_zst_capacity));
             try self.emitSaturatingSub(room_reg, room_reg, len_reg);
             try self.emitCmpReg(count_reg, room_reg);
             try self.emitCrashOnCond(condCode(.above), builtins.utils.allocation_too_large_message);
@@ -15825,11 +15831,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Emit the list of zero-width items one longer than the list value
         /// at `list_off`, grown in place.
         fn emitZstListOneLonger(self: *Self, list_off: i32) Allocator.Error!ValueLocation {
-            const len_reg, const one_reg = try self.allocTempGenerals(2);
+            const len_reg = try self.allocTempGeneral();
             try self.emitLoad(.w64, len_reg, frame_ptr, list_off + list_len_offset);
-            try self.codegen.emitLoadImm(one_reg, 1);
-            try self.emitZstGrowLen(len_reg, one_reg);
-            self.codegen.freeGeneral(one_reg);
+            // One more item fits while the length is below the limit.
+            try self.emitCmpRegImm64(len_reg, @intCast(max_zst_capacity));
+            try self.emitCrashOnCond(condCode(.above_or_equal), builtins.utils.allocation_too_large_message);
+            try self.emitAddImm(len_reg, len_reg, 1);
             const result = try self.emitZstListKeeping(list_off, len_reg);
             self.codegen.freeGeneral(len_reg);
             return result;
