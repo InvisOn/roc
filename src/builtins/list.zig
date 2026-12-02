@@ -143,6 +143,17 @@ pub const RocList = extern struct {
         return zeroSized(length, self.getCapacity());
     }
 
+    /// This list of zero-sized items with `more` items added, keeping its
+    /// capacity. Crashes, as an allocation that does not fit would, when the
+    /// length would pass `max_zero_sized_capacity`, the longest such a list
+    /// can be: its capacity is never below its length. Comparing `more` with
+    /// the room left cannot overflow, even for a length already past it.
+    pub fn zeroSizedGrown(self: RocList, more: u64, roc_ops: *RocOps) RocList {
+        const room: u64 = max_zero_sized_capacity -| self.len();
+        if (more > room) utils.crashAllocationTooLarge(roc_ops);
+        return self.zeroSizedKeeping(self.len() + @as(usize, @intCast(more)));
+    }
+
     /// This list of zero-sized items with room for `spare` more, or the
     /// capacity it already has when that is larger.
     pub fn zeroSizedReserving(self: RocList, spare: u64) RocList {

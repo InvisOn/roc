@@ -503,20 +503,20 @@ pub fn listOp(req: *const ListOpRequest, ops: *RocOps) void {
             walk.copyBytes(req.out, at, e.width);
         },
         .append_unsafe => writeList(req.out, if (e.width == 0)
-            a.zeroSizedKeeping(a.len() + 1)
+            a.zeroSizedGrown(1, ops)
         else
             list.listAppendUnsafe(a, req.element, e.width, &walk.elemCopy)),
         .concat => {
             const b = req.list2.?.*;
             writeList(req.out, if (e.width == 0)
-                a.zeroSizedKeeping(a.len() + b.len())
+                a.zeroSizedGrown(b.len(), ops)
             else
                 list.listConcat(a, b, e.alignment, e.width, e.rc, e.context, e.inc, e.context, e.dec, m0, mode(req.unique_args, 1), ops));
         },
         .append_range_within => {
             const count = req.n[1];
             writeList(req.out, if (e.width == 0)
-                a.zeroSizedKeeping(a.len() + @as(usize, @intCast(count)))
+                a.zeroSizedGrown(count, ops)
             else if (count == 0)
                 a
             else
@@ -532,7 +532,7 @@ pub fn listOp(req: *const ListOpRequest, ops: *RocOps) void {
         .append_range_within_unsafe => {
             const count = req.n[1];
             writeList(req.out, if (e.width == 0)
-                a.zeroSizedKeeping(a.len() + @as(usize, @intCast(count)))
+                a.zeroSizedGrown(count, ops)
             else if (count == 0)
                 a
             else
@@ -541,12 +541,12 @@ pub fn listOp(req: *const ListOpRequest, ops: *RocOps) void {
         .append_sublist => {
             const count = req.n[1];
             writeList(req.out, if (e.width == 0)
-                a.zeroSizedKeeping(a.len() + @as(usize, @intCast(count)))
+                a.zeroSizedGrown(count, ops)
             else
                 list.listAppendSublist(a, req.list2.?.*, req.n[0], count, e.alignment, e.width, e.rc, e.context, e.inc, e.context, e.dec, m0, ops));
         },
         .prepend => writeList(req.out, if (e.width == 0)
-            a.zeroSizedKeeping(a.len() + 1)
+            a.zeroSizedGrown(1, ops)
         else
             list.listPrepend(a, e.alignment, req.element, e.width, e.rc, e.context, e.inc, e.context, e.dec, m0, &walk.elemCopy, ops)),
         .swap => writeList(req.out, if (e.width == 0)

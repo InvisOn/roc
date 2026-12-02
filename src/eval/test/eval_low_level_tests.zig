@@ -1941,6 +1941,247 @@ pub const tests = [_]TestCase{
         .expected = .{ .crash = {} },
         .skip = .{ .interpreter = true, .dev = true, .llvm = true },
     },
+    // A list of zero-sized items is at most `RocList.max_zero_sized_capacity`
+    // long, since its capacity is never below its length: 2^31 - 1 on wasm32
+    // and 2^63 - 1 on 64-bit targets. Growing one past that crashes, as an
+    // allocation that does not fit would, instead of wrapping its length.
+    .{
+        .name = "low_level - zero-sized list append_range_within reaches a length of 2^31 - 1",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(big(2147483647))
+        \\}
+        ,
+        .expected = .{ .inspect_str = "2147483647" },
+    },
+    .{
+        .name = "low_level - zero-sized list concat reaches a length of 2^31 - 1",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(List.concat(big(1073741824), big(1073741823)))
+        \\}
+        ,
+        .expected = .{ .inspect_str = "2147483647" },
+    },
+    .{
+        // Past wasm32's limit, which the wasm32 cases below cover.
+        .name = "low_level - zero-sized list append_range_within reaches a length of 2^63 - 1",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(big(9223372036854775807))
+        \\}
+        ,
+        .expected = .{ .inspect_str = "9223372036854775807" },
+        .skip = .{ .wasm = true },
+    },
+    .{
+        // A 2^64 total once wrapped to a length of zero.
+        .name = "low_level - zero-sized list append_range_within rejects a count of 2^64 - 1",
+        .source =
+        \\{
+        \\grow : U64 -> U64
+        \\grow = |count| {
+        \\    match [{}].append_range_within(0, count) {
+        \\        Ok(list) => List.len(list)
+        \\        Err(OutOfBounds) => 0
+        \\    }
+        \\}
+        \\grow(18446744073709551615)
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+    },
+    .{
+        .name = "low_level - zero-sized list append_range_within rejects a length of 2^63",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(big(9223372036854775808))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+    },
+    .{
+        .name = "low_level - zero-sized list append rejects a length of 2^63",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(List.append(big(9223372036854775807), {}))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+    },
+    .{
+        .name = "low_level - zero-sized list prepend rejects a length of 2^63",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(List.prepend(big(9223372036854775807), {}))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+    },
+    .{
+        .name = "low_level - zero-sized list concat rejects a length of 2^63",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\half = big(4611686018427387904)
+        \\List.len(List.concat(half, half))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+    },
+    .{
+        .name = "low_level - zero-sized list append_sublist rejects a length of 2^63",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\half = big(4611686018427387904)
+        \\List.len(List.append_sublist(half, half, { start: 0, len: 4611686018427387904 }))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+    },
+    .{
+        // `2^32 + 1` items once wrapped to a length of one.
+        .name = "low_level - zero-sized list append_range_within rejects a length of 2^31 on wasm32",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(big(2147483648))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+        .skip = .{ .interpreter = true, .dev = true, .llvm = true },
+    },
+    .{
+        .name = "low_level - zero-sized list append rejects a length of 2^31 on wasm32",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(List.append(big(2147483647), {}))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+        .skip = .{ .interpreter = true, .dev = true, .llvm = true },
+    },
+    .{
+        .name = "low_level - zero-sized list prepend rejects a length of 2^31 on wasm32",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\List.len(List.prepend(big(2147483647), {}))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+        .skip = .{ .interpreter = true, .dev = true, .llvm = true },
+    },
+    .{
+        .name = "low_level - zero-sized list concat rejects a length of 2^31 on wasm32",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\half = big(1073741824)
+        \\List.len(List.concat(half, half))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+        .skip = .{ .interpreter = true, .dev = true, .llvm = true },
+    },
+    .{
+        .name = "low_level - zero-sized list append_sublist rejects a length of 2^31 on wasm32",
+        .source =
+        \\{
+        \\big : U64 -> List({})
+        \\big = |n| {
+        \\    match [{}].append_range_within(0, n - 1) {
+        \\        Ok(list) => list
+        \\        Err(OutOfBounds) => []
+        \\    }
+        \\}
+        \\half = big(1073741824)
+        \\List.len(List.append_sublist(half, half, { start: 0, len: 1073741824 }))
+        \\}
+        ,
+        .expected = .{ .crash = {} },
+        .skip = .{ .interpreter = true, .dev = true, .llvm = true },
+    },
     .{
         .name = "low_level - List.capacity of zero-sized items is at least their count on every backend",
         .source =

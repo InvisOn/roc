@@ -11436,6 +11436,33 @@ fn emitBoundZstCapacity(self: *Self) Allocator.Error!void {
     try self.emitOps(.{ Op.i64_lt_u, Op.select, Op.i32_wrap_i64 });
 }
 
+/// The i32 length of the list of zero-width elements `len_local` long once
+/// the `U64` count on the operand stack more are added, in a new local.
+/// Crashes, as an allocation that does not fit would, when that length is
+/// past `max_zst_capacity`, the longest such a list can be: its capacity is
+/// never below its length. Comparing the count with the room left cannot
+/// overflow, even for a length already past the limit.
+fn emitZstGrownLen(self: *Self, len_local: u32) Allocator.Error!u32 {
+    const count_local = try self.emitSetNewLocal(.i64);
+    try self.emitLocalGet(len_local);
+    try self.emitOps(.{Op.i64_extend_i32_u});
+    const len64 = try self.emitSetNewLocal(.i64);
+    // room = len <= max ? max - len : 0
+    try self.emitI64Const(max_zst_capacity);
+    try self.emitLocalGet(len64);
+    try self.emitOps(.{Op.i64_sub});
+    try self.emitI64Const(0);
+    try self.emitLocalGet(len64);
+    try self.emitI64Const(max_zst_capacity);
+    try self.emitOps(.{ Op.i64_le_u, Op.select });
+    try self.emitLocalGet(count_local);
+    try self.emitOps(.{Op.i64_lt_u});
+    try self.emitCrashIfStackBool(builtins.utils.allocation_too_large_message);
+    try self.emitLocalGets(.{ len64, count_local });
+    try self.emitOps(.{ Op.i64_add, Op.i32_wrap_i64 });
+    return self.emitSetNewLocal(.i32);
+}
+
 /// Emit the canonical zero-width list carrying the length currently on the
 /// operand stack.
 fn emitZstListFromStackLen(self: *Self) Allocator.Error!void {
@@ -17642,10 +17669,8 @@ fn generateLLListAppend(self: *Self, args: anytype, ret_layout: layout.Idx) Allo
     // the length.
     if (elem_size == 0) {
         const len_local = try self.emitListLenLocal(list_ptr);
-        try self.emitLocalGet(len_local);
-        try self.emitI32Const(1);
-        try self.emitOps(.{Op.i32_add});
-        const grown = try self.emitSetNewLocal(.i32);
+        try self.emitI64Const(1);
+        const grown = try self.emitZstGrownLen(len_local);
         try self.emitZstListKeeping(list_ptr, grown);
         return;
     }
@@ -17697,10 +17722,8 @@ fn generateLLListPrepend(self: *Self, args: anytype, ret_layout: layout.Idx, uni
     // one only bumps the length.
     if (elem_size == 0) {
         const len_local = try self.emitListLenLocal(list_ptr);
-        try self.emitLocalGet(len_local);
-        try self.emitI32Const(1);
-        self.currentCode().append(self.allocator, Op.i32_add) catch return error.OutOfMemory;
-        const grown = try self.emitSetNewLocal(.i32);
+        try self.emitI64Const(1);
+        const grown = try self.emitZstGrownLen(len_local);
         try self.emitZstListKeeping(list_ptr, grown);
         return;
     }
@@ -17907,10 +17930,9 @@ fn generateLLListConcat(self: *Self, args: anytype, ret_layout: layout.Idx, uniq
 
         const b_len = try self.emitLoadAtToNewLocal(b_ptr, .i32, list_len_offset);
 
-        const new_len = self.storage.allocAnonymousLocal(.i32) catch return error.OutOfMemory;
-        try self.emitLocalGets(.{ a_len, b_len });
-        self.currentCode().append(self.allocator, Op.i32_add) catch return error.OutOfMemory;
-        try self.emitLocalSet(new_len);
+        try self.emitLocalGet(b_len);
+        try self.emitOps(.{Op.i64_extend_i32_u});
+        const new_len = try self.emitZstGrownLen(a_len);
 
         // Zero-width elements have no bytes to join, so the result is the
         // first list grown in place by the length of the second.
@@ -18005,13 +18027,11 @@ fn generateLLListReverse(self: *Self, args: anytype, ret_layout: layout.Idx, uni
 }
 
 /// Push a zero-width-element list whose length is the list at `list_ptr`'s
-/// length plus the i64 `count_local`.
+/// length plus the i64 `count_local`, crashing past `max_zst_capacity`.
 fn emitZstListGrownBy(self: *Self, list_ptr: u32, count_local: u32) Allocator.Error!void {
-    const len = self.storage.allocAnonymousLocal(.i32) catch return error.OutOfMemory;
-    try self.emitLoadAt(list_ptr, .i32, list_len_offset);
+    const old_len = try self.emitListLenLocal(list_ptr);
     try self.emitLocalGet(count_local);
-    try self.emitOps(.{ Op.i32_wrap_i64, Op.i32_add });
-    try self.emitLocalSet(len);
+    const len = try self.emitZstGrownLen(old_len);
     try self.emitZstListKeeping(list_ptr, len);
 }
 

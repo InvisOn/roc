@@ -913,7 +913,7 @@ pub const allocation_too_large_message = "Attempted to allocate a collection lar
 
 // Roc-controlled sizes must crash rather than wrap to a tiny allocation that
 // the next write overruns. `noinline` keeps the cold path out of callers.
-noinline fn crashAllocationTooLarge(roc_ops: *RocOps) noreturn {
+pub noinline fn crashAllocationTooLarge(roc_ops: *RocOps) noreturn {
     roc_ops.crash(allocation_too_large_message);
 }
 

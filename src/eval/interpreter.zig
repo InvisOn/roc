@@ -5057,6 +5057,16 @@ pub const Interpreter = struct {
         return RocList.zeroSized(len, len);
     }
 
+    /// `list`, of zero-sized items, with `more` items added. Growing it past
+    /// the longest such a list can be crashes, as an allocation that does
+    /// not fit would (`RocList.zeroSizedGrown`).
+    fn zstListGrown(self: *LirInterpreter, list: RocList, more: u64) Error!RocList {
+        var crash_boundary = self.enterCrashBoundary();
+        defer crash_boundary.deinit();
+        if (crash_boundary.set() != 0) return self.crashError();
+        return list.zeroSizedGrown(more, &self.roc_ops);
+    }
+
     fn zstSublistLen(size: usize, start_u64: u64, len_u64: u64) usize {
         if (size == 0 or len_u64 == 0 or start_u64 >= @as(u64, @intCast(size))) return 0;
 
@@ -5606,7 +5616,7 @@ pub const Interpreter = struct {
                 const info = self.listElemInfo(list_elems);
                 const list_val = self.listValue(list_elems, args[0]);
                 if (info.width == 0) {
-                    break :blk self.listResult(ll, list_val.zeroSizedKeeping(list_val.len() + 1));
+                    break :blk self.listResult(ll, try self.zstListGrown(list_val, 1));
                 }
                 const result = builtins.list.listAppendUnsafe(
                     list_val,
@@ -5622,8 +5632,7 @@ pub const Interpreter = struct {
                 const list_a = self.listValue(list_elems, args[0]);
                 const list_b = self.listValue(list_elems, args[1]);
                 if (info.width == 0) {
-                    const total_len = list_a.len() + list_b.len();
-                    break :blk self.listResult(ll, list_a.zeroSizedKeeping(total_len));
+                    break :blk self.listResult(ll, try self.zstListGrown(list_a, list_b.len()));
                 }
                 var crash_boundary = self.enterCrashBoundary();
                 defer crash_boundary.deinit();
@@ -5654,7 +5663,7 @@ pub const Interpreter = struct {
                 const list_val = self.listValue(list_elems, args[0]);
                 const count = args[2].read(u64);
                 if (info.width == 0) {
-                    break :blk self.listResult(ll, list_val.zeroSizedKeeping(list_val.len() + @as(usize, @intCast(count))));
+                    break :blk self.listResult(ll, try self.zstListGrown(list_val, count));
                 }
                 if (count == 0) {
                     break :blk self.listResult(ll, list_val);
@@ -5713,7 +5722,7 @@ pub const Interpreter = struct {
                 const list_val = self.listValue(list_elems, args[0]);
                 const count = args[2].read(u64);
                 if (info.width == 0) {
-                    break :blk self.listResult(ll, list_val.zeroSizedKeeping(list_val.len() + @as(usize, @intCast(count))));
+                    break :blk self.listResult(ll, try self.zstListGrown(list_val, count));
                 }
                 if (count == 0) {
                     break :blk self.listResult(ll, list_val);
@@ -5755,7 +5764,7 @@ pub const Interpreter = struct {
                 const src_val = self.listValue(list_elems, args[1]);
                 const count = args[3].read(u64);
                 if (info.width == 0) {
-                    break :blk self.listResult(ll, list_val.zeroSizedKeeping(list_val.len() + @as(usize, @intCast(count))));
+                    break :blk self.listResult(ll, try self.zstListGrown(list_val, count));
                 }
                 var crash_boundary = self.enterCrashBoundary();
                 defer crash_boundary.deinit();
@@ -5783,7 +5792,7 @@ pub const Interpreter = struct {
                 const elems_rc = self.builtinListElemRc(list_elems);
                 const list_val = self.listValue(list_elems, args[0]);
                 if (info.width == 0) {
-                    break :blk self.listResult(ll, list_val.zeroSizedKeeping(list_val.len() + 1));
+                    break :blk self.listResult(ll, try self.zstListGrown(list_val, 1));
                 }
                 var crash_boundary = self.enterCrashBoundary();
                 defer crash_boundary.deinit();

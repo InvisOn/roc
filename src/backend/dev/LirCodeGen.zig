@@ -15793,13 +15793,29 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return result;
         }
 
+        /// Add the count in `count_reg` to the length of zero-width items in
+        /// `len_reg`. Crashes, as an allocation that does not fit would, when
+        /// the sum is past `RocList.max_zero_sized_capacity`, the longest
+        /// such a list can be: its capacity is never below its length.
+        /// Comparing the count with the room left cannot overflow, even for
+        /// a length already past the limit.
+        fn emitZstGrowLen(self: *Self, len_reg: GeneralReg, count_reg: GeneralReg) Allocator.Error!void {
+            const room_reg = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(room_reg);
+            try self.codegen.emitLoadImm(room_reg, @intCast(RocList.max_zero_sized_capacity));
+            try self.emitSaturatingSub(room_reg, room_reg, len_reg);
+            try self.emitCmpReg(count_reg, room_reg);
+            try self.emitCrashOnCond(condCode(.above), builtins.utils.allocation_too_large_message);
+            try self.codegen.emitAdd(.w64, len_reg, len_reg, count_reg);
+        }
+
         /// Emit the list of zero-width items at `list_off` grown in place by
         /// the count at `count_at`.
         fn emitZstListGrownBy(self: *Self, list_off: i32, count_at: i32) Allocator.Error!ValueLocation {
             const len_reg, const count_reg = try self.allocTempGenerals(2);
             try self.emitLoad(.w64, len_reg, frame_ptr, list_off + list_len_offset);
             try self.emitLoad(.w64, count_reg, frame_ptr, count_at);
-            try self.codegen.emitAdd(.w64, len_reg, len_reg, count_reg);
+            try self.emitZstGrowLen(len_reg, count_reg);
             self.codegen.freeGeneral(count_reg);
             const result = try self.emitZstListKeeping(list_off, len_reg);
             self.codegen.freeGeneral(len_reg);
@@ -15809,9 +15825,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Emit the list of zero-width items one longer than the list value
         /// at `list_off`, grown in place.
         fn emitZstListOneLonger(self: *Self, list_off: i32) Allocator.Error!ValueLocation {
-            const len_reg = try self.allocTempGeneral();
+            const len_reg, const one_reg = try self.allocTempGenerals(2);
             try self.emitLoad(.w64, len_reg, frame_ptr, list_off + list_len_offset);
-            try self.emitAddImm(len_reg, len_reg, 1);
+            try self.codegen.emitLoadImm(one_reg, 1);
+            try self.emitZstGrowLen(len_reg, one_reg);
+            self.codegen.freeGeneral(one_reg);
             const result = try self.emitZstListKeeping(list_off, len_reg);
             self.codegen.freeGeneral(len_reg);
             return result;
