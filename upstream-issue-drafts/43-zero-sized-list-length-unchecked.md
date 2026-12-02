@@ -2,7 +2,7 @@
 
 > **Upstream or ours:** Upstream. Found as N-144 while reading for part 13. Fork PR 23 fixes it.
 
-> **Relevance to our arm32 work:** arm32 needs the same limit as wasm32, 2^31 - 1 (part 13's D3). The dev backend's check must use the target's limit, not the compiler's.
+> **Relevance to our arm32 work:** arm32 needs the same limit as wasm32, 2^31 - 1 (part 13's D3). PR 23's dev backend check takes the target's limit, not the compiler's.
 
 Not filed. For roc-lang/roc. Fix: fork PR 23, branch `fix/zero-sized-list-length` (`44a00c9cf0`), on top of upstream `main` at `5d70fbd339`.
 
@@ -26,7 +26,5 @@ Nothing was built or run for the review.
 
 Things to raise, all minor:
 
-1. **The dev backend's limit comes from the compiler's machine.** `emitZstGrowLen` loads `RocList.max_zero_sized_capacity`, which is `maxInt(usize) >> 1` on the machine the compiler runs on. The dev backend's targets are all 64-bit (`target_ptr_size = 8`), so on a 32-bit compiler the limit would be 2^31 - 1 for a 64-bit target. The LLVM backend derives it from the target instead (`maxZstCapacity()`). The PR copies the existing `emitBoundZstCapacity` (`LirCodeGen.zig:15744` on `5d70fbd339`), so this is not new. Both sites are added to draft 07.
-2. **The crash message talks about allocating.** "Attempted to allocate a collection larger than the platform address space" is a little odd for a list that allocates nothing. Using the existing message is consistent, and the PR description argues for it.
-3. **A deliberate behaviour change.** On 64-bit, the longest such list goes from 2^64 - 1 to 2^63 - 1, so a length of 2^63 now crashes. It is right, because a capacity word cannot hold that length, but reviewers should sign off on it.
-4. **One register more than needed.** `emitZstListOneLonger` loads the constant 1 into a register. A form of the check that takes an immediate would save one. Trivial.
+1. **The crash message talks about allocating.** "Attempted to allocate a collection larger than the platform address space" is a little odd for a list that allocates nothing. Using the existing message is consistent, and the PR description argues for it.
+2. **A deliberate behaviour change.** On 64-bit, the longest such list goes from 2^64 - 1 to 2^63 - 1, so a length of 2^63 now crashes. It is right, because a capacity word cannot hold that length, but reviewers should sign off on it.
