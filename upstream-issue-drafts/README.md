@@ -27,6 +27,8 @@ The 2026-10-20 check read every draft's code too, plus upstream's Nightly Gate r
 
 **New (2026-12-02):** 43, growing a list of zero-sized items never checks the new length (N-144). Fix: fork PR 23. The draft holds that PR's review notes. One of them, the dev backend's limit taken from the compiler's machine, is added to 07.
 
+**Also new (2026-12-02):** 44, the LLVM backend returns `error.CompilationFailed` when its builder or function is missing (232 lines plus `builderAndWip`), where design.md requires a debug assertion and `unreachable`. Found by the automated review of fork PR 23, which copied the pattern once. Same rule as the design-violation audit's error-return notes.
+
 ## Preferred filing order (kept for reference)
 
 Proven bugs with a test come first, then bugs that only matter on 32-bit, then CI problems. Each line says why it sits where it does. The fork PR is the fix, tested on InvisOn/roc, which can be offered with the issue.

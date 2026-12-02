@@ -20,7 +20,7 @@ Two reviews, an automated one and a critical reading, found no correctness bugs.
 - The dev, wasm and LLVM checks compare the count with the room left, so they cannot overflow. The dev backend's saturating subtract is right on both x86_64 and aarch64.
 - The `Builtin.roc` wrappers pass the real number of items added: `append_sublist` clamps its count to the source, and `append_range_within` adds exactly `count` items.
 - `insert`, `repeat` and `join` grow through `list_append_unsafe`, which is now checked. `join` adds its total with `U64` addition, which already crashes on overflow.
-- The automated review's one finding, `self.builder orelse return error.CompilationFailed` in the LLVM append path, is not new. It replaces a `builderAndWip()` call that returns the same error, and the line already appears 117 times in `MonoLlvmCodeGen.zig`.
+- The automated review's one finding, `self.builder orelse return error.CompilationFailed` in the LLVM append path, is not new. It replaces a `builderAndWip()` call that returns the same error, and the line already appears 117 times in `MonoLlvmCodeGen.zig`. The file-wide pattern is draft 44.
 
 Nothing was built or run for the review.
 
