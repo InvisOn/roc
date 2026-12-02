@@ -25,6 +25,8 @@ The 2026-10-20 check read every draft's code too, plus upstream's Nightly Gate r
 
 **Changed (2026-10-28):** 03 is to be filed after all, as an issue; its fix (the instruction cache flush, `200333a587`) goes into the shared-driver PR. The draft is updated against `main` at `bad769be8e` and is reviewed with the owner before filing.
 
+**New (2026-12-02):** 43, growing a list of zero-sized items never checks the new length (N-144). Fix: fork PR 23. The draft holds that PR's review notes. One of them, the dev backend's limit taken from the compiler's machine, is added to 07.
+
 ## Preferred filing order (kept for reference)
 
 Proven bugs with a test come first, then bugs that only matter on 32-bit, then CI problems. Each line says why it sits where it does. The fork PR is the fix, tested on InvisOn/roc, which can be offered with the issue.
