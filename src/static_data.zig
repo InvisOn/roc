@@ -2301,7 +2301,7 @@ const StaticInitializerMachine = struct {
 
     /// Where an erased callable's capture bytes start in its payload.
     fn erasedCaptureOffset(self: *const StaticInitializerMachine) u32 {
-        return builtins.erased_callable.capture_offset + self.lowered.lir_result.erased_capture_prefix;
+        return builtins.erased_callable.captureOffset(self.word_size) + self.lowered.lir_result.erased_capture_prefix;
     }
 
     /// The allocation of an erased callable of `procedure` with `capture_size`
@@ -2319,7 +2319,7 @@ const StaticInitializerMachine = struct {
         const prefix: u32 = self.lowered.lir_result.erased_capture_prefix;
         const allocation = try self.addAllocation(
             target_layout,
-            builtins.erased_callable.payloadSize(prefix + capture_size),
+            builtins.erased_callable.payloadSizeFor(self.word_size, prefix + capture_size),
             builtins.erased_callable.payload_alignment,
             builtins.erased_callable.allocation_has_refcounted_children,
             null,
@@ -3292,6 +3292,42 @@ test "completed value parts encode shared nested lists and callables at both tar
         try std.testing.expectEqual(builtins.erased_callable.captureOffset(width.size()), captured.relocations.items[3].offset);
         try std.testing.expectEqual(callable, try machine.evaluateStatic(callable_id));
         try std.testing.expectEqual(@as(usize, 3), machine.allocations.items.len);
+    }
+}
+
+test "a capture-free callable's payload uses the target's word size" {
+    const allocator = std.testing.allocator;
+    for ([_]@import("base").target.TargetUsize{ .u32, .u64 }) |width| {
+        var lowered = lir.CheckedPipeline.LoweredProgram{
+            .lir_result = try lir.Program.Result.init(allocator, width),
+            .main_proc = null,
+            .target_usize = width,
+            .runtime_value_schemas = lir.CheckedPipeline.RuntimeValueSchemaStore.init(allocator),
+        };
+        defer lowered.deinit();
+        const program = &lowered.lir_result;
+        const callable_layout = try program.layouts.insertErasedCallable();
+        const local_id = try program.store.addLocal(.{ .layout_idx = .zst });
+        const ret = try program.store.addCFStmt(.{ .ret = .{ .value = local_id } }, .test_fixture);
+        const proc = try program.store.addProcSpec(.{
+            .identity = lir.LIR.ProcIdentity.forTest(0),
+            .name = program.store.freshSyntheticSymbol(),
+            .args = .empty(),
+            .frame_locals = try program.store.addLocalSpan(&.{local_id}),
+            .join_points = .empty(),
+            .body = .some(ret),
+            .ret_layout = .zst,
+            .abi = .roc,
+        }, .none);
+        const id: lir.LIR.StaticDataId = @fromBackingInt(@intCast(program.static_data_values.items.len));
+        try program.static_data_values.append(allocator, .{ .initializer = .none, .layout_idx = callable_layout, .callable = .some(proc) });
+        var machine = try StaticInitializerMachine.init(allocator, &lowered, .{}, width);
+        defer machine.deinit();
+        const callable = try machine.evaluateStatic(id);
+        const payload = machine.allocations.items[@backingInt(callable.relocations.items[0].target.allocation)].payload;
+        try std.testing.expectEqual(builtins.erased_callable.payloadSizeFor(width.size(), 0), payload.bytes.len);
+        try std.testing.expectEqual(proc, payload.relocations.items[0].target.procedure);
+        try std.testing.expectEqual(builtins.erased_callable.captureOffset(width.size()), payload.relocations.items[0].callable_capture_offset);
     }
 }
 
