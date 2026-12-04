@@ -1,6 +1,6 @@
 # Part 14: turn arm32 on
 
-- **Status:** Draft (2026-12-05)
+- **Status:** Accepted (2026-12-05). D1 to D5 decided (2026-12-05).
 - **Scope:** Step
 - **Plan row:** 14, turn arm32 on
 - **Branch:** `arm32/turn-on` (not created yet)
@@ -143,7 +143,7 @@ The output above is from reading the code. It will be run once the
 
 ### D1. How a program that uses SIMD is refused on arm32
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-05, alternative 1)
 - **Context:** vector layouts are always in the layout store (they are
   primitives), so the store alone cannot tell. A vector reaches the
   driver through a local's layout, possibly nested in a struct or tag
@@ -172,7 +172,7 @@ The output above is from reading the code. It will be run once the
 
 ### D2. How code past A32's ±32 MiB is refused
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-05, alternative 1)
 - **Context:** `b` and `bl` reach ±32 MiB. Calls to the host and to
   linked builtins go through the linker, which can add range thunks.
   Internal branches and calls, including calls between the units a
@@ -195,7 +195,7 @@ The output above is from reading the code. It will be run once the
 
 ### D3. How a `switch` compares a condition wider than a word
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-05, alternative 1)
 - **Context:** problem 3. A switch on a `U64` or `I64` has 8-byte
   conditions and branch values. The conditions of the two `initialized`
   statements are tested under a 64-bit mask. Which layouts LIR gives
@@ -210,12 +210,19 @@ The output above is from reading the code. It will be run once the
   2. **Ask LIR to split wide switches.** Implications: a change to an
      earlier stage for one backend, against the plan's order.
 - **Recommendation:** Alternative 1.
-- **Consequences:** both switch sites call one helper, so they cannot
-  differ.
+- **Consequences:** both switch sites call one helper,
+  `emitSwitchCondCompare`, so they cannot differ. The masks get a second
+  helper used by both `initialized` statements: when the condition fits
+  one word, or the mask's high half is zero, it ANDs and compares the low
+  word; otherwise both words, with `cmp` then `cmpeq`. The mask is known
+  while compiling, so this follows it exactly. A LIR test already uses a
+  `U64` condition with mask 8 (`tag_case_fusion.zig` line 1848). Byte
+  tests cover a 4-byte condition, and an 8-byte one with a low and with
+  a high mask. 64-bit targets keep today's bytes.
 
 ### D4. What the linked tests look like
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-05, alternative 1)
 - **Context:** wide-values D4 chose linked tests under qemu, a required
   local check in part 14 and CI in part 15.
 - **Alternatives:**
@@ -240,7 +247,7 @@ The output above is from reading the code. It will be run once the
 
 ### D5. Whether part 14 is split
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-05, alternative 1)
 - **Context:** an estimate from the probe: the arms, switch compares and
   target switch about 300 lines with tests, the arm32 reference kinds
   (problem 9) 150 to 250, D1 and D2 about 200, the linked tests 600 to
