@@ -451,6 +451,13 @@ arm32 (N-126, see `rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md`).
 `src/backend/dev/arm32/DESIGN.md`, `GUIDE.md`, `TOOLS.md`, trimmed to what
 upstream wants to keep, and the CI lane made required.
 
+### After 18: a testing plan
+
+To do once every PR of this plan is done (noted 2026-12-05): write a
+testing plan for the finished arm32 backend. It must include runs on real
+hardware, on a Raspberry Pi 3 and a Raspberry Pi 5, not only under qemu.
+Nothing runs on that hardware without the owner's explicit OK.
+
 ## How each PR is made
 
 For each of parts 4 to 18 (decided 2026-11-22):
