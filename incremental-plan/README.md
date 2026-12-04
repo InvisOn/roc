@@ -82,8 +82,8 @@ stay out of upstream. They will change as upstream moves.
 | 10 | Unary operations, bit counts, conversions and floats | dev backend: shared driver | 1,310 | no | [#21](https://github.com/InvisOn/roc/pull/21) | `arm32/unary-and-float-ops` |
 | 11 | 128-bit values (I128, U128 and Dec) | dev backend: shared driver | 2,108 | no | [#22](https://github.com/InvisOn/roc/pull/22) | `arm32/wide128` |
 | 12 | Hashing, call results and entry points | dev backend: shared driver | 1,000 | no | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` |
-| 13 | Collections, reference counting and dynamic values | dev backend: shared driver | not measured | no | not yet | not yet |
-| 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | not measured | no | not yet | not yet |
+| 13 | Collections, reference counting and dynamic values | dev backend: shared driver | 1,012 | no | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` |
+| 14 | Turn arm32 on, with linked tests under qemu ([RFC](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), draft) | dev backend: shared driver, and target selection | about 1,300 to 1,600 (estimate) | no | not yet | `arm32/turn-on` (not created yet) |
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | `arm32/targets` |
 | 16 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | `arm32/host` |
 | 17 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | several, by operation family |
