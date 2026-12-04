@@ -1,0 +1,282 @@
+# Part 14: turn arm32 on
+
+- **Status:** Draft (2026-12-05)
+- **Scope:** Step
+- **Plan row:** 14, turn arm32 on
+- **Branch:** `arm32/turn-on` (not created yet)
+- **Fork PR:** not yet. It goes on top of part 13's PR 25.
+- **Parent:** `wide-values-rfc.md`
+- **Base:** part 13's head, `a1b932e888`
+
+## Abstract
+
+Part 14 writes the last arm32 arms of the driver, makes a target select
+arm32, and proves whole procedures right by linking them and running them
+under qemu. It needs five decisions: how a program that uses SIMD is
+refused (D1), how code past A32's ±32 MiB branch reach is refused (D2),
+how a `switch` on a value wider than a word compares (D3), what the
+linked tests look like (D4), and whether part 14 is split (D5). The
+recommended answers are a LIR check before code generation (D1), a size
+check before patching (D2), a pair compare as in the reference (D3), one
+`ci/` tool that builds LIR procedures, links them with a C host and runs
+them under qemu (D4), and one part with three commits (D5). x86_64 and
+AArch64 output must not change. The relative oracle shows that for each
+commit.
+
+Line numbers are for `a1b932e888`. `part-14-probe.md` has the probe that
+found most of the problems below.
+
+## Problem
+
+1. **15 arms outside SIMD are compile errors.** `compileProcSpec` has 8,
+   `generateCAbiCall` 2, and `compileAllProcSpecs` (line 21146),
+   `compileProcSpecsInOrder` (26638), `codeRefEdges` (26225),
+   `emitRelocatableExpectSite` (24648) and `generateStmt` (23252) have
+   1 each.
+2. **25 SIMD arms are compile errors, and 51 functions do not compile
+   for arm32.** They call x86_64 or AArch64 emitters that arm32 lacks
+   (`simdTwoReg`, `movdqaRegReg`, `vexRegRegReg` and others) or use
+   64-bit widths. `generateLowLevel` picks the operation at run time, so
+   every arm32 build compiles them (wide-values D5).
+3. **`generateStmt` compares 8-byte values in one register, and no
+   compile error marked it.** 10 uses of `scalar_width` in 4 places: the
+   two `switch_stmt` compares of a branch value (lines 23652 and 23867)
+   and the masks of `switch_initialized_payload` (23691 to 23696) and
+   `decref_if_initialized` (23768 to 23773). A U64 condition needs both
+   words on arm32. `generateStmt` was never compiled for arm32 before,
+   so the width names had not fired (wide-values R3).
+4. **`generateCAbiCall` names AArch64's `XR` register** under a run-time
+   flag (line 16799). arm32 needs the flag false at compile time, and
+   its own answer for an indirect result: AAPCS32 passes that pointer in
+   r0.
+5. **No target selects arm32.** `isaOfCpuArch` (`isa.zig` line 42) maps
+   `.arm` to null, so `abiOfOrNull` never returns `.arm32_aapcs_vfp`.
+   Three `ObjectFileCompiler` switches (lines 351, 381 and 1917) and a
+   test in `isa.zig` (157) mark that ABI `unreachable`.
+6. **The tail-call exit is not finished.** Part 13's
+   `emitArm32TailExit` calls a restore routine with `bl 0`, recorded in
+   `tail_exit_patches`. `compileProcSpec` must emit that routine once
+   after the body (restore r4 to r10, then `bx lr`) and patch each `bl`.
+7. **Two user-facing errors are owed.** A program that uses SIMD must
+   get a clear error, not a crash (wide-values D5, N-126). Code past
+   ±32 MiB must be reported (E-21, N-51). Today such a branch is an
+   `invariant` in `arm32.CodeGen` (line 423), which is right only if
+   nothing reaches it.
+8. **No whole procedure has run.** Byte tests show each sequence, not
+   that a procedure works. Wide-values D4 requires linked tests under
+   qemu before a target selects arm32.
+
+9. **Code references between units have no arm32 kinds.** A dev build
+   composes the program from units, the Builtin unit included, and
+   `UnitImage.zig` resolves each reference by its kind. Its kinds are
+   x86_64's `pc32` and AArch64's `branch26`, `page21`, `pageoff12` and
+   `pc_sequence`. arm32's `bl` (imm24) and its `movw`/`movt`/`add pc`
+   address sequence have none, so `codeRefEdges` needs two new kinds
+   with `applySite` support and tests. The probe could not see this,
+   because `codeRefEdges` was stubbed.
+
+### Breakages you can run
+
+From `/home/aj/repos/roc_arm32/.workspaces/arm32-collections` at
+`a1b932e888`, after `zig build roc`:
+
+    ./zig-out/bin/roc build --target=arm32musl --opt=dev hello.roc
+
+The CLI stops at `src/cli/main.zig` line 12428 with "The native object
+backend does not support the 'arm' architecture." The right result is an
+arm32 object (and, once part 15 adds platforms, an executable).
+
+The output above is from reading the code. It will be run once the
+`linux-core` run for part 13 finishes and the machine is free.
+
+## What this enables
+
+- **Follows directly:** part 15 adds the `arm32musl` and `arm32linux`
+  platforms, runtime files and the CI qemu lane. Part 16 runs the eval
+  corpus on arm32. Part 17 replaces D1's error with NEON code.
+- **Follows directly:** the linked-test tool runs every C-call shape that
+  part 7's shape tests describe, through generated code.
+- **Possible later, not planned:** the same tool could run AArch64
+  procedures under `qemu-aarch64` on an x86_64 machine.
+
+## Background
+
+- **Probe.** `part-14-probe.md` compiled the whole driver for arm32 with
+  the unwritten arms stubbed, and then the whole compiler with arm32
+  turned on. Both built. Run time was not probed: the stubs panic.
+- **Frames.** Part 13's `emitArm32Prologue` and `arm32FrameLocals` serve
+  the root frame, the reference-count helpers and the entry wrapper.
+  `compileProcSpec` is the fourth user. `DeferredFrameBuilder` already
+  has the arm32 epilogue and the restore of r4 to r10.
+- **Code references.** Part 8's D5 chose no arm32 veneers. Addresses are
+  `movw`/`movt`/`add rd, pc, rd` (`pcRelAddress`). Calls are `bl`.
+- **Link smoke.** `ci/arm32_link_smoke.zig` (part 6) builds an arm32
+  object with the encoder and `ElfWriter`, links it with a C `main`
+  through `zig cc -target arm-linux-musleabihf`, and reads the result
+  back. It does not run it. `qemu-arm-static` is installed on the
+  desktop.
+- **The reference** (`e0fa273ebf`) has `emitSwitchCondCompare`, a pair
+  compare for a condition wider than the word.
+
+## Discussion
+
+- **Acceptable upstream:** as if a maintainer wrote it, in upstream's
+  current style, each commit building alone, no reference leftovers.
+- **AGENTS.md:** no fallbacks. A SIMD program and an oversized program are
+  user-facing failures, so they are reported, never asserted. Once an
+  earlier stage has refused them, the driver may treat them as
+  invariants.
+- **Output unchanged** for x86_64 and AArch64, shown by the relative
+  oracle per commit.
+- **No new environment variable** that a release compiler reads.
+- **Plan order:** platforms and CI are part 15, the eval corpus part 16,
+  SIMD part 17.
+
+### Alternatives considered
+
+- **Port AArch64's veneers for far branches.** Rejected because E-21 and
+  part 8's D5 chose to report the limit, and no program needs 32 MiB yet.
+- **Land part 17's SIMD first.** Rejected by wide-values D5: it changes
+  Q-5 and delays the first programs.
+
+## Decisions
+
+### D1. How a program that uses SIMD is refused on arm32
+
+- **Status:** Proposed
+- **Context:** vector layouts are always in the layout store (they are
+  primitives), so the store alone cannot tell. A vector reaches the
+  driver through a local's layout, possibly nested in a struct or tag
+  union, or through a SIMD low-level operation. Problem 2 means the SIMD
+  functions must also stay out of the arm32 build.
+- **Alternatives:**
+  1. **A LIR check before code generation.** For an arm32 target,
+     `ObjectFileCompiler` walks the procedures it will compile and
+     returns a new `CompilationError.UnsupportedSimd` if any local's
+     layout is or contains a vector. The CLI prints it. In the driver,
+     each SIMD function starts `if (comptime isa == .arm32) unreachable`
+     with a reason naming the check. Implications: one walk, one error,
+     one comptime line in each of the 51 functions (or fewer, at their
+     entry points). Part 17 deletes it all.
+  2. **An error from each SIMD site.** Each SIMD function returns a new
+     error. Implications: the driver's error set is `Allocator.Error`
+     today, so every caller up to `compileAllProcSpecs` changes type, on
+     every target.
+  3. **Check SIMD operations only.** Implications: misses a vector that
+     is only copied, passed or returned (N-126).
+- **Recommendation:** Alternative 1.
+- **Consequences:** the walk must cover nested layouts; a test returns a
+  vector and gets the error (N-126). Where the comptime lines go (each
+  function, or the few entry points that reach the rest) is measured
+  while writing.
+
+### D2. How code past A32's ±32 MiB is refused
+
+- **Status:** Proposed
+- **Context:** `b` and `bl` reach ±32 MiB. Calls to the host and to
+  linked builtins go through the linker, which can add range thunks.
+  Internal branches and calls, including calls between the units a
+  program is composed from (`Composition.zig`), are patched by the
+  driver, and an out-of-range one is an `invariant`.
+- **Alternatives:**
+  1. **A size check before patching.** If the composed program's code
+     (every unit, the Builtin unit included) is larger than 32 MiB,
+     `composeObject` returns a new `CompilationError.CodeTooLarge` before
+     any internal branch is patched. Every internal branch is then in reach, so the invariant
+     holds. Implications: a few lines and one test. It refuses a large
+     program whose branches would all have fit, which no program comes
+     near today.
+  2. **Check each branch when patching.** Implications: exact, but
+     `patchJump` and `patchCall` return `Allocator.Error!void`, so the
+     error spreads through shared code.
+- **Recommendation:** Alternative 1.
+- **Consequences:** the limit is stated in one place, with its reason.
+  Veneers can replace it later without changing callers.
+
+### D3. How a `switch` compares a condition wider than a word
+
+- **Status:** Proposed
+- **Context:** problem 3. A switch on a `U64` or `I64` has 8-byte
+  conditions and branch values. The conditions of the two `initialized`
+  statements are tested under a 64-bit mask. Which layouts LIR gives
+  those conditions is checked while writing.
+- **Alternatives:**
+  1. **A pair compare, as the reference does.** One helper,
+     `emitSwitchCondCompare`: on a 4-byte word, when the condition's
+     layout is wider than the word, compare the low words, then the high
+     words only if those were equal (`cmpeq`). Otherwise the one-register
+     compare as today. The masks follow what that check finds. Implications: about 40 lines with tests. 64-bit
+     code takes the existing path.
+  2. **Ask LIR to split wide switches.** Implications: a change to an
+     earlier stage for one backend, against the plan's order.
+- **Recommendation:** Alternative 1.
+- **Consequences:** both switch sites call one helper, so they cannot
+  differ.
+
+### D4. What the linked tests look like
+
+- **Status:** Proposed
+- **Context:** wide-values D4 chose linked tests under qemu, a required
+  local check in part 14 and CI in part 15.
+- **Alternatives:**
+  1. **One `ci/arm32_linked_tests.zig` tool.** It builds LIR procedures
+     with the store's test helpers, compiles them through
+     `ObjectFileCompiler` for `arm32musl`, links them with a C host
+     through `zig cc`, and runs the executable under `qemu-arm-static`.
+     The C host calls each procedure and compares results with C. A
+     build step, `run-check-arm32-linked`, runs it, and fails with a
+     clear message when qemu is missing. It stays out of minici and the
+     check list until part 15 adds the qemu lane, so CI machines without
+     qemu stay green. Implications: a new tool of about the link smoke's
+     size, plus its cases.
+  2. **Extend `arm32_link_smoke.zig`.** Implications: one tool, but it
+     mixes an encoder and relocation check with running programs.
+  3. **Zig tests that run qemu.** Implications: the unit test step would
+     need qemu on every machine.
+- **Recommendation:** Alternative 1.
+- **Consequences:** the cases cover each row of part 8's step 6 table,
+  the C-call shapes, tail calls with and without stack arguments, a
+  dynamic region, and 8-byte switches.
+
+### D5. Whether part 14 is split
+
+- **Status:** Proposed
+- **Context:** an estimate from the probe: the arms, switch compares and
+  target switch about 300 lines with tests, the arm32 reference kinds
+  (problem 9) 150 to 250, D1 and D2 about 200, the linked tests 600 to
+  900. That is about 1,300 to 1,600. Part 13 was 1,283.
+- **Alternatives:**
+  1. **One part, three commits:** (1) the remaining arms, the arm32
+     reference kinds, the tail-exit routine and the switch compares; (2) D1 and D2; (3) the linked tests
+     and the target switch. Implications: arm32 turns on in the commit
+     that proves it.
+  2. **Two parts: driver, then turn-on.** Implications: smaller PRs, one
+     more branch and oracle run.
+- **Recommendation:** Alternative 1, measured again after commit 1.
+- **Consequences:** if the linked tests grow past about 900 lines,
+  revisit this before commit 3.
+
+## Risks
+
+- **R1. The linked tests find bugs in parts 8 to 13.** Likely. Fix each
+  in the part that owns the code, or here with a note if that part is
+  merged.
+- **R2. qemu differs from hardware.** Possible, for alignment and
+  floating point. Hardware runs need the owner's OK.
+- **R3. Something reaches a stubbed path that the probe could not see.**
+  The full driver build after commit 1 shows it.
+
+## Testing
+
+- **Each commit:** the check list (with `git add -N` first), `zig fmt
+  --check ci build.zig src`, the `source` shard, and the relative oracle.
+- **Byte tests:** the tail-exit routine and its patch, each new arm, the
+  switch helper with 4- and 8-byte conditions.
+- **Error tests:** a program returning a vector gets D1's error; an
+  oversized object gets D2's.
+- **Linked tests (D4):** run locally, required before the PR.
+- **PR head:** the `linux-core` shard.
+
+## Outcome
+
+Not started.
