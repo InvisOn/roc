@@ -37,7 +37,7 @@ The file has 270 `orelse return error.CompilationFailed` in all. The other 38 in
 
 **Why it matters**
 
-A compiler bug here comes out as an ordinary compile failure, for example "Error: Compilation failed" from `roc glue` (`src/glue/glue.zig:145`), with nothing to say an internal assumption broke. A Debug build gives no assertion and no stack trace at the point where the assumption failed. It also keeps the pattern going: each new helper copies it, as fork PR 23 did in the zero-sized path of `append_unsafe`.
+A compiler bug here comes out as an ordinary compile failure, for example "Error: Compilation failed" from `roc glue` (`src/glue/glue.zig:145`), with nothing to say an internal assumption broke. A Debug build gives no assertion and no stack trace at the point where the assumption failed. It also keeps the pattern going: each new helper copies it.
 
 **Suggested fix**
 

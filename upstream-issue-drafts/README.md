@@ -25,7 +25,7 @@ The 2026-10-20 check read every draft's code too, plus upstream's Nightly Gate r
 
 **Changed (2026-10-28):** 03 is to be filed after all, as an issue; its fix (the instruction cache flush, `200333a587`) goes into the shared-driver PR. The draft is updated against `main` at `bad769be8e` and is reviewed with the owner before filing.
 
-**New (2026-12-02):** 43, growing a list of zero-sized items never checks the new length (N-144). Fix: fork PR 23. The draft holds that PR's review notes.
+**New (2026-12-02):** 43, growing a list of zero-sized items never checks the new length (N-144). Filed as issue 13648; fork PR 23, the proposed fix, is closed. The draft holds that PR's review notes.
 
 **Also new (2026-12-02):** 44, the LLVM backend returns `error.CompilationFailed` when its builder or function is missing (232 lines plus `builderAndWip`), where design.md requires a debug assertion and `unreachable`. Found by the automated review of fork PR 23, which copied the pattern once. Same rule as the design-violation audit's error-return notes.
 

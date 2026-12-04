@@ -1,9 +1,11 @@
 # Part 13: collections, reference counting and dynamic values
 
-- **Status:** Draft (2026-12-02). D1 to D7 decided (2026-12-02).
+- **Status:** Draft (2026-12-02). D1 to D7 decided (2026-12-02), D7's
+  size measured and D8 decided (2026-12-03).
 - **Scope:** Step
 - **Plan row:** 13, collections, reference counting and dynamic values
-- **Branch:** not made yet
+- **Branch:** `arm32/collections`. The first commit, `88f4925ded`, is
+  pushed (2026-12-03).
 - **Fork PR:** not open yet. It goes on top of part 12's PR 24.
 - **Parent:** `wide-values-rfc.md`
 - **Base:** part 12's head, `720b9f88eb`
@@ -17,7 +19,8 @@ values (D1), how it reads the `U64` counts and indexes that lists take
 (D2), what happens when a list of zero-sized items grows past what a
 32-bit target holds (D3), how it reserves dynamic stack space (D4), how
 it makes tail calls (D5), and who writes the frame code that compiled
-helpers share (D6). It also asks whether part 13 is split (D7). No target
+helpers share (D6). It also asks whether part 13 is split (D7), and how
+an arm32 tail call leaves its frame (D8). No target
 selects arm32, and x86_64 and aarch64 output must not change.
 
 Line numbers are for `720b9f88eb`. The ones in `sites.tsv` and
@@ -37,8 +40,9 @@ Line numbers are for `720b9f88eb`. The ones in `sites.tsv` and
    are also rows of `unmarked-sites.tsv`. On a 4-byte
    word, `wide64_width`, `scalar_width`, `scalar_bits` and
    `addRegArgWide64` are compile errors.
-3. **51 unmarked sites.** `unmarked-sites.tsv` lists 50 for part 13,
-   and this RFC adds one (`list_item_size_at_most`, below).
+3. **53 unmarked sites.** `unmarked-sites.tsv` lists 50 for part 13,
+   and this RFC adds three: `list_item_size_at_most` (below), and
+   `list_len` and `list_capacity` (problem 7).
    - 31 builtin calls in `generateLowLevel`, plus one each in
      `callListReserveOp` and `callListDropAt`, pass a `U64` argument as
      8 bytes. One arm32 register holds 4, so each must take the value
@@ -61,6 +65,13 @@ Line numbers are for `720b9f88eb`. The ones in `sites.tsv` and
    found that no backend checks this. It is reported upstream as
    issue 13648. Fork PR
    23, a candidate fix, is closed, and its branch is kept.
+7. **Two results hold a `U64` in one register (N-145, found while
+   writing).** `list_len` and `list_capacity` return `.general_reg`. On a
+   4-byte word one register cannot hold a `U64`, and storing it is an
+   invariant error. They now return the word zero-extended in an 8-byte
+   slot (`wordAsU64`), as `discriminantResult` already does. A search of
+   every other register result in `generateLowLevel` found only one-word
+   values.
 
 ## What already exists
 
@@ -121,14 +132,16 @@ are chosen by size, not alignment, so a value may be byte-aligned.
    - **Benefit:** no extra general registers, which removes the
      register risk. 16 bytes is one `vld1.8 {q}` and one `vst1.8 {q}`,
      which the arm32 emitter already has (`vld1Q`, `vst1Q`). 24 bytes is
-     one three-register `vld1.8 {d, d+1, d+2}` and its `vst1.8`. Every
-     byte is still loaded before any is stored, as `design.md` requires.
+     one `vld1.8 {q}` for the first 16 and two `ldr` into `size` and
+     `scratch` for the last 8, then the stores. Every byte is still
+     loaded before any is stored, as `design.md` requires.
      All three callers of `emitSizedCopy` call `spillAllVectorLocals`
      first, so the float registers are free. The CPU floor is ARMv7-A
      with NEON, which `arm32.Emit` already requires.
-   - **Cost:** one new encoding, the three-register form, with its
-     tests. The 8-byte copy needs one more general register; `size` is
-     free after its compares.
+   - **Cost:** six instructions for a 24-byte copy. A three-register
+     `vld1.8 {d, d+1, d+2}` would take two, but needs a new encoding
+     and its tests. The 8-byte copy uses `size` and `scratch`, which are
+     free after the compares.
 2. **Plain word loads and stores, with up to three more registers.**
    - **Benefit:** no new encoding.
    - **Cost:** the 24-byte copy needs 6 data registers at once. `size`,
@@ -294,6 +307,45 @@ are the larger functions. **The estimate is 1,800 to 2,800 lines.**
 copies (D1 to D3). If it measures large, option 3 is preferred over
 option 2, because it does not renumber the parts.
 
+**Measured (2026-12-03):** the first half came to +589/-119 lines, of
+which about 250 are tests. D4 and D6 so far add +181/-16. D5 and D8 are
+estimated at 300 to 500 lines with tests, so part 13 comes to about
+1,100 to 1,300 lines, under the 2,000 the split was meant to avoid.
+**Part 13 stays one part** (option 4, decided 2026-12-03).
+
+### D8. How an arm32 tail call leaves its frame
+
+arm32's frame is `push {fp, lr}; mov fp, sp`, with the callee-saved
+registers in fixed slots below `fp`. Incoming stack arguments start at
+`[fp, #8]`. A tail call must restore the callee-saved registers, put
+the new argument block where its own arguments were, give the target
+the caller's `fp` and `lr`, and jump.
+
+1. **Restore through a shared exit, then copy, as x86_64 does.**
+   1. Load the register arguments into r0 to r3.
+   2. `BL` to a restore routine that part 14 emits once after the body.
+      It restores the used callee-saved registers and returns.
+   3. Copy the saved `fp` and `lr` from `[fp]` and `[fp, #4]` to just
+      below `sp`.
+   4. Copy the staged argument block into place from the top down,
+      through r12.
+   5. Set r12 to the new `sp`, `fp + 8` plus the change in block size,
+      then load `fp` and `lr` from the copied words.
+   6. `mov sp, r12`, load the target's address into r12 and `BX r12`.
+   - **Benefit:** it uses only r12 and `lr`, which are free at that
+     point, and keeps part 6's frame. The block never reaches below
+     `sp`, because the staging slot in the frame is as big as the block.
+   - **Cost:** a `BL` and a return on each tail call, and part 14 must
+     emit the restore routine.
+2. **Move the save area to the bottom of the frame, as aarch64 does.**
+   - **Benefit:** the exit is a plain epilogue followed by a copy, with
+     no shared routine.
+   - **Cost:** it changes part 6's frame layout and every arm32 test
+     that checks it.
+
+**Decided: option 1** (2026-12-03). Part 13 writes the exit in
+`generateTailCall`. The patch arms in `compileProcSpec` are part 14's.
+
 ## Carried forward
 
 - N-72 (`static_data.zig` word size), N-82 (read only a discriminant's
@@ -334,4 +386,5 @@ option 2, because it does not renumber the parts.
 
 ## Outcome
 
-D1 to D7: option 1, decided 2026-12-02.
+D1 to D7: option 1, decided 2026-12-02. D7 measured and settled as one
+part, and D8 option 1, decided 2026-12-03.

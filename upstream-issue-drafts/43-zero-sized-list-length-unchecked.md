@@ -1,17 +1,17 @@
 # Draft: Growing a list of zero-sized items never checks the new length
 
-> **Upstream or ours:** Upstream. Found as N-144 while reading for part 13. Fork PR 23 fixes it.
+> **Upstream or ours:** Upstream. Found as N-144 while reading for part 13. Filed upstream as issue 13648. Fork PR 23, the proposed fix, is closed.
 
-> **Relevance to our arm32 work:** arm32 needs the same limit as wasm32, 2^31 - 1 (part 13's D3). PR 23's dev backend check takes the target's limit, not the compiler's.
+> **Relevance to our arm32 work:** arm32 needs the same limit as wasm32, 2^31 - 1. Part 13's D3 keeps upstream's unchecked growth on arm32 until issue 13648 is fixed. Its capacity bound already takes the target's limit, not the compiler's.
 
-Not filed. For roc-lang/roc. Fix: fork PR 23, branch `fix/zero-sized-list-length` (`44a00c9cf0`), on top of upstream `main` at `5d70fbd339`.
+Filed as issue 13648, for roc-lang/roc. Fork PR 23 (branch `fix/zero-sized-list-length`, `44a00c9cf0` and `f10a0359de`, on top of upstream `main` at `5d70fbd339`) is closed. Its branch stays as a reference fix.
 
 | | |
 |---|---|
 | Still an issue? | Yes, on upstream `main` at `5d70fbd339` (2026-12-02). The PR description has the reproductions: on wasm32, five operations wrap the length at 2^32. On 64-bit, a count of 2^64 - 1 gives a length of 0 with `--opt=speed`, and crashes the compiler with `--opt=dev` and `--opt=interpreter`. |
-| Already upstream? | Not searched yet. |
+| Already upstream? | Yes: issue 13648, which we filed. |
 | Fixed on our reference branch? | No. |
-| Before filing | Search upstream's issues and PRs. Decide on the review notes below, and offer PR 23 as the fix rather than filing an issue on its own. |
+| Before filing | Filed. If upstream asks for a fix, offer PR 23's branch, with the review notes below. |
 
 ## Review of fork PR 23 (2026-12-02)
 

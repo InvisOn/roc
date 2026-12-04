@@ -36,6 +36,7 @@ A separate, related problem: `eval.backendAvailable(.wasm)` returns `true` on ev
 - Erased-call descriptor array: `LirCodeGen.zig:14288` and `14295` (`@sizeOf(usize)`), in `generateErasedCall` (line 14259).
 - Erased-callable drop pointer: `LirCodeGen.zig:14746` and `14771` (offset `@sizeOf(usize)`, stored with an 8-byte `.w64` store), in `generatePackedErasedFn` (line 14545).
 - Erased-callable payload layout: `LirCodeGen.zig:14595`, `14605`, `14613`, `14755`, `14765` and `14806` (`@sizeOf` and `@offsetOf` of the `builtins.erased_callable` structs). The capture prefix size now arrives as `erased_capture_prefix`, but the Debug check at line 1341 still compares it with the compiler machine's `hot_reload_capture_prefix_size`.
+- Zero-sized list limit (added 2026-12-02, upstream `main` at `5d70fbd339`): `LirCodeGen.zig:15744`, in `emitBoundZstCapacity` (line 15742), loads `RocList.max_zero_sized_capacity`, which is `maxInt(usize) >> 1` on the compiler's machine. The LLVM backend derives the limit from the target (`MonoLlvmCodeGen.zig:12042`). Fork PR 23 fixed it but is closed (draft 43).
 - wasm eval availability: `src/eval/mod.zig:18` (`.interpreter, .wasm => true`), in `backendAvailable` (line 15).
 
 **Why it matters**
