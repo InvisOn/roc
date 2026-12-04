@@ -373,6 +373,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
     // moved at `word_width`.
     const target_ptr_size: u32 = machine_abi.ptrBitWidth() / 8;
 
+    // The longest a list of zero-sized items can be on the target: the most
+    // the target's capacity word encodes. `RocList.max_zero_sized_capacity`
+    // is the compiler machine's limit, which is larger on a 64-bit compiler
+    // for a 32-bit target.
+    const max_zst_capacity: u64 = (@as(u64, 1) << @intCast(target_ptr_size * 8 - RocList.capacity_shift)) - 1;
+
     const roc_str_size: u32 = RocStr.word_count * target_ptr_size;
     const small_str_max_len: u32 = roc_str_size - 1;
     const str_bytes_offset: i32 = @intCast(RocStr.targetFieldOffset(.bytes, target_ptr_size));
@@ -1645,6 +1651,30 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.codegen.free_float = snapshot.free_float;
         }
 
+        /// Where an arm32 procedure's locals start: below the callee-saved
+        /// area, at negative offsets from fp, as on x86_64.
+        const arm32_initial_stack_offset: i32 = -CodeGen.CALLEE_SAVED_AREA_SIZE;
+
+        /// The bytes of locals the arm32 procedure being compiled has
+        /// allocated so far.
+        fn arm32FrameLocals(self: *const Self) u32 {
+            comptime std.debug.assert(isa == .arm32);
+            return @intCast(arm32_initial_stack_offset - self.codegen.stack_offset);
+        }
+
+        /// Emit the arm32 prologue for `locals` bytes of locals and the
+        /// callee-saved registers used so far, probing each page when
+        /// `stack_probe_required`. Returns the frame's size below fp.
+        fn emitArm32Prologue(self: *Self, locals: u32, stack_probe_required: bool) Allocator.Error!u32 {
+            comptime std.debug.assert(isa == .arm32);
+            var frame_builder = CodeGen.DeferredFrameBuilder.init();
+            frame_builder.setCalleeSavedMask(self.codegen.callee_saved_used);
+            frame_builder.setStackSize(locals);
+            frame_builder.setStackProbeRequired(stack_probe_required);
+            _ = try frame_builder.emitPrologue(&self.codegen.emit);
+            return frame_builder.actual_stack_alloc;
+        }
+
         fn clearFunctionControlFlowState(self: *Self) void {
             self.stmt_locations.clearRetainingCapacity();
             self.join_point_jumps.clearRetainingCapacity();
@@ -1672,7 +1702,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             // Initialize stack_offset to reserve space for callee-saved area
             // (same convention as compileProcSpec—positive offsets, deferred prologue)
             switch (isa) {
-                .arm32 => @compileError("arm32: generateCode is not written yet"),
+                .arm32 => self.codegen.stack_offset = arm32_initial_stack_offset,
                 .x86_64 => {
                     self.codegen.stack_offset = -CodeGen.CALLEE_SAVED_AREA_SIZE;
                 },
@@ -1727,7 +1757,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const body_epilogue_offset = self.codegen.currentOffset();
             {
                 const actual_locals: u32 = switch (isa) {
-                    .arm32 => @compileError("arm32: generateCode is not written yet"),
+                    .arm32 => self.arm32FrameLocals(),
                     .aarch64 => @intCast(self.codegen.stack_offset - 16 - CodeGen.CALLEE_SAVED_AREA_SIZE),
                     .x86_64 => @intCast(-self.codegen.stack_offset - CodeGen.CALLEE_SAVED_AREA_SIZE),
                 };
@@ -1746,7 +1776,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             var root_stack_alloc: u32 = 0;
             var root_frame_size: u32 = 0;
             switch (isa) {
-                .arm32 => @compileError("arm32: generateCode is not written yet"),
+                .arm32 => {
+                    root_stack_alloc = self.arm32FrameLocals();
+                    root_frame_size = try self.emitArm32Prologue(root_stack_alloc, false);
+                },
                 .x86_64 => {
                     const actual_locals_x86: u32 = @intCast(-self.codegen.stack_offset - CodeGen.CALLEE_SAVED_AREA_SIZE);
                     try self.codegen.emitPrologueWithAlloc(actual_locals_x86);
@@ -1776,9 +1809,9 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.shiftPendingMessageAddrs(body_start, body_end, prologue_size);
             self.shiftPendingRcRefs(body_start, body_end, prologue_size);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateCode is not written yet"),
                 .aarch64 => try self.codegen.shiftBranchSites(body_start, body_end, prologue_size),
-                .x86_64 => {},
+                // No branch sites are recorded: B and BL need no islands.
+                .arm32, .x86_64 => {},
             }
             self.repatchInternalCalls(body_start, body_end, prologue_size, body_start);
             self.repatchInternalAddrPatches(body_start, body_end, prologue_size, body_start);
@@ -1997,7 +2030,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     // Load the RocList length field
                     const result_reg = try self.allocTempGeneral();
                     try self.emitLoad(widths.word_width, result_reg, frame_ptr, base_offset + list_len_offset);
-                    return .{ .general_reg = result_reg };
+                    return self.wordAsU64(result_reg);
                 },
                 .list_capacity => {
                     // RocList stores normal-list capacity shifted left by one.
@@ -2030,7 +2063,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     try self.codegen.emitAnd(widths.word_width, tag_reg, tag_reg, cap_reg);
                     try self.emitCmpImm(widths.word_width, tag_reg, 0);
                     switch (isa) {
-                        .arm32 => @compileError("arm32: generateLowLevel is not written yet"),
+                        .arm32 => try self.codegen.emit.movRegRegCond(.ne, result_reg, len_reg),
                         .aarch64 => {
                             try self.codegen.emit.csel(.w64, result_reg, len_reg, result_reg, .ne);
                         },
@@ -2039,7 +2072,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         },
                     }
 
-                    return .{ .general_reg = result_reg };
+                    return self.wordAsU64(result_reg);
                 },
                 .list_with_capacity => {
                     // listWithCapacity(capacity, alignment, elem_width, elements_refcounted,
@@ -2058,7 +2091,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         const count_off = try self.ensureOnStack(capacity_loc, 8);
                         const count_reg = try self.allocTempGeneral();
                         defer self.codegen.freeGeneral(count_reg);
-                        try self.emitLoad(widths.wide64_width, count_reg, frame_ptr, count_off);
+                        try self.emitLoadU64Count(count_reg, frame_ptr, count_off);
                         try self.emitBoundZstCapacity(count_reg);
                         return self.emitZstListWithCapacity(null, .{ .at_least = count_reg });
                     }
@@ -2066,14 +2099,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     // Allocate stack space for result (RocList)
                     const result_offset = self.codegen.allocStackSlot(roc_list_size);
 
-                    const cap_reg = try self.ensureInGeneralReg(capacity_loc);
+                    const cap = try self.prepareInt64Arg(capacity_loc, .u64);
 
                     // roc_builtins_list_with_capacity(out, capacity, alignment, element_width, elements_refcounted, roc_ops)
                     var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
                     defer builder.deinit();
                     try builder.addLeaArg(frame_ptr, result_offset);
-                    try builder.addRegArgWide64(cap_reg);
-                    self.codegen.freeGeneral(cap_reg);
+                    try addInt64Arg(&builder, cap);
+                    self.freeInt64Arg(cap);
                     try builder.addImmArg(@intCast(list_abi.alignment_bytes));
                     try builder.addImmArg(@intCast(list_abi.elem_size_align.size));
                     try builder.addImmArg(if (list_abi.elements_refcounted) 1 else 0);
@@ -2210,14 +2243,16 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
                     const width: u32 = self.layout_store.layoutSize(self.layout_store.getLayout(ll.ret_layout));
 
+                    // The index is already bounds-checked, so it fits one word.
+                    // On a 4-byte word its low word is the whole index.
                     const addr_reg = try self.allocTempGeneral();
                     switch (index_loc) {
-                        .immediate_i64 => |val| try self.emitLoadImm(widths.wide64_width, addr_reg, val),
+                        .immediate_i64 => |val| try self.emitLoadImm(widths.word_width, addr_reg, val),
                         .general_reg => |reg| {
-                            try self.emitMovRegReg(widths.wide64_width, addr_reg, reg);
+                            try self.emitMovRegReg(widths.word_width, addr_reg, reg);
                             self.codegen.freeGeneral(reg);
                         },
-                        .stack => |s| try self.codegen.emitLoadStack(widths.wide64_width, addr_reg, s.offset),
+                        .stack => |s| try self.codegen.emitLoadStack(widths.word_width, addr_reg, s.offset),
                         .float_reg,
                         .vector_reg,
                         .stack_i128,
@@ -2321,19 +2356,21 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         return .{ .immediate_i64 = 0 };
                     }
 
-                    // Get index into a register
+                    // Get index into a register. The index is already
+                    // bounds-checked, so it fits one word. On a 4-byte word
+                    // its low word is the whole index.
                     const index_reg = try self.allocTempGeneral();
                     switch (index_loc) {
                         .immediate_i64 => |val| {
-                            try self.emitLoadImm(widths.wide64_width, index_reg, val);
+                            try self.emitLoadImm(widths.word_width, index_reg, val);
                         },
                         .general_reg => |reg| {
-                            try self.emitMovRegReg(widths.wide64_width, index_reg, reg);
+                            try self.emitMovRegReg(widths.word_width, index_reg, reg);
                             self.codegen.freeGeneral(reg);
                         },
                         .stack => |s| {
                             const off = s.offset;
-                            try self.codegen.emitLoadStack(widths.wide64_width, index_reg, off);
+                            try self.codegen.emitLoadStack(widths.word_width, index_reg, off);
                         },
                         .float_reg,
                         .vector_reg,
@@ -2353,7 +2390,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
                     // Calculate element address: ptr + index * elem_size
                     const addr_reg = try self.allocTempGeneral();
-                    try self.codegen.emit.movRegReg(widths.word_width, addr_reg, index_reg);
+                    try self.emitMovRegReg(widths.word_width, addr_reg, index_reg);
                     self.codegen.freeGeneral(index_reg);
 
                     if (elem_size != 1) {
@@ -2406,11 +2443,16 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     else
                         ls.layoutSizeAlign(ls.getLayout(list_layout_val.getIdx())).size;
                     const bound_loc = try self.emitValueLocal(GuardedList.at(args, 1));
-                    const bound_reg = try self.ensureInGeneralReg(bound_loc);
+                    // The bound is a U64. A word holds the whole size, so a
+                    // bound saturated to a word compares the same way.
+                    const bound_reg = if (widths.word_bits == 32)
+                        try self.loadU64CountWord(bound_loc, self.valueLayout(GuardedList.at(args, 1)))
+                    else
+                        try self.ensureInGeneralReg(bound_loc);
                     const size_reg = try self.allocTempGeneral();
-                    try self.emitLoadImm(widths.wide64_width, size_reg, elem_size);
+                    try self.emitLoadImm(widths.word_width, size_reg, elem_size);
                     const result_reg = try self.allocTempGeneral();
-                    try self.codegen.emitCmp(widths.wide64_width, result_reg, size_reg, bound_reg, condCode(.below_or_equal));
+                    try self.codegen.emitCmp(widths.word_width, result_reg, size_reg, bound_reg, condCode(.below_or_equal));
                     self.freeGenerals(.{ size_reg, bound_reg });
                     return .{ .general_reg = result_reg };
                 },
@@ -2454,7 +2496,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     try self.codegen.emitLoadStack(widths.word_width, ptr_reg, list_base);
 
                     const addr_reg = try self.allocTempGeneral();
-                    try self.codegen.emit.movRegReg(widths.word_width, addr_reg, index_reg);
+                    try self.emitMovRegReg(widths.word_width, addr_reg, index_reg);
                     self.codegen.freeGeneral(index_reg);
                     if (elem_size != 1) {
                         const size_reg = try self.allocTempGeneral();
@@ -2492,7 +2534,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
                     const index_reg = try self.ensureInGeneralReg(index_loc);
                     const addr_reg = try self.allocTempGeneral();
-                    try self.codegen.emit.movRegReg(widths.word_width, addr_reg, index_reg);
+                    try self.emitMovRegReg(widths.word_width, addr_reg, index_reg);
                     self.codegen.freeGeneral(index_reg);
                     if (elem_size != 1) {
                         const size_reg = try self.allocTempGeneral();
@@ -2541,7 +2583,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     // result is the first list grown in place by the length
                     // of the second.
                     if (list_abi.elem_size_align.size == 0) {
-                        return self.emitZstListGrownBy(list_a_off, list_b_off + list_len_offset);
+                        return self.emitZstListGrownBy(list_a_off, .{ .len_at = list_b_off + list_len_offset });
                     }
 
                     const result_offset = self.codegen.allocStackSlot(roc_list_size);
@@ -2568,7 +2610,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     // Zero-width elements have no bytes to copy, so the list
                     // only grows by the count.
                     if (list_abi.elem_size_align.size == 0) {
-                        return self.emitZstListGrownBy(list_off, count_off);
+                        return self.emitZstListGrownBy(list_off, .{ .u64_count_at = count_off });
                     }
                     const result_offset = self.codegen.allocStackSlot(roc_list_size);
                     try self.callListBuiltin(list_abi, try self.listElemCallbacks(list_abi, .incref_and_decref), &.{
@@ -2612,7 +2654,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     // Zero-width elements have no bytes to copy, so the list
                     // only grows by the count.
                     if (list_abi.elem_size_align.size == 0) {
-                        return self.emitZstListGrownBy(list_off, count_off);
+                        return self.emitZstListGrownBy(list_off, .{ .u64_count_at = count_off });
                     }
                     const result_offset = self.codegen.allocStackSlot(roc_list_size);
                     try self.callListBuiltin(list_abi, try self.listElemCallbacks(list_abi, .incref), &.{
@@ -2696,7 +2738,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     // Zero-width elements have no bytes to copy, so the list
                     // only grows by the count.
                     if (list_abi.elem_size_align.size == 0) {
-                        return self.emitZstListGrownBy(list_off, len_off);
+                        return self.emitZstListGrownBy(list_off, .{ .u64_count_at = len_off });
                     }
                     const result_offset = self.codegen.allocStackSlot(roc_list_size);
                     const rc = try self.listElemCallbacks(list_abi, .incref_and_decref);
@@ -3365,14 +3407,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     expectArgCount(ll.op, args, 1);
                     const cap_loc = try self.emitValueLocal(GuardedList.at(args, 0));
                     const result_offset = self.codegen.allocStackSlot(roc_str_size);
-                    const cap_reg = try self.ensureInGeneralReg(cap_loc);
+                    const cap = try self.prepareInt64Arg(cap_loc, .u64);
 
                     {
                         var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
                         defer builder.deinit();
                         try builder.addLeaArg(frame_ptr, result_offset);
-                        try builder.addRegArgWide64(cap_reg);
-                        self.codegen.freeGeneral(cap_reg);
+                        try addInt64Arg(&builder, cap);
+                        self.freeInt64Arg(cap);
                         try self.callBuiltin(&builder, LowLevelBuiltins.strOp(.str_with_capacity));
                     }
                     return .{ .stack_str = result_offset };
@@ -3534,7 +3576,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                             try self.emitLoad(widths.word_width, tmp, frame_ptr, list_off + off);
                             try self.emitStore(widths.word_width, frame_ptr, result_offset + list_field_offset + off, tmp);
                         }
-                        return .{ .stack = .{ .offset = result_offset } };
+                        return self.stackLocationForLayout(ll.ret_layout, result_offset);
                     }
 
                     const rc = try self.listElemCallbacks(list_abi, .incref_and_decref);
@@ -3543,7 +3585,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         .{ .mem = index_off },                          .{ .lea = elem_off },  .{ .imm = @intCast(list_abi.elem_size_align.size) },
                         .{ .lea = result_offset + value_field_offset }, .elem_rc,              .{ .imm = updateModeImmForArg0(ll.unique_args) },
                     }, LowLevelBuiltins.listOp(.list_replace_unsafe));
-                    return .{ .stack = .{ .offset = result_offset } };
+                    return self.stackLocationForLayout(ll.ret_layout, result_offset);
                 },
                 .list_set, .list_set_in_place_unsafe => {
                     // list_set(list, index, element) -> List; the unsafe
@@ -7437,13 +7479,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Call a C wrapper: fn(str_f0, str_f1, str_f2) -> scalar (bool or u64)
         /// Used for str->bool and str->u64 ops that take 1 string
         fn callStr1ToScalar(self: *Self, str_off: i32, builtin_fn: BuiltinFn) Allocator.Error!ValueLocation {
-            // fn(str_bytes, str_len, str_cap) -> scalar - 3 args
+            // fn(str_bytes, str_len, str_cap) -> u64 - 3 args. Its only
+            // builtin, str_count_utf8_bytes, returns a U64.
             var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
             defer builder.deinit();
             try builder.addStrBytesLenCapMemArgs(frame_ptr, str_off);
             try self.callBuiltin(&builder, builtin_fn);
 
-            return try self.scalarRetReg();
+            return try self.wide64RetValue(.u64);
         }
 
         fn callStr1U64ToByte(self: *Self, str_off: i32, u64_off: i32, builtin_fn: BuiltinFn) Allocator.Error!ValueLocation {
@@ -7455,7 +7498,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             const result_reg = try self.allocTempGeneral();
             switch (isa) {
-                .arm32 => @compileError("arm32: callStr1U64ToByte is not written yet"),
+                .arm32 => try self.codegen.emit.movRegReg(result_reg, CC.RETURN_REGS[0]),
                 .aarch64 => {
                     try self.codegen.emit.movRegReg(.w64, result_reg, CC.RETURN_REGS[0]);
                 },
@@ -7464,11 +7507,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 },
             }
             switch (isa) {
-                .arm32 => @compileError("arm32: callStr1U64ToByte is not written yet"),
                 .x86_64 => {
                     try self.codegen.emit.andRegImm32(result_reg, 0xff);
                 },
-                .aarch64 => {},
+                // On arm32 the callee zero-extends a byte to all of r0.
+                .aarch64, .arm32 => {},
             }
             return .{ .general_reg = result_reg };
         }
@@ -7817,7 +7860,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             else if (elem_layout_val.tag == .list or elem_layout_val.tag == .list_of_zst)
                 .{ .list_stack = .{ .struct_offset = elem_slot, .data_offset = 0, .num_elements = 0 } }
             else
-                .{ .stack = .{ .offset = elem_slot } };
+                self.stackLocationForLayout(elem_layout_idx, elem_slot);
             return self.stabilize(result_loc);
         }
 
@@ -10924,6 +10967,20 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return reg;
         }
 
+        /// Load a `U64` count into a register as one word at a 4-byte word,
+        /// saturated as `emitLoadU64Count` saturates it.
+        fn loadU64CountWord(self: *Self, loc: ValueLocation, layout_idx: layout.Idx) Allocator.Error!GeneralReg {
+            if (widths.word_bits == 64) wide64InOneRegister("loadU64CountWord");
+            std.debug.assert(layout_idx == .u64);
+            const value = try self.prepareWide64Arg(loc, layout_idx);
+            const reg = try self.allocTempGeneral();
+            switch (value) {
+                .imm => |bits| try self.emitLoadImm(widths.word_width, reg, std.math.cast(u32, bits) orelse std.math.maxInt(u32)),
+                .stack => |offset| try self.emitLoadU64Count(reg, frame_ptr, offset),
+            }
+            return reg;
+        }
+
         /// Convert an integer of at most 64 bits to a float. It is converted
         /// straight to the destination's precision, so an F32 is rounded once.
         fn generateIntToFloat(self: *Self, op: lir.LowLevel, src_loc: ValueLocation) Allocator.Error!ValueLocation {
@@ -13448,6 +13505,35 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitStore(widths.word_width, base_reg, offset + target_ptr_size, reg);
         }
 
+        /// A `U64` result computed as one word in `reg`: the register itself
+        /// at an 8-byte word, and the word zero-extended into a new 8-byte
+        /// slot at a 4-byte word, where one register cannot hold a `U64`.
+        fn wordAsU64(self: *Self, reg: GeneralReg) Allocator.Error!ValueLocation {
+            if (widths.word_bits == 64) return .{ .general_reg = reg };
+            const slot = self.codegen.allocStackSlot(8);
+            try self.emitStoreWordAsWide64(frame_ptr, slot, reg);
+            self.codegen.freeGeneral(reg);
+            return self.stackLocationForLayout(.u64, slot);
+        }
+
+        /// Copy the 8 bytes at `src_base + src_offset` to `dst_base +
+        /// dst_offset`: through `reg` at an 8-byte word, and one word at a
+        /// time through a new register at a 4-byte word. `reg` may be
+        /// `src_base`.
+        fn emitCopyWide64(self: *Self, reg: GeneralReg, dst_base: GeneralReg, dst_offset: i32, src_base: GeneralReg, src_offset: i32) Allocator.Error!void {
+            if (widths.word_bits == 64) {
+                try self.emitLoad(widths.wide64_width, reg, src_base, src_offset);
+                try self.emitStore(widths.wide64_width, dst_base, dst_offset, reg);
+            } else {
+                const word = try self.allocTempGeneral();
+                defer self.codegen.freeGeneral(word);
+                inline for (.{ 0, target_ptr_size }) |half| {
+                    try self.emitLoad(widths.word_width, word, src_base, src_offset + half);
+                    try self.emitStore(widths.word_width, dst_base, dst_offset + half, word);
+                }
+            }
+        }
+
         /// At a 4-byte word, an 8-byte value in two registers for one operation.
         const Wide64Pair = struct { low: GeneralReg, high: GeneralReg };
 
@@ -14074,9 +14160,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             while (self.rc_helper_worklist.pop()) |helper| {
                 switch (isa) {
-                    .arm32 => @compileError("arm32: maybeDrainRcHelpers is not written yet"),
                     .aarch64 => try self.emitBranchIslandIfNeeded(),
-                    .x86_64 => {},
+                    // arm32's B and BL reach 32 MiB either way, so it needs
+                    // no branch islands.
+                    .arm32, .x86_64 => {},
                 }
                 _ = try self.compileSingleRcHelper(helper);
             }
@@ -14329,7 +14416,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             const skip_patch = blk: {
                 switch (isa) {
-                    .arm32 => @compileError("arm32: emitBuiltinInternalRcHelperStr is not written yet"),
+                    .arm32 => {
+                        try self.emitCmpImm(widths.word_width, len_reg, 0);
+                        break :blk try self.codegen.emitCondJump(.mi);
+                    },
                     .aarch64 => {
                         try self.codegen.emit.cmpRegImm12(.w64, len_reg, 0);
                         break :blk try self.codegen.emitCondJump(.mi);
@@ -14681,7 +14771,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     const disc_offset: i32 = @intCast(self.layout_store.rcHelperTagUnionDiscriminantOffset(tag_plan));
                     const disc_size = self.layout_store.rcHelperTagUnionDiscriminantSize(tag_plan);
                     const total_size = self.layout_store.rcHelperTagUnionTotalSize(tag_plan);
-                    const disc_use_w32 = (disc_offset + widths.scalar_bits / 8 > @as(i32, @intCast(total_size)));
 
                     var done_patches: std.ArrayList(usize) = .empty;
                     defer done_patches.deinit(self.allocator);
@@ -14692,22 +14781,33 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
                         const value_ptr_reg, const disc_reg = try self.allocTempGenerals(2);
                         try self.emitLoad(widths.word_width, value_ptr_reg, frame_ptr, ptr_slot);
-                        if (disc_use_w32) {
-                            try self.emitLoad(.w32, disc_reg, value_ptr_reg, disc_offset);
-                        } else {
-                            try self.emitLoad(widths.scalar_width, disc_reg, value_ptr_reg, disc_offset);
-                        }
-                        self.codegen.freeGeneral(value_ptr_reg);
+                        switch (isa) {
+                            .arm32 => {
+                                // Load only the discriminant's own bytes, zero-extended, so no mask is needed.
+                                try self.emitLoadDiscriminantBytes(disc_reg, value_ptr_reg, disc_offset, disc_size);
+                                self.codegen.freeGeneral(value_ptr_reg);
+                                try self.emitCmpImm(widths.word_width, disc_reg, @intCast(variant_i));
+                            },
+                            .aarch64, .x86_64 => {
+                                const disc_use_w32 = (disc_offset + widths.scalar_bits / 8 > @as(i32, @intCast(total_size)));
+                                if (disc_use_w32) {
+                                    try self.emitLoad(.w32, disc_reg, value_ptr_reg, disc_offset);
+                                } else {
+                                    try self.emitLoad(widths.scalar_width, disc_reg, value_ptr_reg, disc_offset);
+                                }
+                                self.codegen.freeGeneral(value_ptr_reg);
 
-                        if (disc_size * 8 < widths.scalar_bits) {
-                            const disc_mask: u64 = (@as(u64, 1) << @intCast(disc_size * 8)) - 1;
-                            const mask_reg = try self.allocTempGeneral();
-                            try self.emitLoadImm(widths.scalar_width, mask_reg, @bitCast(disc_mask));
-                            try self.codegen.emitAnd(widths.scalar_width, disc_reg, disc_reg, mask_reg);
-                            self.codegen.freeGeneral(mask_reg);
-                        }
+                                if (disc_size * 8 < widths.scalar_bits) {
+                                    const disc_mask: u64 = (@as(u64, 1) << @intCast(disc_size * 8)) - 1;
+                                    const mask_reg = try self.allocTempGeneral();
+                                    try self.emitLoadImm(widths.scalar_width, mask_reg, @bitCast(disc_mask));
+                                    try self.codegen.emitAnd(widths.scalar_width, disc_reg, disc_reg, mask_reg);
+                                    self.codegen.freeGeneral(mask_reg);
+                                }
 
-                        try self.emitCmpImm(widths.scalar_width, disc_reg, @intCast(variant_i));
+                                try self.emitCmpImm(widths.scalar_width, disc_reg, @intCast(variant_i));
+                            },
+                        }
                         self.codegen.freeGeneral(disc_reg);
 
                         const skip_patch = try self.emitJumpIfNotEqual();
@@ -14784,7 +14884,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.uses_caller_stack_arg_base = false;
 
             switch (isa) {
-                .arm32 => @compileError("arm32: compileRcHelperCallable is not written yet"),
+                .arm32 => self.codegen.stack_offset = arm32_initial_stack_offset,
                 .x86_64 => {
                     self.codegen.stack_offset = -CodeGen.CALLEE_SAVED_AREA_SIZE;
                 },
@@ -14845,7 +14945,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const body_epilogue_offset = self.codegen.currentOffset();
             {
                 const actual_locals: u32 = switch (isa) {
-                    .arm32 => @compileError("arm32: compileRcHelperCallable is not written yet"),
+                    .arm32 => self.arm32FrameLocals(),
                     .aarch64 => @intCast(self.codegen.stack_offset - 16 - CodeGen.CALLEE_SAVED_AREA_SIZE),
                     .x86_64 => @intCast(-self.codegen.stack_offset - CodeGen.CALLEE_SAVED_AREA_SIZE),
                 };
@@ -14863,12 +14963,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const final_offset = body_start;
             const prologue_at = self.codegen.currentOffset();
             const helper_stack_alloc: u32 = switch (isa) {
-                .arm32 => @compileError("arm32: compileRcHelperCallable is not written yet"),
+                .arm32 => self.arm32FrameLocals(),
                 .x86_64 => @intCast(-self.codegen.stack_offset - CodeGen.CALLEE_SAVED_AREA_SIZE),
                 .aarch64 => @intCast(self.codegen.stack_offset - 16 - CodeGen.CALLEE_SAVED_AREA_SIZE),
             };
             const helper_frame_size: u32 = switch (isa) {
-                .arm32 => @compileError("arm32: compileRcHelperCallable is not written yet"),
+                .arm32 => try self.emitArm32Prologue(helper_stack_alloc, false),
                 .x86_64 => blk: {
                     try self.codegen.emitPrologueWithAlloc(helper_stack_alloc);
                     break :blk helper_stack_alloc;
@@ -14893,9 +14993,9 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.shiftNestedCompiledRcHelperOffsets(body_start, body_end, prologue_size, cache_key);
             self.shiftPendingRcRefs(body_start, body_end, prologue_size);
             switch (isa) {
-                .arm32 => @compileError("arm32: compileRcHelperCallable is not written yet"),
                 .aarch64 => try self.codegen.shiftBranchSites(body_start, body_end, prologue_size),
-                .x86_64 => {},
+                // No branch sites are recorded: B and BL need no islands.
+                .arm32, .x86_64 => {},
             }
             self.repatchInternalCalls(body_start, body_end, prologue_size, body_start);
             self.repatchInternalAddrPatches(body_start, body_end, prologue_size, body_start);
@@ -15890,40 +15990,34 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             // overlap when the callee's block is larger than this procedure's.
             const staging: i32 = if (callee_pop > 0) self.codegen.allocStackSlot(@intCast(callee_pop)) else 0;
             {
-                var reg_idx: u8 = if (needs_ret_ptr) 1 else 0;
-                var word_offset: i32 = 0;
+                var placer: ArgPlacer = .init(needs_ret_ptr);
                 var pointee_offset: i32 = @intCast(block.words);
                 for (arg_infos, 0..) |info, i| {
                     if (info.num_regs == 0) continue;
                     const frozen = frozen_args[i];
+                    const spot = self.placeArg(&placer, info, frozen.pass_by_ptr);
                     if (frozen.pass_by_ptr) {
                         const size = self.getLayoutSize(info.layout_idx.?);
                         try self.copyChunked(scratch_reg, frame_ptr, frozen.stack_offset, frame_ptr, staging + pointee_offset, size);
-                        if (reg_idx < max_arg_regs) {
-                            reg_idx += 1;
-                        } else {
-                            try self.emitTailBlockAddress(scratch_reg, delta + pointee_offset);
-                            try self.emitStore(widths.word_width, frame_ptr, staging + word_offset, scratch_reg);
-                            word_offset += 8;
+                        switch (spot) {
+                            .regs => {},
+                            .stack => |offset| {
+                                try self.emitTailBlockAddress(scratch_reg, delta + pointee_offset);
+                                try self.emitStore(widths.word_width, frame_ptr, staging + @as(i32, @intCast(offset)), scratch_reg);
+                            },
                         }
                         pointee_offset += @intCast(self.pointeeBlockBytes(info.layout_idx.?));
                         continue;
                     }
-                    switch (isa) {
-                        .arm32 => @compileError("arm32: generateTailCall is not written yet"),
-                        .aarch64 => {
-                            if (self.argNeedsI128Abi(info.loc, info.layout_idx) and reg_idx < max_arg_regs and reg_idx % 2 != 0) reg_idx += 1;
+                    switch (spot) {
+                        .regs => {},
+                        .stack => |offset| {
+                            // An argument of more than one register that does
+                            // not fit is passed by pointer (computePassByPtrPlan).
+                            std.debug.assert(info.num_regs == 1);
+                            try self.emitSizedLoadStack(scratch_reg, frozen.stack_offset, frozen.value_size);
+                            try self.emitStore(widths.word_width, frame_ptr, staging + @as(i32, @intCast(offset)), scratch_reg);
                         },
-                        .x86_64 => {},
-                    }
-                    if (reg_idx + info.num_regs <= max_arg_regs) {
-                        reg_idx += info.num_regs;
-                    } else {
-                        std.debug.assert(info.num_regs == 1);
-                        try self.emitSizedLoadStack(scratch_reg, frozen.stack_offset, frozen.value_size);
-                        try self.emitStore(widths.scalar_width, frame_ptr, staging + word_offset, scratch_reg);
-                        word_offset += 8;
-                        reg_idx = max_arg_regs;
                     }
                 }
             }
@@ -15931,35 +16025,25 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             // Load the argument registers. The hidden return pointer is this
             // procedure's own: the callee writes the caller's result directly.
             {
-                var reg_idx: u8 = 0;
+                var placer: ArgPlacer = .init(needs_ret_ptr);
                 var pointee_offset: i32 = @intCast(block.words);
                 if (needs_ret_ptr) {
                     try self.emitLoad(widths.word_width, self.getArgumentRegister(0), frame_ptr, self.ret_ptr_slot.?);
-                    reg_idx = 1;
                 }
                 for (arg_infos, 0..) |info, i| {
                     if (info.num_regs == 0) continue;
                     const frozen = frozen_args[i];
-                    if (frozen.pass_by_ptr) {
-                        if (reg_idx < max_arg_regs) {
-                            try self.emitTailBlockAddress(self.getArgumentRegister(reg_idx), delta + pointee_offset);
-                            reg_idx += 1;
-                        }
-                        pointee_offset += @intCast(self.pointeeBlockBytes(info.layout_idx.?));
-                        continue;
-                    }
-                    switch (isa) {
-                        .arm32 => @compileError("arm32: generateTailCall is not written yet"),
-                        .aarch64 => {
-                            if (self.argNeedsI128Abi(info.loc, info.layout_idx) and reg_idx < max_arg_regs and reg_idx % 2 != 0) reg_idx += 1;
+                    const reg_idx = switch (self.placeArg(&placer, info, frozen.pass_by_ptr)) {
+                        .regs => |first| first,
+                        .stack => {
+                            if (frozen.pass_by_ptr) pointee_offset += @intCast(self.pointeeBlockBytes(info.layout_idx.?));
+                            continue;
                         },
-                        .x86_64 => {},
-                    }
-                    if (reg_idx + info.num_regs > max_arg_regs) {
-                        reg_idx = max_arg_regs;
-                        continue;
-                    }
-                    if (info.num_regs == 1) {
+                    };
+                    if (frozen.pass_by_ptr) {
+                        try self.emitTailBlockAddress(self.getArgumentRegister(reg_idx), delta + pointee_offset);
+                        pointee_offset += @intCast(self.pointeeBlockBytes(info.layout_idx.?));
+                    } else if (info.num_regs == 1) {
                         try self.emitSizedLoadStack(self.getArgumentRegister(reg_idx), frozen.stack_offset, frozen.value_size);
                     } else {
                         var ri: u8 = 0;
@@ -15967,13 +16051,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                             try self.emitLoad(widths.word_width, self.getArgumentRegister(reg_idx + ri), frame_ptr, frozen.stack_offset + @as(i32, ri) * target_ptr_size);
                         }
                     }
-                    reg_idx += info.num_regs;
                 }
             }
 
             const proc = try self.compiledProcForId(call.proc);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateTailCall is not written yet"),
+                .arm32 => try self.emitArm32TailExit(proc, own_pop, callee_pop, staging, delta),
                 .aarch64 => {
                     // The save area sits at the bottom of the frame, below the
                     // staging slot, so the block can move before the registers it
@@ -16030,6 +16113,51 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     try self.codegen.emit.jmpReg(tail_call_target_reg);
                 },
             }
+        }
+
+        /// Leave this frame for `proc` with its argument block staged at
+        /// frame offset `staging`. The callee's block ends where this
+        /// procedure's does, `delta` bytes from where this procedure's begins.
+        fn emitArm32TailExit(self: *Self, proc: CompiledProc, own_pop: i32, callee_pop: i32, staging: i32, delta: i32) Allocator.Error!void {
+            comptime std.debug.assert(isa == .arm32);
+            // Restore the callee-saved registers through the shared
+            // sequence emitted after the body, which returns here.
+            // Only r12 and LR are free from here on: r0-r3 hold
+            // arguments, and LR is the address scratch of an access
+            // whose offset does not fit.
+            try self.tail_exit_patches.append(self.allocator, self.codegen.currentOffset());
+            try self.codegen.emit.bl(0);
+            const saved_pair = GeneralReg.r11.listBit() | GeneralReg.lr.listBit();
+            if (own_pop == 0 and callee_pop == 0) {
+                try self.codegen.emit.movRegReg(stack_ptr, frame_ptr);
+                try self.codegen.emit.pop(saved_pair);
+            } else {
+                // The saved frame pointer and return address are
+                // pushed below the frame before the block moves over
+                // them. The block stays above the push: the staging
+                // slot in the frame is as large as the block.
+                try self.codegen.emit.ldrRegMem(scratch_reg, frame_ptr, 0);
+                try self.codegen.emit.ldrRegMem(.lr, frame_ptr, 4);
+                try self.codegen.emit.push(scratch_reg.listBit() | GeneralReg.lr.listBit());
+                // The callee's block ends where this procedure's
+                // does. Copying from the top down is correct when it
+                // overlaps the staging slot from above.
+                var remaining = callee_pop;
+                while (remaining > 0) {
+                    remaining -= target_ptr_size;
+                    try self.emitLoad(widths.word_width, scratch_reg, frame_ptr, staging + remaining);
+                    try self.emitStore(widths.word_width, frame_ptr, incoming_stack_arg_base_offset + delta + remaining, scratch_reg);
+                }
+                try self.codegen.emitAddImm(scratch_reg, frame_ptr, incoming_stack_arg_base_offset + delta);
+                try self.codegen.emit.pop(saved_pair);
+                try self.codegen.emit.movRegReg(stack_ptr, scratch_reg);
+            }
+            if (proc.code_start.get()) |code_start| {
+                try self.emitInternalCodeAddress(.{ .proc = proc.id }, code_start, tail_call_target_reg);
+            } else {
+                try self.emitPendingProcAddress(proc.id, tail_call_target_reg);
+            }
+            try self.codegen.emit.bxReg(tail_call_target_reg);
         }
 
         /// Copy the bytes of every argument a frame-replacing call passes to
@@ -17458,12 +17586,30 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return true;
         }
 
+        /// Load the `U64` count at `base_reg + offset` into `dst` as one word. On
+        /// a 4-byte word, a count past the word's range becomes the largest
+        /// word, which is past any length or capacity, so saturating
+        /// arithmetic on it gives the same result as on the whole count.
+        fn emitLoadU64Count(self: *Self, dst: GeneralReg, base_reg: GeneralReg, offset: i32) Allocator.Error!void {
+            switch (isa) {
+                .arm32 => {
+                    const high = try self.allocTempGeneral();
+                    defer self.codegen.freeGeneral(high);
+                    try self.emitLoad(widths.word_width, dst, base_reg, offset);
+                    try self.emitLoad(widths.word_width, high, base_reg, offset + 4);
+                    try self.emitCmpImm(widths.word_width, high, 0);
+                    try self.codegen.emit.mvnRegModImmCond(.ne, dst, arm32.ModImm.of(0));
+                },
+                .aarch64, .x86_64 => try self.emitLoad(widths.word_width, dst, base_reg, offset),
+            }
+        }
+
         /// The capacity a list of zero-width items is built with.
         const ZstCapacity = union(enum) {
             /// No more than its length.
             exact,
             /// The count in this register, or its length when that is larger.
-            /// The count never exceeds `RocList.max_zero_sized_capacity`.
+            /// The count never exceeds `max_zst_capacity`.
             at_least: GeneralReg,
         };
 
@@ -17481,8 +17627,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 .at_least => |count_reg| {
                     if (len_reg) |len| {
                         // max(count, len) is len + (count -| len).
-                        try self.emitSaturatingSub(widths.wide64_width, cap_reg, count_reg, len);
-                        try self.codegen.emitAdd(widths.wide64_width, cap_reg, cap_reg, len);
+                        try self.emitSaturatingSub(widths.word_width, cap_reg, count_reg, len);
+                        try self.codegen.emitAdd(widths.word_width, cap_reg, cap_reg, len);
                         try self.emitShiftImm(.shl, widths.word_width, cap_reg, cap_reg, RocList.capacity_shift);
                     } else {
                         try self.emitShiftImm(.shl, widths.word_width, cap_reg, count_reg, RocList.capacity_shift);
@@ -17511,14 +17657,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return self.emitZstListWithCapacity(len_reg, .{ .at_least = count_reg });
         }
 
-        /// Bound the capacity count in `count_reg` by
-        /// `RocList.max_zero_sized_capacity`, the most a capacity word encodes.
+        /// Bound the capacity count in `count_reg` by `max_zst_capacity`, the
+        /// most the target's capacity word encodes.
         fn emitBoundZstCapacity(self: *Self, count_reg: GeneralReg) Allocator.Error!void {
             const max_reg, const over_reg = try self.allocTempGenerals(2);
-            try self.emitLoadImm(widths.wide64_width, max_reg, @intCast(RocList.max_zero_sized_capacity));
+            try self.emitLoadImm(widths.word_width, max_reg, @intCast(max_zst_capacity));
             // min(count, max) is max -| (max -| count).
-            try self.emitSaturatingSub(widths.wide64_width, over_reg, max_reg, count_reg);
-            try self.emitSaturatingSub(widths.wide64_width, count_reg, max_reg, over_reg);
+            try self.emitSaturatingSub(widths.word_width, over_reg, max_reg, count_reg);
+            try self.emitSaturatingSub(widths.word_width, count_reg, max_reg, over_reg);
             self.freeGenerals(.{ over_reg, max_reg });
         }
 
@@ -17527,15 +17673,15 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn emitZstListReserving(self: *Self, list_off: i32, spare_at: i32) Allocator.Error!ValueLocation {
             const len_reg, const wanted_reg = try self.allocTempGenerals(2);
             try self.emitLoad(widths.word_width, len_reg, frame_ptr, list_off + list_len_offset);
-            try self.emitLoad(widths.wide64_width, wanted_reg, frame_ptr, spare_at);
+            try self.emitLoadU64Count(wanted_reg, frame_ptr, spare_at);
             {
                 // len +| spare: spare is first cut down to the room left above len.
                 const room_reg, const over_reg = try self.allocTempGenerals(2);
-                try self.emitLoadImm(widths.wide64_width, over_reg, -1);
-                try self.emitSaturatingSub(widths.wide64_width, room_reg, over_reg, len_reg);
-                try self.emitSaturatingSub(widths.wide64_width, over_reg, room_reg, wanted_reg);
-                try self.emitSaturatingSub(widths.wide64_width, wanted_reg, room_reg, over_reg);
-                try self.codegen.emitAdd(widths.wide64_width, wanted_reg, wanted_reg, len_reg);
+                try self.emitLoadImm(widths.word_width, over_reg, -1);
+                try self.emitSaturatingSub(widths.word_width, room_reg, over_reg, len_reg);
+                try self.emitSaturatingSub(widths.word_width, over_reg, room_reg, wanted_reg);
+                try self.emitSaturatingSub(widths.word_width, wanted_reg, room_reg, over_reg);
+                try self.codegen.emitAdd(widths.word_width, wanted_reg, wanted_reg, len_reg);
                 self.freeGenerals(.{ over_reg, room_reg });
             }
             try self.emitBoundZstCapacity(wanted_reg);
@@ -17544,8 +17690,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 const held_reg = try self.allocTempGeneral();
                 try self.emitLoad(widths.word_width, held_reg, frame_ptr, list_off + list_capacity_offset);
                 try self.emitShiftImm(.shr, widths.word_width, held_reg, held_reg, RocList.capacity_shift);
-                try self.emitSaturatingSub(widths.wide64_width, held_reg, held_reg, wanted_reg);
-                try self.codegen.emitAdd(widths.wide64_width, wanted_reg, wanted_reg, held_reg);
+                try self.emitSaturatingSub(widths.word_width, held_reg, held_reg, wanted_reg);
+                try self.codegen.emitAdd(widths.word_width, wanted_reg, wanted_reg, held_reg);
                 self.codegen.freeGeneral(held_reg);
             }
             const result = try self.emitZstListWithCapacity(len_reg, .{ .at_least = wanted_reg });
@@ -17553,13 +17699,25 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return result;
         }
 
+        /// Where the count a list of zero-width items grows by is held.
+        const ZstGrowth = union(enum) {
+            /// A list length: one word, at this frame offset.
+            len_at: i32,
+            /// A `U64` count, at this frame offset.
+            u64_count_at: i32,
+        };
+
         /// Emit the list of zero-width items at `list_off` grown in place by
-        /// the count at `count_at`.
-        fn emitZstListGrownBy(self: *Self, list_off: i32, count_at: i32) Allocator.Error!ValueLocation {
+        /// `growth`. The length is not checked against `max_zst_capacity`
+        /// (issue 13648).
+        fn emitZstListGrownBy(self: *Self, list_off: i32, growth: ZstGrowth) Allocator.Error!ValueLocation {
             const len_reg, const count_reg = try self.allocTempGenerals(2);
             try self.emitLoad(widths.word_width, len_reg, frame_ptr, list_off + list_len_offset);
-            try self.emitLoad(widths.wide64_width, count_reg, frame_ptr, count_at);
-            try self.codegen.emitAdd(widths.wide64_width, len_reg, len_reg, count_reg);
+            switch (growth) {
+                .len_at => |offset| try self.emitLoad(widths.word_width, count_reg, frame_ptr, offset),
+                .u64_count_at => |offset| try self.emitLoadU64Count(count_reg, frame_ptr, offset),
+            }
+            try self.codegen.emitAdd(widths.word_width, len_reg, len_reg, count_reg);
             self.codegen.freeGeneral(count_reg);
             const result = try self.emitZstListKeeping(list_off, len_reg);
             self.codegen.freeGeneral(len_reg);
@@ -17583,11 +17741,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn emitZstSublist(self: *Self, list_off: i32, start_at: i32, len_at: i32) Allocator.Error!ValueLocation {
             const avail_reg, const start_reg, const want_reg, const tmp_reg = try self.allocTempGenerals(4);
             try self.emitLoad(widths.word_width, avail_reg, frame_ptr, list_off + list_len_offset);
-            try self.emitLoad(widths.wide64_width, start_reg, frame_ptr, start_at);
-            try self.emitLoad(widths.wide64_width, want_reg, frame_ptr, len_at);
-            try self.emitSaturatingSub(widths.wide64_width, avail_reg, avail_reg, start_reg);
-            try self.emitSaturatingSub(widths.wide64_width, tmp_reg, avail_reg, want_reg);
-            try self.emitSaturatingSub(widths.wide64_width, avail_reg, avail_reg, tmp_reg);
+            try self.emitLoadU64Count(start_reg, frame_ptr, start_at);
+            try self.emitLoadU64Count(want_reg, frame_ptr, len_at);
+            try self.emitSaturatingSub(widths.word_width, avail_reg, avail_reg, start_reg);
+            try self.emitSaturatingSub(widths.word_width, tmp_reg, avail_reg, want_reg);
+            try self.emitSaturatingSub(widths.word_width, avail_reg, avail_reg, tmp_reg);
             self.freeGenerals(.{ tmp_reg, want_reg, start_reg });
             const result = try self.emitZstList(avail_reg);
             self.codegen.freeGeneral(avail_reg);
@@ -17599,15 +17757,15 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn emitZstDropAt(self: *Self, list_off: i32, index_at: i32) Allocator.Error!ValueLocation {
             const size_reg, const index_reg, const one_reg, const flag_reg = try self.allocTempGenerals(4);
             try self.emitLoad(widths.word_width, size_reg, frame_ptr, list_off + list_len_offset);
-            try self.emitLoad(widths.wide64_width, index_reg, frame_ptr, index_at);
-            try self.emitLoadImm(widths.wide64_width, one_reg, 1);
+            try self.emitLoadU64Count(index_reg, frame_ptr, index_at);
+            try self.emitLoadImm(widths.word_width, one_reg, 1);
             // flag = min(size -| index, 1): one when the index is in bounds.
             // Each destination stays distinct from the subtrahend, because
             // emitSaturatingSub computes into its destination in place.
-            try self.emitSaturatingSub(widths.wide64_width, flag_reg, size_reg, index_reg);
-            try self.emitSaturatingSub(widths.wide64_width, index_reg, one_reg, flag_reg);
-            try self.emitSaturatingSub(widths.wide64_width, flag_reg, one_reg, index_reg);
-            try self.emitSaturatingSub(widths.wide64_width, size_reg, size_reg, flag_reg);
+            try self.emitSaturatingSub(widths.word_width, flag_reg, size_reg, index_reg);
+            try self.emitSaturatingSub(widths.word_width, index_reg, one_reg, flag_reg);
+            try self.emitSaturatingSub(widths.word_width, flag_reg, one_reg, index_reg);
+            try self.emitSaturatingSub(widths.word_width, size_reg, size_reg, flag_reg);
             self.freeGenerals(.{ flag_reg, one_reg, index_reg });
             const result = try self.emitZstListKeeping(list_off, size_reg);
             self.codegen.freeGeneral(size_reg);
@@ -18966,7 +19124,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         fn emitSaturatingSub(self: *Self, comptime width: widths.RegisterWidth, dst: GeneralReg, a: GeneralReg, b: GeneralReg) Allocator.Error!void {
             switch (isa) {
-                .arm32 => @compileError("arm32: emitSaturatingSub is not written yet"),
+                .arm32 => {
+                    // dst = a - b, then 0 where it borrowed (carry clear).
+                    try self.codegen.emit.subsRegRegReg(dst, a, b);
+                    try self.codegen.emit.movRegModImmCond(.lo, dst, arm32.ModImm.of(0));
+                },
                 .aarch64 => {
                     try self.codegen.emit.cmpRegReg(width, a, b);
                     try self.codegen.emit.subRegRegReg(width, dst, a, b);
@@ -19642,26 +19804,63 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitStore(.w32, dst, 0, value);
             try done.append(self.allocator, try self.codegen.emitJump());
             try self.codegen.patchJump(to_8, self.codegen.currentOffset());
-            try self.emitLoad(widths.wide64_width, value, src, 0);
-            try self.emitStore(widths.wide64_width, dst, 0, value);
+            switch (isa) {
+                .arm32 => {
+                    try self.emitLoad(widths.word_width, value, src, 0);
+                    try self.emitLoad(widths.word_width, scratch, src, 4);
+                    try self.emitStore(widths.word_width, dst, 0, value);
+                    try self.emitStore(widths.word_width, dst, 4, scratch);
+                },
+                .aarch64, .x86_64 => {
+                    try self.emitLoad(widths.wide64_width, value, src, 0);
+                    try self.emitStore(widths.wide64_width, dst, 0, value);
+                },
+            }
             try done.append(self.allocator, try self.codegen.emitJump());
             try self.codegen.patchJump(to_16, self.codegen.currentOffset());
             try self.emitCmpImm(widths.word_width, size, 16);
             const to_24 = try self.codegen.emitCondJump(condCode(.not_equal));
-            try self.emitLoad(widths.wide64_width, value, src, 0);
-            try self.emitLoad(widths.wide64_width, scratch, src, 8);
-            try self.emitStore(widths.wide64_width, dst, 0, value);
-            try self.emitStore(widths.wide64_width, dst, 8, scratch);
+            switch (isa) {
+                .arm32 => {
+                    // VLD1.8 and VST1.8 accept any alignment, as a copied value may have.
+                    const vector = try self.allocTempFloat();
+                    defer self.codegen.freeFloat(vector);
+                    try self.codegen.emitLoadV128(vector, src, 0);
+                    try self.codegen.emitStoreV128(dst, 0, vector);
+                },
+                .aarch64, .x86_64 => {
+                    try self.emitLoad(widths.wide64_width, value, src, 0);
+                    try self.emitLoad(widths.wide64_width, scratch, src, 8);
+                    try self.emitStore(widths.wide64_width, dst, 0, value);
+                    try self.emitStore(widths.wide64_width, dst, 8, scratch);
+                },
+            }
             try done.append(self.allocator, try self.codegen.emitJump());
             try self.codegen.patchJump(to_24, self.codegen.currentOffset());
             try self.emitCmpImm(widths.word_width, size, 24);
             try other.append(self.allocator, try self.codegen.emitCondJump(condCode(.not_equal)));
-            try self.emitLoad(widths.wide64_width, value, src, 0);
-            try self.emitLoad(widths.wide64_width, scratch, src, 8);
-            try self.emitLoad(widths.wide64_width, src, src, 16);
-            try self.emitStore(widths.wide64_width, dst, 0, value);
-            try self.emitStore(widths.wide64_width, dst, 8, scratch);
-            try self.emitStore(widths.wide64_width, dst, 16, src);
+            switch (isa) {
+                .arm32 => {
+                    // 16 bytes through a vector register and 8 through two
+                    // words, all loaded before any is stored.
+                    const vector = try self.allocTempFloat();
+                    defer self.codegen.freeFloat(vector);
+                    try self.codegen.emitLoadV128(vector, src, 0);
+                    try self.emitLoad(widths.word_width, value, src, 16);
+                    try self.emitLoad(widths.word_width, scratch, src, 20);
+                    try self.codegen.emitStoreV128(dst, 0, vector);
+                    try self.emitStore(widths.word_width, dst, 16, value);
+                    try self.emitStore(widths.word_width, dst, 20, scratch);
+                },
+                .aarch64, .x86_64 => {
+                    try self.emitLoad(widths.wide64_width, value, src, 0);
+                    try self.emitLoad(widths.wide64_width, scratch, src, 8);
+                    try self.emitLoad(widths.wide64_width, src, src, 16);
+                    try self.emitStore(widths.wide64_width, dst, 0, value);
+                    try self.emitStore(widths.wide64_width, dst, 8, scratch);
+                    try self.emitStore(widths.wide64_width, dst, 16, src);
+                },
+            }
             try done.append(self.allocator, try self.codegen.emitJump());
         }
 
@@ -19710,7 +19909,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 zero_sized = try self.codegen.emitCondJump(condCode(.equal));
                 try self.emitBytesAddress(item.list, address);
                 try self.emitLoad(widths.word_width, address, address, list_bytes_offset);
-                try self.emitLoad(widths.wide64_width, index, frame_ptr, self.localSlot(item.index));
+                // The U64 index is in bounds, so its low word is the whole index.
+                try self.emitLoad(widths.word_width, index, frame_ptr, self.localSlot(item.index));
                 try self.codegen.emitMul(widths.word_width, index, index, size);
                 try self.codegen.emitAdd(widths.word_width, address, address, index);
             }
@@ -19754,7 +19954,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 try self.emitCmpImm(widths.word_width, from, 0);
                 try done.append(self.allocator, try self.codegen.emitCondJump(condCode(.equal)));
                 try self.emitBytesAddress(index, to);
-                try self.emitLoad(widths.wide64_width, to, to, 0);
+                // The U64 index is in bounds, so its low word is the whole index.
+                try self.emitLoad(widths.word_width, to, to, 0);
                 try self.codegen.emitMul(widths.word_width, to, to, size);
                 try self.codegen.emitAdd(widths.word_width, from, from, to);
                 try self.emitStore(widths.word_width, frame_ptr, item_slot, from);
@@ -19802,7 +20003,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 try self.emitBytesAddress(list, to);
                 if (index) |index_local| {
                     try self.emitBytesAddress(index_local, from);
-                    try self.emitLoad(widths.wide64_width, from, from, 0);
+                    // The U64 index is in bounds, so its low word is the whole index.
+                    try self.emitLoad(widths.word_width, from, from, 0);
                 } else {
                     try self.emitLoad(widths.word_width, from, to, list_len_offset);
                 }
@@ -20073,7 +20275,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     try self.codegen.emitAnd(widths.word_width, total, total, field);
                     try self.emitAddImm(widths.word_width, total, total, prefix);
                     try self.emitStore(widths.word_width, frame_ptr, self.localSlot(local), total);
-                    try self.emitAddImm(widths.word_width, total, total, @intCast(builtins.erased_callable.capture_offset + self.erased_capture_prefix));
+                    try self.emitAddImm(widths.word_width, total, total, erased_capture_offset + @as(i32, @intCast(self.erased_capture_prefix)));
                     try self.emitLoad(.w32, field, desc_reg, desc_size_offset);
                     try self.codegen.emitAdd(widths.word_width, total, total, field);
                     continue;
@@ -20107,12 +20309,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.codegen.patchJump(back, loop);
             try self.codegen.patchJump(tail, self.codegen.currentOffset());
             switch (isa) {
-                .arm32 => @compileError("arm32: generateDynFrameAlloc is not written yet"),
+                .arm32 => try self.codegen.emit.subRegRegReg(stack_ptr, stack_ptr, total),
                 .aarch64 => try self.codegen.emit.subRegRegReg(.w64, stack_ptr, stack_ptr, total),
                 .x86_64 => try self.codegen.emit.subRegReg(.w64, stack_ptr, total),
             }
             try self.emitLoad(widths.word_width, field, stack_ptr, 0);
-            try self.codegen.emit.movRegReg(widths.word_width, total, stack_ptr);
+            try self.emitMovRegReg(widths.word_width, total, stack_ptr);
 
             // Each local's offset becomes its address in the region.
             for (0..locals.len) |i| {
@@ -20270,8 +20472,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     const seed = self.codegen.allocStackSlot(8);
                     const reg = try self.allocTempGeneral();
                     try self.emitBytesAddress(h.hasher, reg);
-                    try self.emitLoad(widths.wide64_width, reg, reg, 0);
-                    try self.emitStore(widths.wide64_width, frame_ptr, seed, reg);
+                    try self.emitCopyWide64(reg, frame_ptr, seed, reg, 0);
                     self.codegen.freeGeneral(reg);
                     try self.addWordArg(&builder, h.desc);
                     try builder.addMemArgWide64(frame_ptr, seed);
@@ -20493,7 +20694,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     try self.emitBytesAddress(GuardedList.at(all_args, 0), reg);
                     try self.emitLoad(widths.word_width, reg, reg, list_len_offset);
                     const slot = self.codegen.allocStackSlot(8);
-                    try self.emitStore(widths.wide64_width, frame_ptr, slot, reg);
+                    if (widths.word_bits == 64)
+                        try self.emitStore(widths.wide64_width, frame_ptr, slot, reg)
+                    else
+                        try self.emitStoreWordAsWide64(frame_ptr, slot, reg);
                     self.codegen.freeGeneral(reg);
                     return self.bindAssignedLocal(dst_local, self.stackLocationForLayout(self.localLayout(dst_local), slot));
                 },
@@ -20517,8 +20721,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 // The in-place branch is statically dead on this width.
                 const slot = self.codegen.allocStackSlot(8);
                 const reg = try self.allocTempGeneral();
-                try self.emitLoadImm(widths.scalar_width, reg, 0);
-                try self.emitStore(widths.scalar_width, frame_ptr, slot, reg);
+                try self.emitStoreImmWide64(frame_ptr, slot, 0, reg);
                 self.codegen.freeGeneral(reg);
                 return self.bindAssignedLocal(dst_local, self.stackLocationForLayout(self.localLayout(dst_local), slot));
             }
@@ -20570,8 +20773,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             for (operands.n, 0..) |maybe_index, n| {
                 const index = maybe_index orelse continue;
                 try self.emitBytesAddress(GuardedList.at(all_args, index), reg);
-                try self.emitLoad(widths.wide64_width, reg, reg, 0);
-                try self.emitStore(widths.wide64_width, frame_ptr, req + runtimeFieldOffset(Request, .n) + @as(i32, @intCast(n * 8)), reg);
+                try self.emitCopyWide64(reg, frame_ptr, req + runtimeFieldOffset(Request, .n) + @as(i32, @intCast(n * 8)), reg, 0);
             }
             if (list_op == .sublist or list_op == .sublist_borrowed) {
                 const record = GuardedList.at(all_args, 1);
@@ -20581,10 +20783,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 const len_offset: i32 = @intCast(self.layout_store.getStructFieldOffsetByOriginalIndex(record_idx, 0));
                 const start_offset: i32 = @intCast(self.layout_store.getStructFieldOffsetByOriginalIndex(record_idx, 1));
                 const base_slot = self.localSlot(record);
-                try self.emitLoad(widths.wide64_width, reg, frame_ptr, base_slot + start_offset);
-                try self.emitStore(widths.wide64_width, frame_ptr, req + runtimeFieldOffset(Request, .n), reg);
-                try self.emitLoad(widths.wide64_width, reg, frame_ptr, base_slot + len_offset);
-                try self.emitStore(widths.wide64_width, frame_ptr, req + runtimeFieldOffset(Request, .n) + 8, reg);
+                try self.emitCopyWide64(reg, frame_ptr, req + runtimeFieldOffset(Request, .n), frame_ptr, base_slot + start_offset);
+                try self.emitCopyWide64(reg, frame_ptr, req + runtimeFieldOffset(Request, .n) + 8, frame_ptr, base_slot + len_offset);
             }
 
             // An element, or a dynamic record, is written straight to its
@@ -20737,8 +20937,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     std.debug.assert(value_size <= 8);
                     const slot = self.codegen.allocStackSlot(@intCast(@max(value_size, @as(u32, 8))));
                     const tmp = try self.allocTempGeneral();
-                    try self.emitLoadImm(widths.scalar_width, tmp, imm);
-                    try self.emitStore(widths.scalar_width, frame_ptr, slot, tmp);
+                    try self.emitStoreImmWide64(frame_ptr, slot, @bitCast(imm), tmp);
                     self.codegen.freeGeneral(tmp);
                     break :blk slot;
                 },
@@ -21419,9 +21618,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn emitReleaseDynRegion(self: *Self) Allocator.Error!void {
             if (!self.proc_has_dyn_region) return;
             switch (isa) {
-                .arm32 => @compileError("arm32: emitReleaseDynRegion is not written yet"),
                 .aarch64 => try self.codegen.emit.addRegRegImm12(.w64, stack_ptr, frame_ptr, 0),
-                .x86_64 => {},
+                // The epilogue and the tail-call exit restore the stack
+                // pointer from the frame pointer, which releases the region.
+                .arm32, .x86_64 => {},
             }
         }
 
@@ -21669,30 +21869,64 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return std.mem.alignForward(u32, self.getLayoutSize(layout_idx), 8);
         }
 
-        fn callArgBlock(self: *Self, arg_infos: []const ArgInfo, pass_by_ptr: []const bool, needs_ret_ptr: bool) ArgBlock {
-            var block: ArgBlock = .{ .words = 0, .pointees = 0 };
-            var reg_count: u8 = if (needs_ret_ptr) 1 else 0;
-            for (arg_infos, 0..) |ai, i| {
-                if (ai.num_regs == 0) continue;
-                const pbp = pass_by_ptr[i];
-                if (pbp) block.pointees += self.pointeeBlockBytes(ai.layout_idx.?);
+        /// Where each argument of an internal Roc call goes, in order:
+        /// argument registers while they last, then words of the argument
+        /// block. A call, the size of its block and a frame-replacing call all
+        /// place arguments through this one walk, so they cannot disagree.
+        const ArgPlacer = struct {
+            reg_idx: u8,
+            /// Bytes of the block's words used so far.
+            stack_bytes: u32 = 0,
+
+            const Spot = union(enum) {
+                /// The first of the argument's registers.
+                regs: u8,
+                /// The argument's byte offset among the block's words.
+                stack: u32,
+            };
+
+            fn init(needs_ret_ptr: bool) ArgPlacer {
+                return .{ .reg_idx = if (needs_ret_ptr) 1 else 0 };
+            }
+
+            /// The spot of the next argument, which takes `num_regs`
+            /// registers. AArch64 starts an `even_pair` argument at an even
+            /// register.
+            fn next(self: *ArgPlacer, num_regs: u8, even_pair: bool) Spot {
                 switch (isa) {
                     .aarch64 => {
-                        if (!pbp and self.argNeedsI128Abi(ai.loc, ai.layout_idx) and reg_count < max_arg_regs and reg_count % 2 != 0) {
-                            reg_count += 1;
-                        }
+                        if (even_pair and self.reg_idx < max_arg_regs and self.reg_idx % 2 != 0) self.reg_idx += 1;
                     },
                     .arm32, .x86_64 => {},
                 }
-                const nr: u8 = if (pbp) 1 else ai.num_regs;
-                if (reg_count + nr <= max_arg_regs) {
-                    reg_count += nr;
-                } else {
-                    block.words += @as(u32, nr) * target_ptr_size;
-                    reg_count = max_arg_regs;
+                if (self.reg_idx + num_regs <= max_arg_regs) {
+                    const first = self.reg_idx;
+                    self.reg_idx += num_regs;
+                    return .{ .regs = first };
                 }
+                const offset = self.stack_bytes;
+                self.stack_bytes += @as(u32, num_regs) * target_ptr_size;
+                self.reg_idx = max_arg_regs;
+                return .{ .stack = offset };
             }
-            return block;
+        };
+
+        /// The spot of an argument of an internal call. One passed by
+        /// pointer takes one register or word.
+        fn placeArg(self: *Self, placer: *ArgPlacer, info: ArgInfo, pass_by_ptr: bool) ArgPlacer.Spot {
+            if (pass_by_ptr) return placer.next(1, false);
+            return placer.next(info.num_regs, self.argNeedsI128Abi(info.loc, info.layout_idx));
+        }
+
+        fn callArgBlock(self: *Self, arg_infos: []const ArgInfo, pass_by_ptr: []const bool, needs_ret_ptr: bool) ArgBlock {
+            var pointees: u32 = 0;
+            var placer: ArgPlacer = .init(needs_ret_ptr);
+            for (arg_infos, 0..) |ai, i| {
+                if (ai.num_regs == 0) continue;
+                if (pass_by_ptr[i]) pointees += self.pointeeBlockBytes(ai.layout_idx.?);
+                _ = self.placeArg(&placer, ai, pass_by_ptr[i]);
+            }
+            return .{ .words = placer.stack_bytes, .pointees = pointees };
         }
 
         /// Lower the stack pointer by `size` bytes, touching every page it
@@ -21966,29 +22200,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             // Compute stack_spill_size.
             // When pass_by_ptr is provided, multi-reg args that would overflow are
             // already converted to pointers—account for that.
-            var stack_arg_bytes: i32 = 0;
-            {
-                var reg_count: u8 = if (config.needs_ret_ptr) 1 else 0;
+            const stack_arg_bytes: i32 = blk: {
+                var placer: ArgPlacer = .init(config.needs_ret_ptr);
                 for (arg_infos, 0..) |ai, i| {
-                    const pbp = if (config.pass_by_ptr) |p| p[i] else false;
-                    const is_i128_arg = self.argNeedsI128Abi(ai.loc, ai.layout_idx);
-                    switch (isa) {
-                        .aarch64 => {
-                            if (!pbp and is_i128_arg and reg_count < max_arg_regs and reg_count % 2 != 0) {
-                                reg_count += 1;
-                            }
-                        },
-                        .arm32, .x86_64 => {},
-                    }
-                    const nr: u8 = if (pbp) 1 else ai.num_regs;
-                    if (reg_count + nr <= max_arg_regs) {
-                        reg_count += nr;
-                    } else {
-                        stack_arg_bytes += @as(i32, nr) * target_ptr_size;
-                        reg_count = max_arg_regs;
-                    }
+                    _ = self.placeArg(&placer, ai, if (config.pass_by_ptr) |p| p[i] else false);
                 }
-            }
+                break :blk @intCast(placer.stack_bytes);
+            };
 
             // An internal Roc callee pops its own argument block, so only the
             // ABI base area in front of it is this caller's to remove.
@@ -22034,14 +22252,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
 
             // Place arguments in registers or on stack
-            var reg_idx: u8 = 0;
-            var stack_arg_offset: i32 = outgoing_stack_arg_base_offset;
+            var placer: ArgPlacer = .init(config.needs_ret_ptr);
 
             // If return-by-pointer, load the hidden return buffer pointer as arg 0
             if (config.needs_ret_ptr) {
                 const arg_reg = self.getArgumentRegister(0);
                 try self.emitLeaStack(arg_reg, config.ret_buffer_offset);
-                reg_idx = 1;
             }
 
             for (arg_infos, 0..) |info, i| {
@@ -22051,67 +22267,47 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 const frozen = frozen_args[i];
                 const arg_layout = info.layout_idx;
 
-                // Check if this argument is passed by pointer
+                // An argument passed by pointer takes its copy's address.
                 if (frozen.pass_by_ptr) {
-                    if (reg_idx < max_arg_regs) {
-                        const arg_reg = self.getArgumentRegister(reg_idx);
-                        try self.emitLeaStack(arg_reg, frozen.stack_offset);
-                        reg_idx += 1;
-                    } else {
-                        try self.emitLeaStack(scratch_reg, frozen.stack_offset);
-                        try self.spillArgToStack(.{ .general_reg = scratch_reg }, null, stack_arg_offset, 1);
-                        stack_arg_offset += target_ptr_size;
-                        reg_idx = max_arg_regs;
+                    switch (self.placeArg(&placer, info, true)) {
+                        .regs => |reg_idx| try self.emitLeaStack(self.getArgumentRegister(reg_idx), frozen.stack_offset),
+                        .stack => |offset| {
+                            try self.emitLeaStack(scratch_reg, frozen.stack_offset);
+                            try self.spillArgToStack(.{ .general_reg = scratch_reg }, null, outgoing_stack_arg_base_offset + @as(i32, @intCast(offset)), 1);
+                        },
                     }
                     continue;
                 }
 
-                // Check if this argument fits in registers
-                if (reg_idx + info.num_regs <= max_arg_regs) {
-                    // AArch64 starts an i128/Dec at an even register.
-                    if (self.argNeedsI128Abi(info.loc, arg_layout)) {
-                        switch (isa) {
-                            .aarch64 => {
-                                if (reg_idx % 2 != 0) {
-                                    reg_idx += 1;
-                                }
-                            },
-                            .arm32, .x86_64 => {},
+                switch (self.placeArg(&placer, info, false)) {
+                    .regs => |reg_idx| {
+                        if (info.num_regs == 3) {
+                            const reg0 = self.getArgumentRegister(reg_idx);
+                            const reg1 = self.getArgumentRegister(reg_idx + 1);
+                            const reg2 = self.getArgumentRegister(reg_idx + 2);
+                            try self.emitLoad(widths.word_width, reg0, frame_ptr, frozen.stack_offset);
+                            try self.emitLoad(widths.word_width, reg1, frame_ptr, frozen.stack_offset + target_ptr_size);
+                            try self.emitLoad(widths.word_width, reg2, frame_ptr, frozen.stack_offset + 2 * target_ptr_size);
+                        } else if (info.num_regs > 1) {
+                            // A struct, a 128-bit value, or at a 4-byte word a 64-bit one
+                            var ri: u8 = 0;
+                            while (ri < info.num_regs) : (ri += 1) {
+                                const r = self.getArgumentRegister(reg_idx + ri);
+                                try self.codegen.emitLoadStack(widths.word_width, r, frozen.stack_offset + @as(i32, ri) * target_ptr_size);
+                            }
+                        } else {
+                            // Single register argument
+                            const arg_reg = self.getArgumentRegister(reg_idx);
+                            try self.emitSizedLoadStack(arg_reg, frozen.stack_offset, frozen.value_size);
                         }
-                    }
-
-                    if (info.num_regs == 3) {
-                        const reg0 = self.getArgumentRegister(reg_idx);
-                        const reg1 = self.getArgumentRegister(reg_idx + 1);
-                        const reg2 = self.getArgumentRegister(reg_idx + 2);
-                        try self.emitLoad(widths.word_width, reg0, frame_ptr, frozen.stack_offset);
-                        try self.emitLoad(widths.word_width, reg1, frame_ptr, frozen.stack_offset + target_ptr_size);
-                        try self.emitLoad(widths.word_width, reg2, frame_ptr, frozen.stack_offset + 2 * target_ptr_size);
-                        reg_idx += 3;
-                    } else if (info.num_regs > 1) {
-                        // A struct, a 128-bit value, or at a 4-byte word a 64-bit one
-                        var ri: u8 = 0;
-                        while (ri < info.num_regs) : (ri += 1) {
-                            const r = self.getArgumentRegister(reg_idx + ri);
-                            try self.codegen.emitLoadStack(widths.word_width, r, frozen.stack_offset + @as(i32, ri) * target_ptr_size);
-                        }
-                        reg_idx += info.num_regs;
-                    } else {
-                        // Single register argument
-                        const arg_reg = self.getArgumentRegister(reg_idx);
-                        try self.emitSizedLoadStack(arg_reg, frozen.stack_offset, frozen.value_size);
-                        reg_idx += 1;
-                    }
-                } else {
+                    },
                     // Spill to stack—registers exhausted
-                    try self.spillArgToStack(
+                    .stack => |offset| try self.spillArgToStack(
                         .{ .stack = .{ .offset = frozen.stack_offset, .size = frozen.value_size, .layout_idx = arg_layout orelse .u64 } },
                         arg_layout,
-                        stack_arg_offset,
+                        outgoing_stack_arg_base_offset + @as(i32, @intCast(offset)),
                         info.num_regs,
-                    );
-                    stack_arg_offset += @as(i32, info.num_regs) * target_ptr_size;
-                    reg_idx = max_arg_regs;
+                    ),
                 }
             }
 
@@ -24264,10 +24460,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 const reg = try self.allocTempGeneral();
                 defer self.codegen.freeGeneral(reg);
 
+                const Word = @Int(.unsigned, target_ptr_size * 8);
                 inline for (0..RocStr.word_count) |word| {
                     const word_offset: i32 = word * target_ptr_size;
-                    const chunk: u64 = @bitCast(bytes[@intCast(word_offset)..][0..target_ptr_size].*);
-                    try self.emitLoadImm(widths.word_width, reg, @bitCast(chunk));
+                    const chunk = std.mem.readInt(Word, bytes[@intCast(word_offset)..][0..target_ptr_size], .little);
+                    try self.emitLoadImm(widths.word_width, reg, @bitCast(@as(u64, chunk)));
                     try self.codegen.emitStoreStack(widths.word_width, base_offset + word_offset, reg);
                 }
             } else {
@@ -24380,7 +24577,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         fn emitAddUsizeImm(self: *Self, dst: GeneralReg, src: GeneralReg, imm: usize) Allocator.Error!void {
             if (imm == 0) {
-                if (dst != src) try self.codegen.emit.movRegReg(widths.word_width, dst, src);
+                if (dst != src) try self.emitMovRegReg(widths.word_width, dst, src);
                 return;
             }
             if (std.math.cast(i32, imm)) |imm32| {
@@ -24690,7 +24887,81 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.codegen.callee_saved_used = 0;
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateEntrypointWrapper is not written yet"),
+                .arm32 => {
+                    const saved_callee_saved_used = self.codegen.callee_saved_used;
+                    const saved_callee_saved_available = self.codegen.callee_saved_available;
+                    const saved_early_return_patches_len = self.early_return_patches.items.len;
+
+                    // The result pointer, RocOps and the arguments pointer
+                    // live in callee-saved registers across the call, as
+                    // RBX, R12 and R13 do on x86_64.
+                    const ret_ptr_reg = CC.RESULT_PTR_SAVE_REG;
+                    const args_ptr_reg: GeneralReg = .r8;
+                    const pinned = generalRegBit(ret_ptr_reg) | generalRegBit(CC.ROC_OPS_SAVE_REG) | generalRegBit(args_ptr_reg);
+                    self.codegen.callee_saved_used = pinned;
+                    self.codegen.callee_saved_available &= ~pinned;
+                    self.codegen.stack_offset = arm32_initial_stack_offset;
+
+                    const body_start = self.codegen.currentOffset();
+                    const relocs_before = self.codegen.relocations.items.len;
+
+                    if (self.generation_mode.internalEntrypoints()) {
+                        // The compiler and the shim call the wrapper with the
+                        // (ret_ptr, args_ptr) convention.
+                        try self.codegen.emit.movRegReg(ret_ptr_reg, .r0);
+                        try self.codegen.emit.movRegReg(args_ptr_reg, .r1);
+                        try self.generateEntrypointProcCall(entry_proc, arg_layouts, ret_layout, ret_ptr_reg, args_ptr_reg);
+                    } else {
+                        // Object files export natural C-ABI entrypoints. The
+                        // incoming result pointer (if any) is captured into
+                        // `ret_ptr_reg` inside generateEntrypointBodyCAbi.
+                        try self.generateEntrypointBodyCAbi(entry_proc, arg_layouts, ret_layout, ret_ptr_reg, &incoming_stack_copies);
+                    }
+
+                    const body_epilogue_offset = self.codegen.currentOffset();
+                    const actual_locals = self.arm32FrameLocals();
+                    {
+                        var builder = CodeGen.DeferredFrameBuilder.init();
+                        builder.setCalleeSavedMask(self.codegen.callee_saved_used);
+                        builder.setStackSize(actual_locals);
+                        try builder.emitEpilogue(&self.codegen.emit);
+                    }
+
+                    const body_end = self.codegen.currentOffset();
+                    // The prologue's size is known only now: emit it after the body, then
+                    // move it in front.
+                    const prologue_at = self.codegen.currentOffset();
+                    frame_size = try self.emitArm32Prologue(actual_locals, false);
+                    const placed_prologue_size = try self.placeDeferredPrologue(body_start, prologue_at);
+
+                    prologue_size = @intCast(placed_prologue_size);
+                    stack_alloc = actual_locals;
+                    callee_saved_mask = self.codegen.callee_saved_used;
+
+                    for (self.codegen.relocations.items[relocs_before..]) |*reloc| {
+                        reloc.adjustOffset(placed_prologue_size);
+                    }
+
+                    try self.shiftNestedCompiledRcHelperOffsets(body_start, body_end, placed_prologue_size, null);
+                    self.shiftPendingPatches(body_start, body_end, placed_prologue_size);
+                    self.shiftPendingMessageAddrs(body_start, body_end, placed_prologue_size);
+                    self.shiftPendingRcRefs(body_start, body_end, placed_prologue_size);
+                    self.repatchInternalCalls(body_start, body_end, placed_prologue_size, body_start);
+                    self.repatchInternalAddrPatches(body_start, body_end, placed_prologue_size, body_start);
+
+                    for (self.early_return_patches.items[saved_early_return_patches_len..]) |*patch| {
+                        patch.* += placed_prologue_size;
+                    }
+                    const final_epilogue = body_epilogue_offset + placed_prologue_size;
+                    epilogue_offset = @intCast(final_epilogue - body_start);
+                    for (self.early_return_patches.items[saved_early_return_patches_len..]) |patch| {
+                        try self.codegen.patchJump(patch, final_epilogue);
+                    }
+                    self.early_return_patches.shrinkRetainingCapacity(saved_early_return_patches_len);
+
+                    self.codegen.callee_saved_used = saved_callee_saved_used;
+                    self.codegen.callee_saved_available = saved_callee_saved_available;
+                },
                 .aarch64 => {
                     const saved_callee_saved_used = self.codegen.callee_saved_used;
                     const saved_callee_saved_available = self.codegen.callee_saved_available;
@@ -27245,6 +27516,43 @@ test "the arm32 code generator can be built, with 4-byte-word layouts" {
     _ = &CG.generateWide128Negate;
     _ = &CG.generateWide128Not;
     _ = &CG.storeI128ToMem;
+    _ = &CG.emitSaturatingSub;
+    _ = &CG.emitLoadU64Count;
+    _ = &CG.loadU64CountWord;
+    _ = &CG.emitCopyWide64;
+    _ = &CG.wordAsU64;
+    _ = &CG.callStr1U64ToByte;
+    _ = &CG.emitBuiltinInternalRcHelperStr;
+    _ = &CG.generateBuiltinInternalRcHelperBody;
+    _ = &CG.generateStrLiteral;
+    _ = &CG.callStr1ToScalar;
+    _ = &CG.generateDynFrameAlloc;
+    _ = &CG.emitReleaseDynRegion;
+    _ = &CG.arm32FrameLocals;
+    _ = &CG.emitArm32Prologue;
+    _ = &CG.compileRcHelperCallable;
+    _ = &CG.generateEntrypointWrapper;
+    _ = &CG.generateCode;
+    _ = &CG.emitZstListWithCapacity;
+    _ = &CG.emitZstList;
+    _ = &CG.emitZstListKeeping;
+    _ = &CG.emitBoundZstCapacity;
+    _ = &CG.emitZstListReserving;
+    _ = &CG.emitZstListGrownBy;
+    _ = &CG.emitZstListOneLonger;
+    _ = &CG.emitZstSublist;
+    _ = &CG.emitZstDropAt;
+    _ = &CG.emitZstListWithSameLen;
+    _ = &CG.emitZstListUnchanged;
+    _ = &CG.emitSizedCopy;
+    _ = &CG.emitDescCopy;
+    _ = &CG.emitDynListItemAddr;
+    _ = &CG.emitDynListGetUnsafe;
+    _ = &CG.emitDynListWriteUnsafe;
+    _ = &CG.ensureValueOnStackForRc;
+    _ = &CG.emitArm32TailExit;
+    _ = &CG.callArgBlock;
+    _ = &CG.placeArg;
 }
 
 const Arm32CodeGen = LirCodeGen(.arm32_aapcs_vfp);
@@ -27504,6 +27812,132 @@ fn firstArm32Slot(size: u32) i32 {
     return cg.allocStackSlot(size);
 }
 
+test "arm32 subtracts with saturation and saturates U64 counts to one word" {
+    try expectArm32Code(struct {
+        fn run(cg: *Arm32CodeGen) Arm32TestError!void {
+            try cg.emitSaturatingSub(.w32, .r4, .r5, .r6);
+            try cg.emitLoadU64Count(.r5, .fp, -16);
+        }
+    }.run, struct {
+        fn build(want: *Arm32CodeGen.EmitType) Allocator.Error!void {
+            try want.subsRegRegReg(.r4, .r5, .r6);
+            try want.movRegModImmCond(.lo, .r4, arm32.ModImm.of(0));
+            // The low word, then the largest word when the high word is not 0.
+            try want.ldrRegMem(.r5, .fp, -16);
+            try want.ldrRegMem(.r0, .fp, -12);
+            try want.cmpRegModImm(.r0, arm32.ModImm.of(0));
+            try want.mvnRegModImmCond(.ne, .r5, arm32.ModImm.of(0));
+        }
+    }.build);
+}
+
+test "arm32 gives a one-word length or capacity as a U64 in memory" {
+    try expectArm32Code(struct {
+        fn run(cg: *Arm32CodeGen) Arm32TestError!void {
+            const reg = try cg.allocTempGeneral();
+            const loc = try cg.wordAsU64(reg);
+            try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack = .{ .offset = firstArm32Slot(8), .size = .qword, .layout_idx = .u64 } }, loc);
+            try std.testing.expectEqual(arm32.CodeGen(.arm32_aapcs_vfp).INITIAL_FREE_GENERAL, cg.codegen.free_general);
+        }
+    }.run, struct {
+        fn build(want: *Arm32CodeGen.EmitType) Allocator.Error!void {
+            const slot = firstArm32Slot(8);
+            try want.strRegMem(.r0, .fp, slot);
+            try want.movRegImm32(.r0, 0);
+            try want.strRegMem(.r0, .fp, slot + 4);
+        }
+    }.build);
+}
+
+test "arm32 copies an 8-byte value one word at a time" {
+    try expectArm32Code(struct {
+        fn run(cg: *Arm32CodeGen) Arm32TestError!void {
+            // The value's address may be the register the copy is given.
+            try cg.emitCopyWide64(.r1, .fp, -24, .r1, 8);
+        }
+    }.run, struct {
+        fn build(want: *Arm32CodeGen.EmitType) Allocator.Error!void {
+            try want.ldrRegMem(.r0, .r1, 8);
+            try want.strRegMem(.r0, .fp, -24);
+            try want.ldrRegMem(.r0, .r1, 12);
+            try want.strRegMem(.r0, .fp, -20);
+        }
+    }.build);
+}
+
+test "arm32 sizes a zero-sized sublist from saturated U64 counts" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const free_before = cg.codegen.free_general;
+    _ = try cg.emitZstSublist(-64, -48, -40);
+    try std.testing.expectEqual(free_before, cg.codegen.free_general);
+
+    // min(len, len -| start) from the length word and both counts.
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    try want.ldrRegMem(.r0, .fp, -64 + 4);
+    for ([_]arm32.GeneralReg{ .r1, .r2 }, [_]i32{ -48, -40 }) |count, offset| {
+        try want.ldrRegMem(count, .fp, offset);
+        try want.ldrRegMem(.r4, .fp, offset + 4);
+        try want.cmpRegModImm(.r4, arm32.ModImm.of(0));
+        try want.mvnRegModImmCond(.ne, count, arm32.ModImm.of(0));
+    }
+    for ([_][3]arm32.GeneralReg{ .{ .r0, .r0, .r1 }, .{ .r3, .r0, .r2 }, .{ .r0, .r0, .r3 } }) |sub| {
+        try want.subsRegRegReg(sub[0], sub[1], sub[2]);
+        try want.movRegModImmCond(.lo, sub[0], arm32.ModImm.of(0));
+    }
+    try std.testing.expect(std.mem.startsWith(u8, cg.codegen.getCode(), want.buf.items));
+}
+
+test "arm32 copies 8, 16 and 24-byte values with every byte loaded before any is stored" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    var other: std.ArrayList(usize) = .empty;
+    defer other.deinit(allocator);
+    var done: std.ArrayList(usize) = .empty;
+    defer done.deinit(allocator);
+    const free_float_before = cg.codegen.free_float;
+    const free_general_before = cg.codegen.free_general;
+    // size, src, dst, scratch
+    try cg.emitSizedCopy(.r5, .r6, .r7, .r8, &other, &done);
+    try std.testing.expectEqual(free_float_before, cg.codegen.free_float);
+    try std.testing.expectEqual(free_general_before, cg.codegen.free_general);
+
+    const code = cg.codegen.getCode();
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    // 8 bytes: two words through `size` and `scratch`.
+    try want.ldrRegMem(.r5, .r6, 0);
+    try want.ldrRegMem(.r8, .r6, 4);
+    try want.strRegMem(.r5, .r7, 0);
+    try want.strRegMem(.r8, .r7, 4);
+    try std.testing.expect(std.mem.find(u8, code, want.buf.items) != null);
+    // 16 bytes: one vector register, which takes any alignment.
+    want.buf.clearRetainingCapacity();
+    try want.vld1Q(.q0, .r6);
+    try want.vst1Q(.q0, .r7);
+    try std.testing.expect(std.mem.find(u8, code, want.buf.items) != null);
+    // 24 bytes: a vector register and two words.
+    want.buf.clearRetainingCapacity();
+    try want.vld1Q(.q0, .r6);
+    try want.ldrRegMem(.r5, .r6, 16);
+    try want.ldrRegMem(.r8, .r6, 20);
+    try want.vst1Q(.q0, .r7);
+    try want.strRegMem(.r5, .r7, 16);
+    try want.strRegMem(.r8, .r7, 20);
+    try std.testing.expect(std.mem.find(u8, code, want.buf.items) != null);
+}
+
 test "arm32 reads and writes discriminants of every size" {
     // Reads from memory load only the discriminant's bytes, and only the low
     // word of 8. Values in registers and constants are cut down to its size.
@@ -27650,6 +28084,172 @@ test "arm32 reads only the 1-byte discriminant of a 2-byte boxed tag union" {
     defer want.deinit();
     try want.ldrRegMem(.r0, .fp, -32);
     try want.ldrbRegMem(.r1, .r0, 1);
+    try std.testing.expectEqualSlices(u8, want.buf.items, cg.codegen.getCode());
+}
+
+test "arm32 reference-count helpers read only a tag union's discriminant bytes" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    // A string variant and an empty one: a 1-byte discriminant after the
+    // string's 12 bytes, at the end of the value.
+    const union_layout = try layout_store.putTagUnion(&.{ .str, .zst });
+    const union_data = layout_store.getTagUnionData(layout_store.getLayout(union_layout).getTagUnion().idx);
+    try std.testing.expectEqual(1, union_data.discriminant_size);
+
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const free_before = cg.codegen.free_general;
+    try cg.generateBuiltinInternalRcHelperBody(.{ .key = .{ .op = .decref, .layout_idx = union_layout }, .atomicity = .single_thread }, -16, null);
+    try std.testing.expectEqual(free_before, cg.codegen.free_general);
+
+    // The string variant's check: its byte, compared with variant 0, then a
+    // forward BNE past its helper call.
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    try want.ldrRegMem(.r0, .fp, -16);
+    try want.ldrbRegMem(.r1, .r0, @intCast(union_data.discriminant_offset.get(.u32)));
+    try want.cmpRegModImm(.r1, arm32.ModImm.of(0));
+    const code = cg.codegen.getCode();
+    try std.testing.expect(std.mem.startsWith(u8, code, want.buf.items));
+    const branch = std.mem.readInt(u32, code[want.buf.items.len..][0..4], .little);
+    try std.testing.expectEqual(@as(u32, 0x1A), branch >> 24);
+}
+
+test "arm32 lowers the stack pointer for a dynamic region and releases nothing" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const free_before = cg.codegen.free_general;
+    try cg.generateDynFrameAlloc();
+    try std.testing.expectEqual(free_before, cg.codegen.free_general);
+    try std.testing.expect(cg.proc_has_dyn_region);
+    const code_len = cg.codegen.getCode().len;
+    // The epilogue sets sp from fp, so a release emits nothing.
+    try cg.emitReleaseDynRegion();
+    try std.testing.expectEqual(code_len, cg.codegen.getCode().len);
+
+    // After the page-probe loop: sp -= total, touch the new top, and take
+    // its address as the region's base.
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    try want.subRegRegReg(.sp, .sp, .r0);
+    try want.ldrRegMem(.r2, .sp, 0);
+    try want.movRegReg(.r0, .sp);
+    try std.testing.expect(std.mem.endsWith(u8, cg.codegen.getCode(), want.buf.items));
+}
+
+test "arm32 reference-count helpers get the shared arm32 frame" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const stack_offset_before = cg.codegen.stack_offset;
+    const start = try cg.compileRcHelperCallable(.{ .key = .{ .op = .incref, .layout_idx = .str }, .atomicity = .single_thread });
+    try std.testing.expectEqual(stack_offset_before, cg.codegen.stack_offset);
+
+    // The pointer and count slots are the helper's 16 bytes of locals.
+    var want = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer want.deinit();
+    want.codegen.stack_offset = Arm32CodeGen.arm32_initial_stack_offset - 16;
+    try std.testing.expectEqual(16, want.arm32FrameLocals());
+    _ = try want.emitArm32Prologue(16, false);
+    const code = cg.codegen.getCode();
+    try std.testing.expect(std.mem.startsWith(u8, code[start..], want.codegen.getCode()));
+
+    // The epilogue restores sp from fp and returns.
+    var epilogue = Arm32CodeGen.EmitType.init(allocator);
+    defer epilogue.deinit();
+    try epilogue.movRegReg(.sp, .fp);
+    try epilogue.pop(arm32.GeneralReg.fp.listBit() | arm32.GeneralReg.pc.listBit());
+    try std.testing.expect(std.mem.find(u8, code[start..], epilogue.buf.items) != null);
+}
+
+test "arm32 places internal call arguments one word at a time, and never back in a register" {
+    const Placer = Arm32CodeGen.ArgPlacer;
+    // Four registers, then 4-byte words of the block.
+    var placer: Placer = .init(false);
+    for (0..4) |reg| try std.testing.expectEqual(Placer.Spot{ .regs = @intCast(reg) }, placer.next(1, false));
+    try std.testing.expectEqual(Placer.Spot{ .stack = 0 }, placer.next(1, false));
+    try std.testing.expectEqual(Placer.Spot{ .stack = 4 }, placer.next(2, false));
+    try std.testing.expectEqual(Placer.Spot{ .stack = 12 }, placer.next(1, false));
+    try std.testing.expectEqual(16, placer.stack_bytes);
+
+    // After a hidden return pointer, an argument that does not fit goes on
+    // the stack, and so does every one after it. arm32 pairs no registers.
+    placer = .init(true);
+    try std.testing.expectEqual(Placer.Spot{ .regs = 1 }, placer.next(2, true));
+    try std.testing.expectEqual(Placer.Spot{ .stack = 0 }, placer.next(2, false));
+    try std.testing.expectEqual(Placer.Spot{ .stack = 8 }, placer.next(1, false));
+    try std.testing.expectEqual(12, placer.stack_bytes);
+}
+
+test "arm32 tail call restores registers, pushes fp and lr, then moves the block" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const local = try addLocal(&store, .zst);
+    const target = try addNoArgProc(&store, try store.addCFStmt(.{ .ret = .{ .value = local } }, .test_fixture), .zst);
+    const proc: Arm32CodeGen.CompiledProc = .{ .id = target, .code_start = .none, .code_end = 0, .name = store.getProcSpec(target).name, .args = .empty() };
+    // An 8-byte own block, a 16-byte callee block staged at fp - 40.
+    try cg.emitArm32TailExit(proc, 8, 16, -40, -8);
+    try std.testing.expectEqualSlices(usize, &.{0}, cg.tail_exit_patches.items);
+    try std.testing.expectEqual(1, cg.pending_proc_addrs.items.len);
+    try std.testing.expectEqual(target, cg.pending_proc_addrs.items[0].target_proc);
+
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    const fp_lr = arm32.GeneralReg.fp.listBit() | arm32.GeneralReg.lr.listBit();
+    try want.bl(0);
+    try want.ldrRegMem(.r12, .fp, 0);
+    try want.ldrRegMem(.lr, .fp, 4);
+    try want.push(arm32.GeneralReg.r12.listBit() | arm32.GeneralReg.lr.listBit());
+    // From the top down, into the block that starts at fp + 8 - 8.
+    for ([_]i32{ 12, 8, 4, 0 }) |offset| {
+        try want.ldrRegMem(.r12, .fp, -40 + offset);
+        try want.strRegMem(.r12, .fp, offset);
+    }
+    try want.addRegRegModImm(.r12, .fp, arm32.ModImm.of(0));
+    try want.pop(fp_lr);
+    try want.movRegReg(.sp, .r12);
+    _ = try want.pcRelAddress(.r12);
+    try want.bxReg(.r12);
+    try std.testing.expectEqualSlices(u8, want.buf.items, cg.codegen.getCode());
+}
+
+test "arm32 tail call with no stack arguments leaves as an epilogue does" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const local = try addLocal(&store, .zst);
+    const target = try addNoArgProc(&store, try store.addCFStmt(.{ .ret = .{ .value = local } }, .test_fixture), .zst);
+    const proc: Arm32CodeGen.CompiledProc = .{ .id = target, .code_start = .none, .code_end = 0, .name = store.getProcSpec(target).name, .args = .empty() };
+    try cg.emitArm32TailExit(proc, 0, 0, 0, 0);
+
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    try want.bl(0);
+    try want.movRegReg(.sp, .fp);
+    try want.pop(arm32.GeneralReg.fp.listBit() | arm32.GeneralReg.lr.listBit());
+    _ = try want.pcRelAddress(.r12);
+    try want.bxReg(.r12);
     try std.testing.expectEqualSlices(u8, want.buf.items, cg.codegen.getCode());
 }
 
@@ -29908,6 +30508,102 @@ test "arm32 passes a float's bits to float-to-string as 64 bits" {
             }
         }.build);
     }
+}
+
+test "arm32 reads a string's byte at a U64 index through a builtin" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    const builtin_fn = LowLevelBuiltins.strOp(.str_get_utf8_byte_unsafe);
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const loc = try cg.callStr1U64ToByte(-32, -48, builtin_fn);
+    try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .general_reg = .r0 }, loc);
+
+    var want = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer want.deinit();
+    {
+        var builder = try Arm32CodeGen.Builder.init(&want.codegen.emit, &want.codegen.stack_offset);
+        defer builder.deinit();
+        try builder.addStrBytesLenCapMemArgs(.fp, -32);
+        try builder.addMemArgWide64(.fp, -48);
+        try want.callBuiltin(&builder, builtin_fn);
+    }
+    // The callee zero-extends the byte, so it needs no mask.
+    try want.codegen.emit.movRegReg(.r0, .r0);
+    try std.testing.expectEqualSlices(u8, want.codegen.getCode(), cg.codegen.getCode());
+}
+
+test "arm32 keeps both words of a string's UTF-8 byte count" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    const builtin_fn = LowLevelBuiltins.strOp(.str_count_utf8_bytes);
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    const loc = try cg.callStr1ToScalar(-32, builtin_fn);
+
+    var want = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer want.deinit();
+    {
+        var builder = try Arm32CodeGen.Builder.init(&want.codegen.emit, &want.codegen.stack_offset);
+        defer builder.deinit();
+        try builder.addStrBytesLenCapMemArgs(.fp, -32);
+        try want.callBuiltin(&builder, builtin_fn);
+    }
+    const slot = want.codegen.allocStackSlot(8);
+    try want.codegen.emit.strRegMem(.r0, .fp, slot);
+    try want.codegen.emit.strRegMem(.r1, .fp, slot + 4);
+    try std.testing.expectEqualSlices(u8, want.codegen.getCode(), cg.codegen.getCode());
+    try std.testing.expectEqual(Arm32CodeGen.ValueLocation{ .stack = .{ .offset = slot, .size = .qword, .layout_idx = .u64 } }, loc);
+}
+
+test "arm32 skips a small string's reference count by the sign of its length word" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    try cg.emitBuiltinInternalRcHelperStr(LowLevelBuiltins.rcHelper(.data_ptr_incref, .single_thread), BuiltinFn.incref_data_ptr_single_thread.wrapperAddress(), -16, -24);
+
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    try want.ldrRegMem(.r0, .fp, -16);
+    try want.ldrRegMem(.r1, .r0, @intCast(RocStr.targetFieldOffset(.length, 4)));
+    try want.cmpRegModImm(.r1, arm32.ModImm.of(0));
+    const code = cg.codegen.getCode();
+    try std.testing.expect(std.mem.startsWith(u8, code, want.buf.items));
+    // Then a forward BMI past the call.
+    const branch = std.mem.readInt(u32, code[want.buf.items.len..][0..4], .little);
+    try std.testing.expectEqual(@as(u32, 0x4A), branch >> 24);
+}
+
+test "arm32 writes a small string literal one word at a time" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    const backing = try store.insertString("hi");
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    _ = try cg.generateStrLiteral(.{ .backing = backing, .offset = 0, .len = 2 });
+
+    // "hi", then the small-string flag and length in the last byte.
+    var want = Arm32CodeGen.EmitType.init(allocator);
+    defer want.deinit();
+    const slot = firstArm32Slot(12);
+    for ([_]u32{ 0x0000_6968, 0, 0x8200_0000 }, 0..) |bits, i| {
+        try want.movRegImm32(.r0, bits);
+        try want.strRegMem(.r0, .fp, slot + @as(i32, @intCast(i * 4)));
+    }
+    try std.testing.expectEqualSlices(u8, want.buf.items, cg.codegen.getCode());
 }
 
 test "arm32 parses numbers with word-sized string and offset arguments" {
