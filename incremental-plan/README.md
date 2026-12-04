@@ -984,3 +984,17 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   fit gives. It is fork PR 23, `fix/zero-sized-list-length`, on top of
   upstream `main` at `4962c6b3f1`. The fork's `main` was fast-forwarded
   to that commit. Part 13 must follow the same limit on arm32: 2^31 - 1.
+- 2026-12-05: **part 13 is fork PR 25**, on top of PR 24. Commit 1,
+  `7d74c9d3f9`, has list counts, copies and collection builtins. Commit
+  2, `a1b932e888`, has the shared arm32 frames, dynamic stack space,
+  `ArgPlacer` and the tail-call exit (D8). Part 13 is +1,012/−271. Each
+  commit passed the check list, `zig fmt`, the `source` shard and its
+  oracle against its parent. Commit 2's tests caught 8 of 8 deliberate
+  mistakes. Part 13's `linux-core` was still running when the PR opened.
+  A search of the whole stack found four of our labels in code and
+  messages ("part 4's CPU floor" in `elf.zig`, "upstream issue 13648" in
+  a comment and a message, "upstream's shared" in a message). The 31
+  commits from "Write arm32 objects as ELF32" up were rebuilt with only
+  those lines changed, and the 9 branches from `arm32/elf32-objects` up
+  were force-pushed with leases. A first probe for part 14 is in
+  `rfcs/part-08-14-wide-values/part-14-probe.md`.

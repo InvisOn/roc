@@ -1,12 +1,13 @@
 # Part 13: collections, reference counting and dynamic values
 
-- **Status:** Draft (2026-12-02). D1 to D7 decided (2026-12-02), D7's
-  size measured and D8 decided (2026-12-03).
+- **Status:** Implemented (2026-12-05). D1 to D7 decided (2026-12-02),
+  D7's size measured and D8 decided (2026-12-03).
 - **Scope:** Step
 - **Plan row:** 13, collections, reference counting and dynamic values
-- **Branch:** `arm32/collections`. The first commit, `88f4925ded`, is
-  pushed (2026-12-03).
-- **Fork PR:** not open yet. It goes on top of part 12's PR 24.
+- **Branch:** `arm32/collections`, two commits: `7d74c9d3f9` and
+  `a1b932e888` (2026-12-05). The first was `88f4925ded` before the label
+  cleanup.
+- **Fork PR:** 25, on top of part 12's PR 24 (2026-12-05).
 - **Parent:** `wide-values-rfc.md`
 - **Base:** part 12's head, `720b9f88eb`
 
@@ -246,7 +247,7 @@ the argument block over its own, and jumps.
    - **Benefit:** one place that knows arm32's internal convention, so a
      tail call cannot place an argument differently. Stack words are 4
      bytes, values passed by pointer are copied into the new block
-     (part 8's D4), and the jump is a `B`.
+     (part 8's D4), and the jump is a `BX` through r12.
    - **Cost:** the internal call's placement must be split out first,
      which changes code part 8 wrote.
 2. **Write tail-call placement for arm32 beside the others.**
@@ -325,12 +326,13 @@ the caller's `fp` and `lr`, and jump.
    1. Load the register arguments into r0 to r3.
    2. `BL` to a restore routine that part 14 emits once after the body.
       It restores the used callee-saved registers and returns.
-   3. Copy the saved `fp` and `lr` from `[fp]` and `[fp, #4]` to just
-      below `sp`.
+   3. Push the saved `fp` and `lr`, read from `[fp]` and `[fp, #4]`.
+      Pushing moves `sp` down first, so a signal handler cannot overwrite
+      them.
    4. Copy the staged argument block into place from the top down,
       through r12.
    5. Set r12 to the new `sp`, `fp + 8` plus the change in block size,
-      then load `fp` and `lr` from the copied words.
+      then pop `fp` and `lr`.
    6. `mov sp, r12`, load the target's address into r12 and `BX r12`.
    - **Benefit:** it uses only r12 and `lr`, which are free at that
      point, and keeps part 6's frame. The block never reaches below
