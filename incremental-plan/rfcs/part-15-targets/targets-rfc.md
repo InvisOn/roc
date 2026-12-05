@@ -349,7 +349,8 @@ commit shows each once it adds them.
 
 ## Outcome
 
-In progress on branch `arm32/targets`. Found while implementing:
+Pushed as `arm32/targets` (`6e4bc02a51`, six commits) and opened as fork
+PR 27 on 2026-12-05, stacked on part 14. Found while implementing:
 
 - **The default platform has no arm entry code**
   (`LinuxArch` in `src/default_platform/linux_runtime.zig`), so arm32
@@ -392,3 +393,14 @@ In progress on branch `arm32/targets`. Found while implementing:
   runs under `qemu-arm-static -cpu cortex-a9` with the same output as
   x64musl; arm32linux builds; all 150 `fx` cases cross-build; 62 of 62
   linked runs pass on cortex-a9.
+- **Review (2026-12-05).** A review of the six commits found no
+  correctness bug. It fixed two wrong comments, one message claim and some
+  wrapping, and changed `--cross-opt` so the runner always passes `--opt`
+  (speed by default) rather than restating `roc build`'s default. The ABI
+  shape test and `Host.get_greeting!` were built for arm32musl and run
+  under `qemu-arm-static -cpu cortex-a9`, and both print what they should.
+- **For the testing plan:** CI's arm32 lane builds the `fx` cases but runs
+  none of them, so the ABI shape test runs on arm32 only by hand. Running
+  `fx` cases under qemu in CI needs a runner option to run cross builds.
+  The interpreter link fix ran only on Linux here; the PR's CI covers macOS
+  and Windows.

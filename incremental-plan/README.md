@@ -84,14 +84,14 @@ stay out of upstream. They will change as upstream moves.
 | 12 | Hashing, call results and entry points | dev backend: shared driver | 1,000 | no | [11–12](rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` |
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | 1,012 | no | [13](rfcs/part-08-14-wide-values/part-13-collections-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` |
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
-| 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | not measured yet | no | [15](rfcs/part-15-targets/targets-rfc.md) | not yet | `arm32/targets` (local, in progress) |
+| 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | not measured yet | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
 | 16 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | not yet | `arm32/host` |
 | 17 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
 | 18 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
-work.** Part 15 is in progress, and parts 16 to 18 are not started. Part 17 may need several PRs. If it
+work.** Parts 16 to 18 are not started. Part 17 may need several PRs. If it
 does, each one gets its own plain number. The last Progress entry maps
 the old numbers to these. Entries above it use the numbers of their time.
 

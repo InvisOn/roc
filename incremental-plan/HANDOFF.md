@@ -158,7 +158,7 @@ head `7a684b27af` is what upstream merged.
 | 12 | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` | `4203edf3c9` |
 | 13 | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` | `a1b932e888` |
 | 14 | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` | `160d3be284` |
-| 15 | not yet | `arm32/targets` (local, uncommitted) | none |
+| 15 | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` | `6e4bc02a51` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
@@ -167,35 +167,19 @@ Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 Each part's RFC is in `rfcs/`; the README's sequence table links them, and
 its Progress section records what each part's checks found.
 
-## Next: part 15
+## Next: part 16
 
-Work in `.workspaces/arm32-targets`. The RFC is
-`rfcs/part-15-targets/targets-rfc.md`, with D1 to D7 accepted. The branch
-starts from an earlier part 14 head (`c251339b4f`) and needs a rebase
-onto `160d3be284`.
+Part 15 is fork PR 27 (`arm32/targets`, six commits on `160d3be284`).
+Its RFC, `rfcs/part-15-targets/targets-rfc.md`, records what the first
+real arm32 builds found and one item for the testing plan: CI builds the
+arm32 `fx` cases but runs none of them.
 
-Done and checked, all uncommitted:
+Part 16 is arm32 as a host, running generated code in-process (README,
+"16. arm32 as a host"). It needs its RFC first, made from
+`templates/rfc.md`, in `rfcs/part-16-host/`, branched from `arm32/targets`.
 
-- the arm32 CPU floor in `RocTarget.cpuContract` (D1)
-- the runtime files from a build tool that reads Zig's link line (D2)
-- arm32musl and arm32linux targets, platform entries for `int` and `fx`,
-  and the glibc stub's arm bodies (D3, D4)
-- the runner's `--cross-opt` (D6) and the optional CI lane (D5)
-- the `fx` ABI shape test, with `Host.get_greeting!`'s ABI boundary in C
-  (D7)
-- three fixes the first real builds needed: the dev backend's frame
-  marker on 32-bit targets, Boxy in the linked tests, and hosted symbols
-  rooted in the interpreter link
-
-Results: the `int` app runs under `qemu-arm-static -cpu cortex-a9` with
-the x64musl output, all 150 `fx` cases cross-build, the linked tests pass
-62 of 62 runs, and the native `platforms` suite passes 350 of 350.
-
-Left: the unit tests and the check list, the rebase, splitting into
-commits, the review, then the fork PR on top of #26.
-
-After part 15: parts 16 (host), 17 (SIMD) and 18 (docs and the required
-lane), then the testing plan with Pi 3 and Pi 5 runs.
+After part 16: parts 17 (SIMD) and 18 (docs and the required lane), then
+the testing plan with Pi 3 and Pi 5 runs.
 
 ## Open decisions
 
