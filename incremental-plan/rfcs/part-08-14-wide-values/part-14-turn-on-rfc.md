@@ -373,10 +373,19 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
 
 ## Outcome
 
-In progress. Two review agents checked commits 1 and 2; their notes are
+Pushed as `arm32/turn-on` (160d3be284) and opened as fork PR 26 on
+2026-12-05, stacked on part 13. Two review agents checked commits 1 and 2; their notes are
 `part-14-review-commit-1.md` and `part-14-review-commit-2.md`. Every
 recommended fix was taken: the wrapper reach check (D2), the size check
 on every path, no vector refusal without roots, the trap described only
 from commit 2, the vector mark kept on re-extraction, byte tests for the
 trap, masked compares and C ABI calls, and exhaustive ISA switches in
 every arm32 helper, including the three part 13 added.
+
+A final review of the three commits (2026-12-05) found no correctness
+bug. Two wording and layout fixes were taken: commit 1 no longer
+mentions traps, which arrive in commit 2, and `hotReloadCapturePrefix`
+moved below the declarations in `src/backend/dev/mod.zig`. One item is
+left for the testing plan: the two-word masked compare
+(`emitMaskedCondCompare` on a pair) has exact byte tests but no linked
+case, because no Roc program known yet reaches it.
