@@ -429,6 +429,13 @@ replace those too, as a separate proposal, if the maintainers want it.
 
 ### 16. arm32 as a host
 
+RFC: `rfcs/part-16-host/host-rfc.md`, all eight decisions accepted
+(2026-12-06). Three PRs: the arm32 C ABI in the LLVM run shim (D8);
+the runtime pieces (setjmp/longjmp, the evaluation stack, the
+interpreter's trampoline, the splice stub, wasm off on 32-bit hosts, the
+eval runner under qemu); and the switch to native evaluation, which
+lands after part 17 (D1).
+
 `HostSplice.zig`, `ExecutableMemory.zig`, the instruction cache flush, and
 the eval glue, so the compiler can run arm32 code it just generated.
 
@@ -459,6 +466,17 @@ arm32 (N-126, see `rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md`).
 
 `src/backend/dev/arm32/DESIGN.md`, `GUIDE.md`, `TOOLS.md`, trimmed to what
 upstream wants to keep, and the CI lane made required.
+
+### After 18: possible later items
+
+Not planned; noted so they are not lost.
+
+- **Unit images for arm32** (noted 2026-12-06, part 16's D6): faster dev
+  links on a Pi.
+- **`--opt=speed` for arm32** (noted 2026-12-06): the LLVM backend
+  refuses 32-bit targets today. Part 16's D8 gives the LLVM run shim
+  arm32's data layout and C ABI, which this would reuse. Start with a
+  spike that lifts the refusal and sees what breaks.
 
 ### After 18: a testing plan
 

@@ -1,6 +1,6 @@
 # Part 16: arm32 as a host
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Scope:** Branch
 - **Plan row:** 16 arm32 as a host (running code in-process)
 - **Branch:** `arm32/host` (not created yet)
@@ -87,8 +87,8 @@ values, so `roc check` evaluates them at compile time.
    - arm32: the same report, exit 1, 12 s.
 2. `depth = |n| if n == 0 0 else 1 + depth(n - 1)`,
    `answer = depth(10_000_000)`, with `roc check --no-cache`:
-   - x86_64: the same report, message "This Roc program overflowed its
-     stack memory".
+   - x86_64: the same compile-time crash report as 1, message "This Roc
+     program overflowed its stack memory".
    - arm32: "Segmentation fault (SIGSEGV) in the Roc compiler", work in
      progress `interpret proc 5`, exit 139, after 100 s.
 3. `x = |n| n + 250.U8`, `answer = x(10.U8)`, and
@@ -161,7 +161,7 @@ values, so `roc check` evaluates them at compile time.
    for a program because it reaches SIMD; the choice of evaluator must
    be a fixed property of the host, not of the program.
 3. Review size: about 850 to 1250 lines with tests, across three PRs.
-4. Plan order: parts 16, 17 and 18 come after part 15; this RFC may ask
+4. Plan order: parts 16, 17 and 18 come after part 15; this RFC asks
    for 17 to come before 16's last commit.
 
 ### Alternatives considered
@@ -176,7 +176,7 @@ values, so `roc check` evaluates them at compile time.
 
 ### D1. Order: the in-process switch and SIMD
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - Today an arm32 host evaluates with the interpreter. Turning on
     `isa.host` switches compile-time evaluation, the REPL and `roc test`
@@ -216,7 +216,7 @@ values, so `roc check` evaluates them at compile time.
 
 ### D2. Crash recovery on arm32 Linux
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - `sljmp` (setjmp and longjmp) lets the compiler jump back out of a
     Roc crash and report it. It exists on Linux for x86_64 and aarch64
@@ -243,7 +243,7 @@ values, so `roc check` evaluates them at compile time.
 
 ### D3. The evaluation stack on arm32
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - Evaluation runs on its own stack with a guard region at the end, so
     deep recursion is caught and reported as a stack overflow.
@@ -267,7 +267,7 @@ values, so `roc check` evaluates them at compile time.
 
 ### D4. The wasm eval backend on 32-bit hosts
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - `roc test` can also run code with a wasm interpreter, bytebox.
   - bytebox reserves a wasm module's whole memory up front. For Roc's
@@ -289,7 +289,7 @@ values, so `roc check` evaluates them at compile time.
 
 ### D5. How the eval corpus runs on arm32
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - The plan says the eval corpus, the test programs for evaluation,
     runs on arm32 in CI from this part.
@@ -302,6 +302,9 @@ values, so `roc check` evaluates them at compile time.
        interpreter now, and with the dev backend after the switch.
      - Cost: an arm32 build of the runner; the 32-bit process must fit
        each case in memory; about 30 to 60 minutes of qemu time in CI.
+       A Debug runner for arm32 does not link (LLD: "InputSection too
+       large for range extension thunk", HANDOFF "Open decisions"), so
+       the lane builds it ReleaseSafe, as fold step 7 did.
      - Benefit: tests the in-process path this part adds, on arm32.
   2. **Compile on x86_64, run only the result on arm32.**
      - What: as the linked tests do today.
@@ -315,7 +318,7 @@ values, so `roc check` evaluates them at compile time.
 
 ### D6. The splice stub and the image loader
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - Native code run in-process calls some of the compiler's own
     functions through small jump stubs (`HostSplice.writeStub`). The
@@ -337,10 +340,12 @@ values, so `roc check` evaluates them at compile time.
 - **Recommendation:** Alternative 1.
 - **Consequences:** an arm32 host links its dev builds without unit
   images, as part 15 does.
+- **Later:** unit images for arm32 (alternative 2) would make dev links
+  faster on a Pi. Noted as a possible item after part 18, not planned.
 
 ### D7. Hosted calls from the interpreter on arm32
 
-- **Status:** Proposed
+- **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
   - When the interpreter calls a platform's hosted function, such as
     `Stdout.line!`, it must pass the arguments the way C expects.
@@ -436,6 +441,9 @@ values, so `roc check` evaluates them at compile time.
 - **How we'd notice:** the arm32 eval runner or `roc` under qemu fails
   with `OutOfMemory` on large cases.
 - **Mitigation:** measure peak memory per shard; keep shards small.
+  Measured so far, the arm32 `roc` under qemu peaked at 1.1 GB for the
+  deep recursion (breakage 2), 0.95 GB for the dev run (breakage 5) and
+  0.49 GB for `roc build` (breakage 7).
   Building `roc` for arm32 itself needs about 15 GB on the build machine
   (breakages above), so the CI lane builds with a job limit.
 - **If it happens:** record the cases, and look at the compiler's

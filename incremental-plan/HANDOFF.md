@@ -175,8 +175,12 @@ real arm32 builds found and one item for the testing plan: CI builds the
 arm32 `fx` cases but runs none of them.
 
 Part 16 is arm32 as a host, running generated code in-process (README,
-"16. arm32 as a host"). It needs its RFC first, made from
-`templates/rfc.md`, in `rfcs/part-16-host/`, branched from `arm32/targets`.
+"16. arm32 as a host"). Its RFC, `rfcs/part-16-host/host-rfc.md`, has
+all eight decisions accepted (2026-12-06). Work starts with D8, the arm32
+C ABI in the LLVM run shim, as its own PR branched from `arm32/targets`.
+A spike worktree, `.workspaces/arm32-p16-spike`, holds its first line
+(the data layout). Building `roc` for arm32 needs about 15 GB: build
+only the `roc` step with `-j3` inside a memory-capped systemd unit.
 
 After part 16: parts 17 (SIMD) and 18 (docs and the required lane), then
 the testing plan with Pi 3 and Pi 5 runs.
