@@ -249,6 +249,16 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   them there, before any composition. A unit over the limit would hit the
   `branchOffset` invariant first, so the unit compile checks its own size
   too and returns `CodeTooLarge`.
+- **Entrypoint wrappers (found in the commit review, 2026-12-05).** The
+  whole-program compile and a unit's own compile add their entrypoint
+  wrappers after the checked code, and each wrapper's call to its
+  procedure is encoded at once. So the wrapper checks that its call
+  reaches, before encoding it and again after its prologue moves it
+  (`LirCodeGen.EntrypointError`), and both compiles check the size again
+  after the last wrapper. Composition's wrappers are excerpts, so its one
+  sum counts them. The size check also runs when every procedure is
+  kept; only the vector refusal is skipped then, and in a composition
+  with no roots.
 
 ### D3. How a `switch` compares a condition wider than a word
 
@@ -276,6 +286,11 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   `U64` condition with mask 8 (`tag_case_fusion.zig` line 1848). Byte
   tests cover a 4-byte condition, and an 8-byte one with a low and with
   a high mask. 64-bit targets keep today's bytes.
+- **Change (2026-12-05, commit review):** a pair's low word is also
+  skipped when only the high word has mask bits, and its high compare is
+  then unconditional. The unit image kinds for arm32 references and the
+  format bump are left for the part that builds arm32 unit images, since
+  no path reaches them now (saved as `arm32-unit-image-kinds.patch`).
 
 ### D4. What the linked tests look like
 
@@ -301,6 +316,18 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
 - **Consequences:** the cases cover each row of part 8's step 6 table,
   the C-call shapes, tail calls with and without stack arguments, a
   dynamic region, and 8-byte switches.
+- **Change (2026-12-05): cases are small Roc programs.** The table's rows
+  are lists, strings, boxes, closures and slices, which need a RocOps and
+  the builtins; hand-built LIR for them would pass 1,500 lines. The tool
+  checks and lowers each case with the eval helpers for `arm32musl`,
+  compiles it with `ObjectFileCompiler`, links it with a C host (its
+  RocOps) and an arm32 builtins object, runs it under qemu and compares
+  its output. A hand-built LIR case is added only for a shape Roc source
+  cannot force. The linked tests stay in commit 3 (D5), past 900 lines.
+- **First result (2026-12-05):** 29 cases, all passing. They found one
+  bug: `List.map`'s list operations loaded their checked U64 index into
+  one 4-byte register. They now read its low word, as `list_get_unsafe`
+  already did.
 
 ### D5. Whether part 14 is split
 
@@ -346,4 +373,10 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
 
 ## Outcome
 
-Not started.
+In progress. Two review agents checked commits 1 and 2; their notes are
+`part-14-review-commit-1.md` and `part-14-review-commit-2.md`. Every
+recommended fix was taken: the wrapper reach check (D2), the size check
+on every path, no vector refusal without roots, the trap described only
+from commit 2, the vector mark kept on re-extraction, byte tests for the
+trap, masked compares and C ABI calls, and exhaustive ISA switches in
+every arm32 helper, including the three part 13 added.
