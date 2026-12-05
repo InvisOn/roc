@@ -77,17 +77,29 @@ found most of the problems below.
 
 ### Breakages you can run
 
-From `/home/aj/repos/roc_arm32/.workspaces/arm32-collections` at
-`a1b932e888`, after `zig build roc`:
+At `a1b932e888`, after `zig build roc`, with a `hello.roc` that calls
+`echo!`:
 
     ./zig-out/bin/roc build --target=arm32musl --opt=dev hello.roc
 
-The CLI stops at `src/cli/main.zig` line 12428 with "The native object
-backend does not support the 'arm' architecture." The right result is an
-arm32 object (and, once part 15 adds platforms, an executable).
+Run on 2026-12-05. The same file builds and prints "Hello, World!" for
+the machine's own target. For arm32 the CLI stops before the backend:
 
-The output above is from reading the code. It will be run once the
-`linux-core` run for part 13 finishes and the machine is free.
+    ── ✗ unsupported target ──────────────────────────────────────
+
+    The platform at .../.roc_echo_platform/main.roc does not support
+    the arm32musl target.
+
+    Supported targets:
+      - x64musl
+      - arm64musl
+      ...
+
+No platform in the repository lists `arm32musl`, so `roc build` cannot
+reach the backend until part 15 adds the targets. Behind that check, the
+CLI would stop at `src/cli/main.zig` line 12435 with "The native object
+backend does not support the 'arm' architecture." (from reading the code).
+Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
 
 ## What this enables
 
@@ -143,7 +155,7 @@ The output above is from reading the code. It will be run once the
 
 ### D1. How a program that uses SIMD is refused on arm32
 
-- **Status:** Accepted (2026-12-05, alternative 1)
+- **Status:** Accepted (2026-12-05, alternative 4, replacing alternative 1)
 - **Context:** vector layouts are always in the layout store (they are
   primitives), so the store alone cannot tell. A vector reaches the
   driver through a local's layout, possibly nested in a struct or tag
@@ -164,11 +176,46 @@ The output above is from reading the code. It will be run once the
      every target.
   3. **Check SIMD operations only.** Implications: misses a vector that
      is only copied, passed or returned (N-126).
-- **Recommendation:** Alternative 1.
-- **Consequences:** the walk must cover nested layouts; a test returns a
-  vector and gets the error (N-126). Where the comptime lines go (each
-  function, or the few entry points that reach the rest) is measured
-  while writing.
+  4. **Refuse when the composed program reaches a SIMD procedure.** On
+     arm32, a procedure with a local that is or holds a vector compiles
+     to a trap, and its excerpt is marked `holds_vector`, which unit
+     pieces encode. `composeObject` already keeps only what the roots
+     reach; when that includes a marked excerpt, it returns
+     `CompilationError.UnsupportedSimd`. The comptime guard of
+     alternative 1 stays. Implications: exact, `Str.from_utf16` included;
+     the unit pieces format changes (version 9).
+  5. **A crash body.** Each such procedure crashes at run time with a
+     message. Implications: about 60 lines, but the refusal comes at run
+     time, so a program calling `Str.from_utf16` builds and then crashes.
+  6. **Write SIMD for arm32 now.** Implications: part 17's work, pulled
+     into part 14.
+- **Recommendation:** Alternative 4.
+- **Why alternative 1 was replaced:** found while writing it. The Builtin
+  unit is built for the target with every procedure kept, the SIMD types'
+  procedures among them, so alternative 1's walk would refuse every
+  program. And `Str.from_utf16` and `Str.from_utf32` use `U16x8` and
+  `U32x4` inside, with no vector in their signatures, so a walk over the
+  program's own code would miss them.
+- **Consequences:** the walk covers nested layouts. All SIMD arms of
+  `generateLowLevel` move to one function behind one comptime guard,
+  which proves that none of them is compiled for arm32. The rule is
+  written in design.md, "arm32 Limits".
+- **The whole-program compile (decided 2026-12-05, 2a).** A dev build
+  with `--specialization-strategy=lss` uses `compileToObjectFile`, not
+  composition. That path already keeps only what the roots reach, with
+  the same `retainReachable` and `arrange`, so the same
+  `checkArm32Program` runs on its kept code. A compile that captures
+  every procedure refuses nothing, as a library unit's pieces refuse
+  nothing. Routing it through pieces was set aside: the pieces take
+  ownership of the static data, and five of its options have no pieces
+  counterpart.
+- **Later parts:** the code generators that run on the compiler's own
+  machine (compile-time evaluation, eval, glue) do not set
+  `vector_procs`. `host_lir_codegen_available` is false on 32-bit ARM
+  today; part 16, which runs on arm32, must set it there. Unit images do
+  not carry `holds_vector`, and their fast link skips composition; arm32
+  has no unit images (`imageKind` is `.none`), and any part that gives
+  it some must carry the mark.
 
 ### D2. How code past A32's ±32 MiB is refused
 
@@ -191,7 +238,17 @@ The output above is from reading the code. It will be run once the
      error spreads through shared code.
 - **Recommendation:** Alternative 1.
 - **Consequences:** the limit is stated in one place, with its reason.
-  Veneers can replace it later without changing callers.
+  Veneers can replace it later without changing callers. While writing
+  it, the limit became exact: 32 MiB - 4 bytes (`arm32_code_limit`), the
+  largest code whose farthest backward branch, from its last word to its
+  first, still reaches. Composition adds no padding between excerpts on
+  arm32, so the reached excerpts' sizes add up to the code size.
+- **A unit's own compile (found in review, 2026-12-05, alternative A).**
+  `compileToPieces` and the whole-program path's first code generator
+  compile a unit's procedures into one buffer and patch the calls between
+  them there, before any composition. A unit over the limit would hit the
+  `branchOffset` invariant first, so the unit compile checks its own size
+  too and returns `CodeTooLarge`.
 
 ### D3. How a `switch` compares a condition wider than a word
 
@@ -262,6 +319,9 @@ The output above is from reading the code. It will be run once the
 - **Recommendation:** Alternative 1, measured again after commit 1.
 - **Consequences:** if the linked tests grow past about 900 lines,
   revisit this before commit 3.
+- **Change (2026-12-05):** commits 1 and 2 are swapped, so D1 and D2
+  come first. `compileProcSpec` reaches the SIMD code, so the arms could
+  not be compiled for arm32, or tested, until D1's guard landed.
 
 ## Risks
 
