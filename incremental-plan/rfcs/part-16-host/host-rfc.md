@@ -1,0 +1,505 @@
+# Part 16: arm32 as a host
+
+- **Status:** Draft
+- **Scope:** Branch
+- **Plan row:** 16 arm32 as a host (running code in-process)
+- **Branch:** `arm32/host` (not created yet)
+- **Fork PR:** not yet
+- **Parent:** none
+- **Base:** `arm32/targets` (`6e4bc02a51`, fork PR 27)
+- **Head:** none yet
+
+## Abstract
+
+An arm32 compiler, one that itself runs on ARMv7 Linux, can build arm32
+programs with `roc build` since part 15, but it runs none of the code it
+generates: it evaluates compile-time values, the REPL and `roc test`
+with the interpreter. Run under qemu, it shows two breakages: deep
+recursion during evaluation kills the compiler with SIGSEGV, and `roc
+app.roc` panics before the program starts, because the run shim's LLVM
+generator has no arm32 data layout or C ABI; a crash inside a builtin
+also stops it. This part gives arm32 hosts the run shim's C ABI (D8),
+the evaluation stack, setjmp/longjmp, an AAPCS32
+trampoline for the interpreter's hosted calls, the splice stub and the
+32-bit wasm limit, and then turns on the in-process dev backend. The
+main decision (D1) is order: the in-process code generators would
+compile SIMD procedures, which arm32 compiles to traps until part 17, so
+the recommendation is to land part 17 before the in-process switch.
+Nothing should change on x86_64 or aarch64 hosts; the oracle and the
+existing host tests will show that.
+
+## Problem
+
+`isa.host` is null on arm32 (`src/backend/dev/isa.zig`), so
+`host_lir_codegen_available` is false and every in-process evaluation
+uses the interpreter. That is slower, and it leaves the dev backend's
+own code paths untested on the machine they target.
+
+These pieces are missing on arm32:
+
+- **The run shim.** `roc app.roc` and `roc --opt=interpreter` (and `roc
+  build --opt=interpreter`) generate a small platform shim with
+  `MonoLlvmCodeGen.generateInterpreterShimModule`. That generator already
+  handles 32-bit words and has an arm triple, but `getLlvmDataLayout`
+  has no arm case, so on an arm32 host it panics on an invariant before
+  the program starts; past that, its C-ABI lowering has no arm32 case
+  either (D8). `roc build --opt=dev` does not use it and works.
+- **The evaluation stack.** `eval_stack.supported` is false on arm32
+  (`src/base/eval_stack.zig`), so evaluation runs on the calling
+  thread's stack with no guard region. Deep recursion overruns it and
+  the compiler dies of SIGSEGV instead of reporting a stack overflow.
+- **Crash recovery.** `sljmp.supported` is false on arm32 Linux
+  (`src/sljmp/mod.zig`), so `CrashBoundary.set` returns 0. The
+  interpreter reports `crash`, integer overflow and division by zero
+  itself, but it calls Zig builtins and hosted functions inside crash
+  boundaries, and a crash raised inside one (a Dec division by zero,
+  for example) reaches `roc_crashed` with no jump buffer: on arm32 the
+  compiler stops on the invariant "roc_crashed fired without an active
+  jump buffer". Native code run in-process, after the switch (D1),
+  needs it too.
+- **Hosted calls from the interpreter.** The interpreter calls a
+  platform's hosted functions through a register-image trampoline that
+  exists for x86_64 and aarch64 only (`src/eval/host_trampoline.zig`).
+  On arm32 it calls them through the uniform `(args, ret)` ABI, which
+  only the echo platform implements, so `roc --opt=interpreter` with a
+  real platform cannot work on a Pi even once the run shim builds.
+
+### Breakages you can run
+
+`roc` built for arm32 at the base, `6e4bc02a51`, run under
+`qemu-arm-static -cpu cortex-a9`, next to the x86_64 build of the same
+commit. Building it:
+
+    zig build roc -j3 -Dtarget=arm-linux-musleabihf -Dcpu=generic+v7a+vfp3+neon
+
+This took 4 minutes and peaked at about 15 GB of RAM: Zig compiles the
+whole compiler through LLVM as one unit for arm, where an x86_64 debug
+build uses Zig's own code generator (7.7 GB). Without `-j3` and a memory
+cap it ran a 31 GB desktop out of memory.
+
+The programs are small fx apps; `boom`, `depth`, `x` are top-level
+values, so `roc check` evaluates them at compile time.
+
+1. `boom = |n| if n > 1 crash "compile-time crash" else n`,
+   `answer = boom(5)`, with `roc check --no-cache`:
+   - x86_64: "This definition crashed during compile-time evaluation",
+     message "compile-time crash".
+   - arm32: the same report, exit 1, 12 s.
+2. `depth = |n| if n == 0 0 else 1 + depth(n - 1)`,
+   `answer = depth(10_000_000)`, with `roc check --no-cache`:
+   - x86_64: the same report, message "This Roc program overflowed its
+     stack memory".
+   - arm32: "Segmentation fault (SIGSEGV) in the Roc compiler", work in
+     progress `interpret proc 5`, exit 139, after 100 s.
+3. `x = |n| n + 250.U8`, `answer = x(10.U8)`, and
+   `x = |n| 10.I64 // n`, `answer = x(0.I64)`:
+   - both hosts: "Integer addition overflowed" and "I64 division by
+     zero", reported as compile-time crashes.
+4. `printf 'crash "boom"\n1 + 1\n' | roc repl`:
+   - both hosts: the crash with message "boom", then `2.0`.
+5. `roc test/fx/hello_world.roc` (the default, `--opt=dev`):
+   - x86_64: "Hello, world!".
+   - arm32: "LLVM codegen invariant violated: unsupported target for
+     data layout: arm-linux", from `getLlvmDataLayout` called by
+     `generatePlatformHostShimFromLirData` in `rocRunSharedMemoryShim`;
+     abort, exit 134.
+6. `roc --opt=interpreter test/fx/hello_world.roc`, and `roc build
+   --opt=interpreter`:
+   - x86_64: "Hello, world!".
+   - arm32: the same panic as 5.
+7. `roc build --opt=dev test/fx/hello_world.roc`, then the executable:
+   - arm32: builds in 52 s, prints "Hello, world!".
+8. `x = |n| 1.0.Dec / n`, `answer = x(0.0.Dec)`, with `roc check
+   --no-cache` (the division runs in a Zig builtin):
+   - x86_64: a compile-time crash, message "Decimal division by 0!".
+   - arm32: "LIR/interpreter invariant violated: roc_crashed fired
+     without an active jump buffer", abort, exit 134. In a release build
+     that invariant is `unreachable`.
+
+## What this enables
+
+- Compile-time evaluation, the REPL and `roc test` on a Raspberry Pi run
+  native code (follows directly, once D1's order is met).
+- The eval corpus runs on arm32: the eval runner, built for arm32musl,
+  runs under qemu in CI and on a Pi (follows directly, D5).
+- `roc app.roc` and `roc --opt=interpreter` on a Pi (follows directly,
+  D8 and D7).
+- Deep recursion during evaluation reported as a stack overflow instead
+  of killing the compiler (follows directly, D3).
+- A crash inside a builtin during evaluation reported as a crash instead
+  of stopping the compiler (follows directly, D2).
+- Hot reload on arm32 hosts, which needs in-process code (possible
+  later, not planned).
+
+## Background
+
+- **Host versus target.** A *target* is what the compiler builds for;
+  the *host* is the machine the compiler runs on. Parts 4 to 15 made
+  arm32 a target. This part makes it a host.
+- **In-process code generators.** Compile-time evaluation, `roc repl`,
+  `roc test` and glue compile LIR with `HostLirCodeGen` and run it from
+  `ExecutableMemory`. `HostSplice` binds the compiler's own functions
+  into that code through stubs.
+- **Vector procedures.** Part 14 refuses an arm32 program that reaches
+  a procedure holding a SIMD vector, and compiles such procedures to
+  `udf` traps. The refusal runs in the object compiler (composition and
+  the whole-program compile). The in-process code generators do not
+  find vector procedures, which is why `isa.host` stays null.
+- **The reference** (`e0fa273ebf`): `HostSplice` stub (`ldr pc, [pc,
+  #-4]`), `sljmp/linux.zig` for arm (43 lines), the wasm eval backend off
+  on 32-bit hosts, libcall tests, and `host_lir_codegen_available` true
+  on arm. It predates `eval_stack.zig` (upstream, 2026-11-05), so the
+  arm32 stack switch is new work.
+- **Already landed:** the instruction cache flush in `ExecutableMemory`
+  (parts 1 to 3, upstream).
+
+## Discussion
+
+1. Acceptable upstream: each commit builds and passes on its own, no
+   reference leftovers, nothing that changes 64-bit hosts.
+2. AGENTS.md: no fallbacks. An arm32 host may not pick the interpreter
+   for a program because it reaches SIMD; the choice of evaluator must
+   be a fixed property of the host, not of the program.
+3. Review size: about 850 to 1250 lines with tests, across three PRs.
+4. Plan order: parts 16, 17 and 18 come after part 15; this RFC may ask
+   for 17 to come before 16's last commit.
+
+### Alternatives considered
+
+- **Choose the interpreter per program when it reaches SIMD.** Rejected
+  because it is a fallback (constraint 2).
+- **Leave arm32 hosts on the interpreter for good.** Rejected because
+  the plan's goal includes native evaluation on a Pi, and the eval corpus
+  could not run the dev backend on arm32.
+
+## Decisions
+
+### D1. Order: the in-process switch and SIMD
+
+- **Status:** Proposed
+- **Context:**
+  - Today an arm32 host evaluates with the interpreter. Turning on
+    `isa.host` switches compile-time evaluation, the REPL and `roc test`
+    to native code instead.
+  - Native evaluation compiles every procedure of the program first
+    (`compileAllProcSpecs` in `src/eval/inspected.zig` and
+    `inspected_run.zig`), not only the ones that will run.
+  - Until part 17, arm32 has no SIMD. A procedure that uses a SIMD
+    vector, such as Str's UTF-16 and UTF-32 decoders, compiles to a trap
+    instruction (`udf`).
+  - If such a procedure runs, the trap kills the whole compiler with
+    SIGILL. The same program works today with the interpreter.
+- **Alternatives:**
+  1. **Land part 17 (SIMD) first, then switch.**
+     - What: the runtime pieces (D2 to D8) land now. The switch lands
+       after part 17, when no procedure compiles to a trap.
+     - Cost: arm32 hosts stay on the interpreter a while longer. Only
+       the merge order of part 16's last PR moves; part numbers stay.
+     - Benefit: nothing ever traps, and no refusal code is written that
+       part 17 would delete.
+  2. **Switch now, and refuse SIMD programs.**
+     - What: native evaluation finds procedures that use SIMD and stops
+       with `UnsupportedSimd` when a program reaches one.
+     - Cost: programs that evaluate fine today with the interpreter
+       start failing on arm32 hosts. Part 17 deletes the refusal again.
+     - Benefit: native evaluation sooner, for programs without SIMD.
+  3. **Switch now, for the eval runner only.**
+     - What: the test runner uses native code; the compiler itself keeps
+       the interpreter.
+     - Cost: a second meaning of "host", just for tests. Upstream would
+       likely not accept it.
+     - Benefit: CI tests native evaluation on arm32 earlier.
+- **Recommendation:** Alternative 1.
+- **Consequences:** part 16 is split: the runtime pieces as one PR now,
+  the switch as a second PR after part 17. Until then arm32 hosts keep
+  the interpreter, as today.
+
+### D2. Crash recovery on arm32 Linux
+
+- **Status:** Proposed
+- **Context:**
+  - `sljmp` (setjmp and longjmp) lets the compiler jump back out of a
+    Roc crash and report it. It exists on Linux for x86_64 and aarch64
+    only.
+  - The interpreter needs it already: when a builtin or a hosted
+    function it calls crashes, the compiler stops instead of reporting
+    the crash (breakage 8).
+  - Native code needs it too, once the switch (D1) lands.
+- **Alternatives:**
+  1. **Port the reference's arm version of `sljmp/linux.zig`.**
+     - What: setjmp saves the registers a function must preserve on
+       arm32 (r4 to r11, sp, lr, and d8 to d15); longjmp restores them.
+       Both are naked functions, like the x86_64 and aarch64 ones.
+     - Cost: about 45 lines, plus a test that jumps out of a nested
+       call.
+     - Benefit: the same design as every other Linux architecture.
+  2. **Use the C library's `setjmp`.**
+     - Cost: breaks the pattern upstream uses everywhere: its own naked
+       functions with a known buffer layout (`src/sljmp/linux.zig`).
+     - Benefit: no assembly to write.
+- **Recommendation:** Alternative 1.
+- **Consequences:** `crash_boundary`'s tests run on arm32; breakage 8
+  reports the crash as x86_64 does.
+
+### D3. The evaluation stack on arm32
+
+- **Status:** Proposed
+- **Context:**
+  - Evaluation runs on its own stack with a guard region at the end, so
+    deep recursion is caught and reported as a stack overflow.
+  - `eval_stack.zig` sets that up for x86_64 and aarch64 only. On arm32,
+    evaluation uses the normal thread stack, and deep recursion crashes
+    the compiler (breakage 2).
+- **Alternatives:**
+  1. **Add an arm32 stack switch.**
+     - What: a naked function saves the current stack pointer, moves to
+       the top of the guarded stack (8-byte aligned, as arm32 calls
+       require), calls the evaluation, and moves back.
+     - Cost: about 40 lines.
+     - Benefit: the existing guard tests run on arm32, and deep
+       recursion is reported instead of crashing.
+  2. **Leave arm32 without it.**
+     - Cost: deep recursion keeps crashing the compiler.
+     - Benefit: no work.
+- **Recommendation:** Alternative 1.
+- **Consequences:** `switches_stack_pointer` becomes an exhaustive
+  switch on the host ISA, as the other gates should be.
+
+### D4. The wasm eval backend on 32-bit hosts
+
+- **Status:** Proposed
+- **Context:**
+  - `roc test` can also run code with a wasm interpreter, bytebox.
+  - bytebox reserves a wasm module's whole memory up front. For Roc's
+    modules that is 4 GiB, more than a 32-bit process can address.
+- **Alternatives:**
+  1. **Report the wasm backend unavailable on 32-bit hosts.**
+     - What: `backendAvailable` says no on 32-bit hosts, as the
+       reference does.
+     - Cost: one line and a test.
+     - Benefit: `roc test --backend wasm` on a Pi says clearly that the
+       backend is unavailable.
+  2. **Give Roc's wasm modules a memory limit.**
+     - Cost: changes the wasm output on every host; it needs its own
+       proposal.
+     - Benefit: the wasm backend would work on 32-bit hosts.
+- **Recommendation:** Alternative 1.
+- **Consequences:** `roc test --backend wasm` on a Pi reports the
+  backend unavailable instead of failing to instantiate.
+
+### D5. How the eval corpus runs on arm32
+
+- **Status:** Proposed
+- **Context:**
+  - The plan says the eval corpus, the test programs for evaluation,
+    runs on arm32 in CI from this part.
+  - The question is how: run the whole evaluator on arm32, or only the
+    code it generates.
+- **Alternatives:**
+  1. **Run the whole eval runner on arm32, under qemu.**
+     - What: build the eval runner for arm32musl and run it with
+       `qemu-arm-static -cpu cortex-a9` in the optional CI lane: with the
+       interpreter now, and with the dev backend after the switch.
+     - Cost: an arm32 build of the runner; the 32-bit process must fit
+       each case in memory; about 30 to 60 minutes of qemu time in CI.
+     - Benefit: tests the in-process path this part adds, on arm32.
+  2. **Compile on x86_64, run only the result on arm32.**
+     - What: as the linked tests do today.
+     - Cost: never tests evaluation on an arm32 host, which is what
+       this part adds.
+     - Benefit: cheaper and already set up.
+- **Recommendation:** Alternative 1, with a shard filter if CI time is
+  too long.
+- **Consequences:** the first run will find bugs; each is fixed in this
+  part or recorded for the testing plan.
+
+### D6. The splice stub and the image loader
+
+- **Status:** Proposed
+- **Context:**
+  - Native code run in-process calls some of the compiler's own
+    functions through small jump stubs (`HostSplice.writeStub`). The
+    stubs exist for x86_64 and aarch64 only.
+  - `UnitImageLoader`, which loads precompiled units, is for 64-bit
+    hosts. arm32 builds no unit images (part 14).
+- **Alternatives:**
+  1. **Add the arm32 stub, and keep the unit-image loader off.**
+     - What: the stub is two words, `ldr pc, [pc, #-4]` followed by the
+       target address. The unit-image loader stays off because arm32
+       builds no unit images. The native libcall test
+       (`src/builtins/native_runtime_libcalls.zig`, skipped on arm32
+       today) gains its arm32 case, as in the reference.
+     - Cost: about 40 lines.
+     - Benefit: the stub, splice and libcall tests run on arm32.
+  2. **Build unit images for arm32.**
+     - Cost: a new variant of the image format.
+     - Benefit: faster dev links on a Pi; out of scope here.
+- **Recommendation:** Alternative 1.
+- **Consequences:** an arm32 host links its dev builds without unit
+  images, as part 15 does.
+
+### D7. Hosted calls from the interpreter on arm32
+
+- **Status:** Proposed
+- **Context:**
+  - When the interpreter calls a platform's hosted function, such as
+    `Stdout.line!`, it must pass the arguments the way C expects.
+  - It does that with a trampoline (`host_trampoline.zig`): it fills in
+    the registers and stack the C convention uses, then calls. The
+    trampoline exists for x86_64 and aarch64 only.
+  - Without one, `roc --opt=interpreter` with a real platform cannot
+    work on a Pi.
+- **Alternatives:**
+  1. **Write an arm32 trampoline.**
+     - What: it places each argument where the arm32 C convention
+       expects it. Integers go in r0 to r3, with 8-byte values in an
+       even pair. Floats go in s0 to s15 or d0 to d7, filling gaps. A
+       value can start in r3 and continue on the stack. Large results
+       come back through a pointer in r0. The rules are the ones part 7
+       already wrote for the dev backend.
+     - Cost: about 150 to 250 lines, plus tests that call C functions
+       of each shape, like `test/fx/abi_call_shapes.roc` but in-process.
+     - Benefit: the interpreter runs real platforms on a Pi.
+  2. **Record it as a known gap.**
+     - Cost: `--opt=interpreter` stays broken on arm32 hosts.
+     - Benefit: part 16 is smaller.
+- **Recommendation:** Alternative 1, in the runtime PR.
+- **Consequences:** `.split` in the trampoline gets a real arm instead
+  of `unreachable`; the interpreter runs real platforms on a Pi, once D8
+  lets its shim build.
+
+### D8. The run shim on arm32 hosts
+
+- **Status:** Accepted (alternative 1, 2026-12-06)
+- **Context:**
+  - `roc app.roc`, `roc --opt=interpreter` and `roc build
+    --opt=interpreter` link the platform's host to a small generated
+    piece of glue, the run shim. The shim connects the host's C calls to
+    the Roc code.
+  - The shim is generated by the LLVM backend
+    (`generateInterpreterShimModule`), even for dev and interpreter
+    runs. `roc build --opt=dev` does not use it.
+  - On arm32 it panics at once: LLVM has no data layout (the target's
+    sizes and alignments) for arm (breakages 5 and 6).
+  - `roc build --opt=speed` refuses 32-bit targets on purpose. The shim
+    is a much smaller module.
+- **Spike:**
+  - With only the arm32 data layout added, all three commands get one
+    step further, then stop at the next panic: "hosted C-ABI calls are
+    not supported for arch arm".
+  - The rules for passing arguments on arm32 already exist: part 7
+    wrote them for the dev backend (`placementArm32` and
+    `assignPhysicalArgsArm32` in `src/layout/abi/call.zig`).
+  - The LLVM shim was never connected to them. Three things are
+    missing:
+    - `abiTarget`, which picks the calling convention, has no arm32
+      case.
+    - `markRegisterOverflow`, which decides which arguments go on the
+      stack, marks arm32 `unreachable`.
+    - The shim cannot yet pass a value that starts in register r3 and
+      continues on the stack, which only arm32 does.
+- **Alternatives:**
+  1. **Teach the LLVM shim arm32.**
+     - What: add the data layout, make `abiTarget` return `.arm32`, add
+       the arm32 count of which arguments fit in registers (r0 to r3,
+       and s0 to s15), and handle values split between r3 and the
+       stack. It reuses part 7's rules.
+     - Cost: about 150 to 300 lines. Tests: the shim's ABI tests gain
+       arm32 cases, and `hello_world.roc` and `abi_call_shapes.roc` run
+       under the arm32 `roc`.
+     - Benefit: one run path on every host; `roc app.roc` and the
+       interpreter both work on a Pi.
+  2. **On 32-bit hosts, build and run instead.**
+     - What: `roc app.roc` builds an executable the way `roc build`
+       does, then runs it (`rocRunBuildAndExec`, which 64-bit hosts
+       already use for `--opt=speed`). Breakage 7 shows the build works.
+     - Cost: no fast reruns and no `--watch` on 32-bit hosts;
+       `--opt=interpreter` stays broken, so D7 would have nothing to
+       serve.
+     - Benefit: small, and uses only code that already works.
+  3. **Refuse `roc app.roc` on 32-bit hosts with a message.**
+     - Cost: the most common command stays broken on a Pi.
+     - Benefit: honest, and almost no work.
+- **Recommendation:** Alternative 1, as its own PR before the runtime
+  PR, since it is the largest piece and the only one in the LLVM
+  backend.
+- **Consequences:** `roc app.roc` runs on a Pi with the dev backend as
+  it does elsewhere; the interpreter shim builds, and runs real
+  platforms after D7.
+
+## Risks
+
+### R1. The 32-bit compiler runs out of address space
+
+- **Likelihood:** Medium
+- **Impact:** High
+- **How we'd notice:** the arm32 eval runner or `roc` under qemu fails
+  with `OutOfMemory` on large cases.
+- **Mitigation:** measure peak memory per shard; keep shards small.
+  Building `roc` for arm32 itself needs about 15 GB on the build machine
+  (breakages above), so the CI lane builds with a job limit.
+- **If it happens:** record the cases, and look at the compiler's
+  32-bit memory use as its own item.
+
+### R2. qemu hides a cache or alignment bug
+
+- **Likelihood:** Medium
+- **Impact:** Medium
+- **How we'd notice:** qemu user mode keeps instruction and data caches
+  coherent, so a missing flush passes there; only a Pi shows it.
+- **Mitigation:** the flush is already in `ExecutableMemory`; the
+  testing plan runs the eval corpus on a Pi 2 or 3.
+- **If it happens:** fix it in the shared driver, with a Pi run as the
+  test.
+
+### R3. CI time
+
+- **Likelihood:** High
+- **Impact:** Low
+- **How we'd notice:** the optional lane takes more than an hour.
+- **Mitigation:** shard the corpus; the lane stays optional.
+- **If it happens:** run the full corpus nightly and a shard per PR.
+
+## Testing
+
+From the `arm32-host` worktree:
+
+    zig build build-test-eval-runner -Dtarget=arm-linux-musleabihf -Dcpu=generic+v7a+vfp3+neon
+    qemu-arm-static -cpu cortex-a9 <the built eval runner> --backend interpreter
+
+The host-runtime tests (sljmp, the evaluation stack, the trampoline, the
+splice stub and the libcalls) run as Zig tests built for
+`arm-linux-musleabihf` under qemu; the step that runs them is named when
+the work adds it.
+
+The arm32 `roc`, built as in "Breakages you can run", also runs under
+qemu:
+
+    qemu-arm-static -cpu cortex-a9 <arm32 roc> test/fx/hello_world.roc
+    qemu-arm-static -cpu cortex-a9 <arm32 roc> --opt=interpreter test/fx/hello_world.roc
+    qemu-arm-static -cpu cortex-a9 <arm32 roc> --opt=interpreter test/fx/abi_call_shapes.roc
+
+Expected: those tests pass on arm32 under qemu; the eval corpus passes
+with the interpreter; after D1's switch, with the dev backend too. Both
+hello world runs print "Hello, world!" and `abi_call_shapes.roc` prints
+what it prints on x86_64. Breakage 2 reports a stack overflow, 5 and 6
+print "Hello, world!", and 8 reports "Decimal division by 0!", each as
+on x86_64. The oracle shows no change on x86_64 and aarch64.
+
+## Recommendation
+
+D1 alternative 1, and D2 to D8 alternative 1 each. Part 16 then becomes
+three PRs:
+
+- **16, run shim (now):**
+  1. the arm32 C ABI in the LLVM run shim, with its data layout (D8)
+- **16, runtime (now, on top of the run shim):**
+  2. setjmp/longjmp for arm32 Linux (D2)
+  3. the evaluation stack on arm32 (D3)
+  4. the AAPCS32 trampoline for the interpreter's hosted calls (D7)
+  5. the splice stub, the libcall test, and the wasm backend off on
+     32-bit hosts (D4, D6)
+  6. the eval runner built for arm32 and run under qemu with the
+     interpreter, in the optional lane (D5)
+- **16, switch (after part 17):**
+  7. `isa.host` on arm32, and the eval corpus with the dev backend

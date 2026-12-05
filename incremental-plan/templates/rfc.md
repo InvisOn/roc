@@ -3,7 +3,13 @@
 <!-- Soft limits: aim for about 140 lines for a step with no decisions,
 300 for a step with decisions, and 450 for a branch. Each section's
 "Aim" line is a guide, not a rule. If a section runs long, move shared
-context to Background and trim command output to the lines that matter. -->
+context to Background and trim command output to the lines that matter.
+
+Writing: plain words and short bullets, one fact per bullet. Never pack
+several facts, code names and parentheses into one run-on paragraph to
+save lines; clarity beats the line aims. Say what a thing is or does
+before its problem, and explain each code name the first time it
+appears, with the file path or identifier in parentheses after it. -->
 
 - **Status:** Draft | Review | Accepted | Done
 - **Scope:** Branch | Step
@@ -67,15 +73,23 @@ context to Background and trim command output to the lines that matter. -->
 
 ## Decisions
 
-<!-- Aim: about 20 lines per decision. Shared context goes in Background. -->
+<!-- Aim: about 30 lines per decision. Shared context goes in Background. -->
 
 ### D1. <question>
 
 - **Status:** Proposed | Accepted | Rejected | Superseded by <Dn>
-- **Context:** <why this question comes up>
+- **Context:**
+  - <what the thing is or does, in plain words>
+  - <what goes wrong today, or why the question comes up>
 - **Alternatives:**
-  1. <option>. Implications: <review size, conflicts, later steps, tests>
-  2. <option>. Implications: …
+  1. **<short name>**
+     - What: <what it does, in plain words; leave out if the name says it>
+     - Cost: <review size, conflicts, later steps, what stays broken>
+     - Benefit: <what it gains>
+  2. **<short name>**
+     - What: …
+     - Cost: …
+     - Benefit: …
 - **Recommendation:** Alternative <n>.
 - **Consequences:** <what follows from the choice, good and bad>
 
