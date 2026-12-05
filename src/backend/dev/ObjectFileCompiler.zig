@@ -368,7 +368,7 @@ pub const ObjectFileCompiler = struct {
     /// instantiation for the requested target. Works for both native and
     /// cross-compilation—the caller just passes the desired target.
     ///
-    /// Returns CompilationError.UnsupportedTarget for arm32 and wasm32 targets.
+    /// Returns CompilationError.UnsupportedTarget for wasm32 targets.
     pub fn compileToObjectFile(
         self: *ObjectFileCompiler,
         lir_store: *const LirStore,
@@ -404,8 +404,7 @@ pub const ObjectFileCompiler = struct {
         const exports = try UnitExports.keep(self.allocator, lir_store, target, static_data_exports);
         defer exports.keeper.release();
         switch (abiOfOrNull(target) orelse return CompilationError.UnsupportedTarget) {
-            .arm32_aapcs_vfp => unreachable, // abiOfOrNull gives no target this ABI until the driver handles a 4-byte word
-            inline .x86_64_sysv, .x86_64_windows, .aarch64_aapcs, .aarch64_apple, .aarch64_windows => |abi| return compilePiecesWithCodeGen(
+            inline .x86_64_sysv, .x86_64_windows, .aarch64_aapcs, .aarch64_apple, .aarch64_windows, .arm32_aapcs_vfp => |abi| return compilePiecesWithCodeGen(
                 LirCodeGenMod.LirCodeGen(abi),
                 self.allocator,
                 lir_store,
@@ -434,8 +433,7 @@ pub const ObjectFileCompiler = struct {
         options: ComposeOptions,
     ) CompilationError!CompilationResult {
         switch (abiOfOrNull(target) orelse return CompilationError.UnsupportedTarget) {
-            .arm32_aapcs_vfp => unreachable, // abiOfOrNull gives no target this ABI until the driver handles a 4-byte word
-            inline .x86_64_sysv, .x86_64_windows, .aarch64_aapcs, .aarch64_apple, .aarch64_windows => |abi| return composeWithCodeGen(LirCodeGenMod.LirCodeGen(abi), self.allocator, inputs, target, options, self.timing, self.post_check_executor),
+            inline .x86_64_sysv, .x86_64_windows, .aarch64_aapcs, .aarch64_apple, .aarch64_windows, .arm32_aapcs_vfp => |abi| return composeWithCodeGen(LirCodeGenMod.LirCodeGen(abi), self.allocator, inputs, target, options, self.timing, self.post_check_executor),
         }
     }
 
@@ -2002,8 +2000,7 @@ fn crossCompileDispatch(
     reuse_same_program: ?*const NativeProcCompiler.Retained,
 ) CompilationError!CompilationResult {
     switch (abiOfOrNull(target) orelse return CompilationError.UnsupportedTarget) {
-        .arm32_aapcs_vfp => unreachable, // abiOfOrNull gives no target this ABI until the driver handles a 4-byte word
-        inline .x86_64_sysv, .x86_64_windows, .aarch64_aapcs, .aarch64_apple, .aarch64_windows => |abi| return compileWithCodeGen(
+        inline .x86_64_sysv, .x86_64_windows, .aarch64_aapcs, .aarch64_apple, .aarch64_windows, .arm32_aapcs_vfp => |abi| return compileWithCodeGen(
             LirCodeGenMod.LirCodeGen(abi),
             allocator,
             lir_store,
@@ -2316,4 +2313,68 @@ test "an arm32 program that reaches a procedure holding a vector, or has too muc
     try checkArm32Wrapped(Arm32, arm32_code_limit);
     try std.testing.expectError(CompilationError.CodeTooLarge, checkArm32Wrapped(Arm32, arm32_code_limit + 4));
     try checkArm32Wrapped(LirCodeGenMod.LirCodeGen(.x86_64_sysv), arm32_code_limit + 4);
+}
+
+test "an arm32 program is refused when it reaches a procedure holding a vector, and built when it does not" {
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layouts = try layout.Store.init(allocator, .u32);
+    defer layouts.deinit();
+    const result_local = try store.addLocal(.{ .layout_idx = .i64 });
+    const ret = try store.addCFStmt(.{ .ret = .{ .value = result_local } }, .test_fixture);
+    const body = try store.addCFStmt(.{ .assign_literal = .{
+        .target = result_local,
+        .value = .{ .i64_literal = .{ .value = 42, .layout_idx = .i64 } },
+        .next = ret,
+    } }, .test_fixture);
+    const answer = try store.addProcSpec(.{
+        .name = store.freshSyntheticSymbol(),
+        .identity = lir.LIR.ProcIdentity.forTest(1),
+        .args = lir.LIR.LocalSpan.empty(),
+        .frame_locals = try store.addLocalSpan(&.{result_local}),
+        .body = .some(body),
+        .ret_layout = .i64,
+    }, .none);
+    // Its body is never compiled: the procedure is a trap.
+    const vector_local = try store.addLocal(.{ .layout_idx = .u8x16 });
+    const uses_vector = try store.addProcSpec(.{
+        .name = store.freshSyntheticSymbol(),
+        .identity = lir.LIR.ProcIdentity.forTest(2),
+        .args = lir.LIR.LocalSpan.empty(),
+        .frame_locals = try store.addLocalSpan(&.{vector_local}),
+        .body = .none,
+        .ret_layout = .i64,
+    }, .none);
+
+    for ([_]lir.LirProcSpecId{ answer, uses_vector }) |root| {
+        const entrypoints = [_]Entrypoint{.{ .symbol_name = "roc__main", .proc = root, .arg_layouts = &.{}, .ret_layout = .i64 }};
+        const refused = root == uses_vector;
+
+        // The whole-program compile keeps only what the entrypoint reaches.
+        var compiler = ObjectFileCompiler.init(allocator);
+        if (compiler.compileToObjectFile(&store, &layouts, &entrypoints, &.{}, store.getProcSpecs(), .arm32musl)) |result| {
+            var built = result;
+            defer built.deinit();
+            try std.testing.expect(!refused);
+            try std.testing.expect(std.mem.startsWith(u8, built.object_bytes, "\x7fELF"));
+        } else |err| {
+            try std.testing.expect(refused);
+            try std.testing.expectEqual(CompilationError.UnsupportedSimd, err);
+        }
+
+        // The unit's pieces hold both procedures; composition refuses only
+        // a program that keeps the trap.
+        var pieces = try compiler.compileToPieces(&store, &layouts, &entrypoints, &.{}, store.getProcSpecs(), .arm32musl);
+        defer pieces.deinit();
+        if (compiler.composeObject(&.{&pieces}, .arm32musl, .{ .roots = &.{} })) |result| {
+            var composed = result;
+            defer composed.deinit();
+            try std.testing.expect(!refused);
+            try std.testing.expect(std.mem.startsWith(u8, composed.object_bytes, "\x7fELF"));
+        } else |err| {
+            try std.testing.expect(refused);
+            try std.testing.expectEqual(CompilationError.UnsupportedSimd, err);
+        }
+    }
 }
