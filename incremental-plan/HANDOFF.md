@@ -5,6 +5,10 @@ itself is in `README.md`. The review findings for each fork PR are in
 `pr-review.md`. This page says where things stand, what to do next, and how
 to set up and check the work.
 
+**Updated 2026-12-05:** "Where things stand" and "Next" are current.
+The dated October sections and "Open decisions" are kept as a record of
+the part 1 fold; their PR numbers and steps are out of date.
+
 Upstream `main` was at `9b119d59e4` when this was written, and at
 `04d6133c76` later that day, when fork `main` was fast-forwarded to it. On
 2026-10-25 upstream `main` is at `629c3e0e2d`, and on 2026-10-26 at
@@ -133,90 +137,65 @@ The tools from `incremental-plan/tools/` on `notes` (in the worktree above):
 The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 (`<user>@<arm32-device>`, 32-bit ARM), on the home network.
 
-## Where things stand
+## Where things stand (2026-12-05)
 
-| PR | Branch | Head | Base | State |
-|---|---|---|---|---|
-| [#9](https://github.com/InvisOn/roc/pull/9) | `dispatch/isa` | `1bc3981a38` (pushed 2026-10-27) | `26436de489` (rebased in step 7 on 2026-10-26; earlier heads: `backup/dispatch-isa-pre-rebase2-2026-10-26`, `backup/dispatch-isa-pre-exit-group-2026-10-26`, `backup/dispatch-isa-pre-reword-2026-10-27`) | Part 1. Fold steps 1 to 7 done; 15 signed commits pushed. Since 2026-10-28 it is the source for `shared-driver/isa-word-size`, and will close when that has its own fork PR. |
-| [#11](https://github.com/InvisOn/roc/pull/11) | `isa-switch` (worktree `.workspaces/pr-shared-driver`) | `5cd707b9b8` (pushed 2026-11-01) | upstream `main` `9eb3762719` | Step 1 of parts 1 to 3: one commit, choose the dev backend's instruction set by exhaustive switch over `Isa`. Also upstream as roc-lang/roc PR 12740 (opened by the owner); every push to this branch updates it. |
-| not yet | `isa-word-size` (worktree `.workspaces/pr-isa-word-size`) | `d0dce2c444` (step 1 replayed) | upstream `main` `f7bef6b38f`, rebased whenever `main` moves | Steps 2 onward of parts 1 to 3 (decided 2026-11-01), on top of step 1 until PR 12740 merges. #9's commits are reviewed one by one into it; decisions in `rfcs/part-02-03-word-size/word-size-2-3-plan.md`. Not pushed. Replaces `shared-driver/isa-word-size`. |
-| [#10](https://github.com/InvisOn/roc/pull/10) | `fix/runtime-page-size` | `b1df3f9f18` | `3c0fffe7bd` | Dev static data on 16 KiB-page kernels (draft 42). Not part of the plan; not for upstream. |
-| [#8](https://github.com/InvisOn/roc/pull/8) | `fix/flush-jit-instruction-cache` | `5aa8ffecbf` | `73df27a5bb` | Draft 03. Closed 2026-10-27: folded into #9 as `200333a587`. |
-| [#3](https://github.com/InvisOn/roc/pull/3) | `fix/abs64-relocation-width` | `9ee4d148e8` | `73df27a5bb` | Draft 12. Closed 2026-10-27: folded into #9 as `8b9b055402`. |
-| [#4](https://github.com/InvisOn/roc/pull/4) | `fix/glibc-stub-arm-returns` | `4dffc5b3ea` | `73df27a5bb` | Draft 16. Closed. Its commit folds into #9. Open upstream as your 12513, which still exits `abort` with `exit` (1); the commit in #9 now uses `exit_group` (248). |
-| [#5](https://github.com/InvisOn/roc/pull/5) | `fix/stale-check-exclusions` | `80360119bf` | `73df27a5bb` | Draft 26. Not part of the plan. |
-| [#6](https://github.com/InvisOn/roc/pull/6) | `fix/list-get-unsafe-i128-index` | `36e90a6776` | `73df27a5bb` | Draft 14 (filed as 12532). Not part of the plan. Conflicts with upstream. |
-| [#7](https://github.com/InvisOn/roc/pull/7) | `fix/snapshot-dev-object-errors` | `f9e096039e` | `73df27a5bb` | Draft 02. Not part of the plan. |
+Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
+merged 2026-12-04 as `698526b43b`). Parts 4 to 14 are a stack of fork PRs,
+each based on the one before; part 4's base is `isa-word-size`, whose
+head `7a684b27af` is what upstream merged.
 
-Every open PR has a "How the code flows" section and a posted review (links
-in `pr-review.md`). #9's recheck on `75d613ba5c` (when it was part 2) passed the build,
-checks, backend tests, the `isaOf` test and snapshots. Its oracle result
-does not count for the eval cases. The PR branch has no hash mode, so its
-runner wrote nothing and the oracle compared a hash file left over from an
-earlier sync run. The `dev_object` snapshot half of that run was real. The
-oracle now deletes the old file and has `--apply-a0-to-merged` for PR
-branches. Step 6 ran it on the whole branch (`629c3e0e2d` against
-`0d8048aee4`); the result is in `rfcs/part-01-dispatch-isa/step-6-word-size.md`.
-Step 7 ran it on the rebased branch three times, all PASS: twice on
-`8e9e512e0f` and once on `15e8146634` (after the `exit_group` change;
-the same content as the pushed head `1bc3981a38`, which only rewords a
-commit message),
-each against `26436de489`; the results are in
-`rfcs/part-01-dispatch-isa/step-7-checks.md`.
+| Part | Fork PR | Branch | Head |
+|---|---|---|---|
+| 1–3 | [#12](https://github.com/InvisOn/roc/pull/12) (upstream 12983, merged) | `isa-word-size` | `7a684b27af` |
+| 4 | [#13](https://github.com/InvisOn/roc/pull/13) | `arm32/encoder` | `6244fffad0` |
+| 5 | [#14](https://github.com/InvisOn/roc/pull/14) | `arm32/elf32-objects` | `f673b85ffa` |
+| 6 | [#16](https://github.com/InvisOn/roc/pull/16) | `arm32/codegen` | `68a70426a8` |
+| 7 | [#17](https://github.com/InvisOn/roc/pull/17) | `arm32/aapcs32` | `5b89662ed1` |
+| 8 | [#19](https://github.com/InvisOn/roc/pull/19) | `arm32/driver-plumbing` | `a131ddeaf2` |
+| 9 | [#20](https://github.com/InvisOn/roc/pull/20) | `arm32/wide64` | `a362921999` |
+| 10 | [#21](https://github.com/InvisOn/roc/pull/21) | `arm32/unary-and-float-ops` | `a373f56734` |
+| 11 | [#22](https://github.com/InvisOn/roc/pull/22) | `arm32/wide128` | `aad72a56cf` |
+| 12 | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` | `4203edf3c9` |
+| 13 | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` | `a1b932e888` |
+| 14 | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` | `160d3be284` |
+| 15 | not yet | `arm32/targets` (local, uncommitted) | none |
 
-## Next: fold part 1 into #9
+Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
+(`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
+#2 (the reference, `claude/arm32-dev-backend-reference`).
 
-Work in `.workspaces/pr-isa`.
+Each part's RFC is in `rfcs/`; the README's sequence table links them, and
+its Progress section records what each part's checks found.
 
-Every fold step gets a step doc in `rfcs/part-01-dispatch-isa/` once it is
-committed.
-From step 6 on, each step also gets a planning doc made from
-`templates/rfc.md` before its code work starts.
+## Next: part 15
 
-1. **Rebase** `dispatch/isa` onto `upstream/main` (it builds again since
-   `f6c6cfb3d2`). Done on `3bb8f2ec6c`, before upstream built again, and
-   again on `629c3e0e2d` on 2026-10-26, before step 6 (branch D3). Rebase
-   once more before the checks in step 7 if upstream has moved.
-2. **#8, instruction cache flush** (`5aa8ffecbf`). Cherry-pick it. It no
-   longer compiles: upstream added `finishWriteExecutablePrefix`
-   (`src/backend/dev/ExecutableMemory.zig`, about line 274), which calls
-   `protectExecutable`. Add `FlushInstructionCacheFailed` to its error set,
-   as #8 does for `finishWrite`.
-3. **#4, glibc stub** (`4dffc5b3ea`). Cherry-pick it. If upstream merges
-   12513 first, drop this piece.
-4. **#3, abs64 width** (`9ee4d148e8`). Cherry-pick it.
-5. **Draft 07, host word size.** Cut from the reference branch:
-   - `cede2ab5b7` Fix target data sized by the host's usize in the dev backend driver
-   - `2aecaa5529` Fix erased-callable payloads laid out with the host's word size
-   - `be8a417829` Report the wasm eval backend unavailable on 32-bit hosts
+Work in `.workspaces/arm32-targets`. The RFC is
+`rfcs/part-15-targets/targets-rfc.md`, with D1 to D7 accepted. The branch
+starts from an earlier part 14 head (`c251339b4f`) and needs a rebase
+onto `160d3be284`.
 
-   Draft 07 (`upstream-issue-drafts/07-32-bit-host-readiness.md`) lists
-   where each site is on `9b119d59e4`. The capture prefix is now passed in
-   as `erased_capture_prefix`, with a Debug check at `LirCodeGen.zig:1341`
-   against the host-sized `hot_reload_capture_prefix_size`. That check
-   needs the same fix.
-6. **Word size (1 of 3).** Done 2026-10-26: five commits, from
-   `84c8a5e582` to `0d8048aee4` (RocStr and RocList accesses, integer
-   arithmetic, low-level pointers, conversions, bit counts). The plan is
-   `rfcs/part-01-dispatch-isa/step-6-word-size-plan.md`, the write-up
-   `step-6-word-size.md`, with the decisions made along the way, the
-   word-sized sites left for part 3, and the arm32 tests that must cover
-   step 6's sites before the 8-byte assert is lifted (part 6).
-7. **Check.** Done 2026-10-27 (`rfcs/part-01-dispatch-isa/step-7-checks.md`):
-   the full set, minici and the oracle pass, the reference check is done,
-   and the flush passed on the Pi 5 (and step 5's 32-bit skip on the Pi 3).
-   #9 force-pushed with lease (head `1bc3981a38`); #8 and #3 closed, each
-   with a comment linking its commit in #9.
-8. **Update #9's title and description.** Change section, the plan table
-   (`plan_table.py`), "How the code flows", "How to test". In progress: the
-   draft is `rfcs/part-01-dispatch-isa/step-8-pr9-description.md`; title
-   "Prepare the dev backend's shared driver for 32-bit ARM (1 of 3)".
-9. **Review #9 again** for the new diff, and add a dated entry to
-   `pr-review.md`.
+Done and checked, all uncommitted:
 
-Then, off the plan: check #6 against upstream's fix of draft 14
-(`8a64a61258`, see above), then close it. Rebase #5 and #7, and run each
-one's "How to test".
+- the arm32 CPU floor in `RocTarget.cpuContract` (D1)
+- the runtime files from a build tool that reads Zig's link line (D2)
+- arm32musl and arm32linux targets, platform entries for `int` and `fx`,
+  and the glibc stub's arm bodies (D3, D4)
+- the runner's `--cross-opt` (D6) and the optional CI lane (D5)
+- the `fx` ABI shape test, with `Host.get_greeting!`'s ABI boundary in C
+  (D7)
+- three fixes the first real builds needed: the dev backend's frame
+  marker on 32-bit targets, Boxy in the linked tests, and hosted symbols
+  rooted in the interpreter link
+
+Results: the `int` app runs under `qemu-arm-static -cpu cortex-a9` with
+the x64musl output, all 150 `fx` cases cross-build, the linked tests pass
+62 of 62 runs, and the native `platforms` suite passes 350 of 350.
+
+Left: the unit tests and the check list, the rebase, splitting into
+commits, the review, then the fork PR on top of #26.
+
+After part 15: parts 16 (host), 17 (SIMD) and 18 (docs and the required
+lane), then the testing plan with Pi 3 and Pi 5 runs.
 
 ## Open decisions
 

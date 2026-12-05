@@ -72,7 +72,7 @@ stay out of upstream. They will change as upstream moves.
 | # | Pull request | Where it sits | Size | Changes 64-bit output? | RFC | Fork PR | Branch |
 |---|---|---|---|---|---|---|---|
 | 0 | Proposal to the maintainers (no code) | none | none | no | none | none | none |
-| 1–3 | **One PR, the shared driver for any backend:** architecture dispatch (`isa.zig`, `switch (isa)`), driver register seams, and the driver's word size (`word`, `target_ptr_size`, the 64-bit width names). With the instruction cache flush (draft 03). Which host word-size drafts (07, 12) stay in it is under review | dev backend: shared driver (`LirCodeGen`, `FrameBuilder`, `CallingConvention`) | not measured; the 2,000-line limit does not apply (see below) | no | [1](rfcs/part-01-dispatch-isa/dispatch-isa-rfc.md), [2–3](rfcs/part-02-03-word-size/word-size-2-3-plan.md) | step 1: [#11](https://github.com/InvisOn/roc/pull/11), upstream 12740 (merged); the rest: [#12](https://github.com/InvisOn/roc/pull/12), upstream 12983 (in review) | `isa-switch` (step 1), `isa-word-size` (the rest) |
+| 1–3 | **One PR, the shared driver for any backend:** architecture dispatch (`isa.zig`, `switch (isa)`), driver register seams, and the driver's word size (`word`, `target_ptr_size`, the 64-bit width names). With the instruction cache flush (draft 03). Which host word-size drafts (07, 12) stay in it is under review | dev backend: shared driver (`LirCodeGen`, `FrameBuilder`, `CallingConvention`) | not measured; the 2,000-line limit does not apply (see below) | no | [1](rfcs/part-01-dispatch-isa/dispatch-isa-rfc.md), [2–3](rfcs/part-02-03-word-size/word-size-2-3-plan.md) | step 1: [#11](https://github.com/InvisOn/roc/pull/11), upstream 12740 (merged); the rest: [#12](https://github.com/InvisOn/roc/pull/12), upstream 12983 (merged 2026-12-04) | `isa-switch` (step 1), `isa-word-size` (the rest) |
 | 4 | A32/VFP encoder and its assembler oracle | dev backend: instruction encoder | 2,896 (577 generated) | no | [4](rfcs/part-04-encoder/encoder-rfc.md) | [#13](https://github.com/InvisOn/roc/pull/13) | `arm32/encoder` |
 | 5 | ELF32 objects, ARM relocations, 32-bit DWARF | output: object file | about 1,050 | no | [5](rfcs/part-05-objects/objects-rfc.md) | [#14](https://github.com/InvisOn/roc/pull/14) | `arm32/elf32-objects` |
 | 6 | arm32 code generator, frames, register roles | dev backend: per-architecture code generator | 1,714 | no | [6](rfcs/part-06-codegen/codegen-rfc.md) | [#16](https://github.com/InvisOn/roc/pull/16) | `arm32/codegen` |
@@ -83,15 +83,15 @@ stay out of upstream. They will change as upstream moves.
 | 11 | 128-bit values (I128, U128 and Dec) | dev backend: shared driver | 2,108 | no | [11–12](rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#22](https://github.com/InvisOn/roc/pull/22) | `arm32/wide128` |
 | 12 | Hashing, call results and entry points | dev backend: shared driver | 1,000 | no | [11–12](rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` |
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | 1,012 | no | [13](rfcs/part-08-14-wide-values/part-13-collections-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` |
-| 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | about 1,300 to 1,600 (estimate) | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md) (draft), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | not yet | `arm32/turn-on` (not created yet) |
-| 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | about 500 | no | not yet | not yet | `arm32/targets` |
+| 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
+| 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | not measured yet | no | [15](rfcs/part-15-targets/targets-rfc.md) | not yet | `arm32/targets` (local, in progress) |
 | 16 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | not yet | `arm32/host` |
 | 17 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
 | 18 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
-work.** Parts 13 to 18 are not started. Part 17 may need several PRs. If it
+work.** Part 15 is in progress, and parts 16 to 18 are not started. Part 17 may need several PRs. If it
 does, each one gets its own plain number. The last Progress entry maps
 the old numbers to these. Entries above it use the numbers of their time.
 
@@ -368,11 +368,20 @@ N-100. Decisions: `rfcs/part-08-14-wide-values/wide-values-rfc.md`.
 ### 15. Targets, platforms and CI
 
 Dev-backend, platform and CI support for the `arm32musl` and `arm32linux`
-targets, which already exist upstream: the test runner options
-(`--cross-target`, `--cross-run`), the `fx` and `int` platform entries, and
-an optional qemu CI lane. Parts 8 to 14 land first (Q-5 1). The lane runs from
-here on, with only the NEON cases marked as known failures, until part 17
-lands.
+targets, which already exist upstream: the test runner's `--cross-opt`
+option next to `--cross-target`, the `fx` and `int` platform entries, the C
+runtime files built from the pinned Zig, the `fx` ABI shape test, and an
+optional qemu CI lane on the CPU floor (`-cpu cortex-a9`). Parts 8 to 14 land
+first (Q-5 1). The lane stays optional until part 18. Programs that reach
+SIMD are refused on arm32 until part 17 lands.
+
+**Decided 2026-12-05:** the part 15 RFC
+(`rfcs/part-15-targets/targets-rfc.md`) accepts D1 to D7. Where it differs
+from the paragraphs below, the RFC wins: the runtime files come from a
+build tool that reads what Zig links (`zig build-exe --verbose-link`),
+because Zig 0.17 builds part of the C library into its own `libzigc.a`;
+the glibc stub's `abort` calls `exit(1)`, as the AArch64 stub does; and
+the one fx host function Zig passes off the ABI on arm32 is written in C.
 
 **The arm32 CPU floor (E-16 1, 2026-11-22).** `RocTarget.cpuContract`
 names an explicit floor for arm32, as it does for x64 and arm64: a generic
@@ -1005,3 +1014,23 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   those lines changed, and the 9 branches from `arm32/elf32-objects` up
   were force-pushed with leases. A first probe for part 14 is in
   `rfcs/part-08-14-wide-values/part-14-probe.md`.
+- 2026-12-04: **upstream merged PR 12983** (parts 1 to 3) as
+  `698526b43b`, at the head `7a684b27af` of `isa-word-size`. The fork
+  stack from part 4 up still sits on `isa-word-size`; moving its base to
+  upstream `main` is step 7 of "How each PR is made".
+- 2026-12-05: **part 14 is fork PR 26**, on top of PR 25: `ac7c001aa4`
+  refuses programs that reach SIMD or outgrow arm32's branches,
+  `856b0f88f1` compiles whole procedures, and `160d3be284` turns arm32 on
+  with linked tests under qemu (29 cases). Part 14 is +1,591/−185. Each
+  commit passed the check list, and the oracle found no differences from
+  part 13. The two-word masked compare has byte tests but no linked case;
+  it goes on the testing plan.
+- 2026-12-05: **part 15's RFC accepts D1 to D7**, and part 15 is in
+  progress on `arm32/targets` (not pushed). The first real arm32 builds:
+  the `int` app built with `roc build --target=arm32musl --opt=dev` runs
+  under `qemu-arm-static -cpu cortex-a9` and prints what the x64musl build
+  prints; arm32linux builds; all 150 `fx` cases cross-build. They found a
+  dev backend bug (frame callables marked with the 64-bit frame marker),
+  that part 14's linked tests never ran Boxy, and that the interpreter
+  link did not root hosted symbols. All three are fixed in part 15, and
+  the linked tests now pass 62 of 62 runs under both strategies.
