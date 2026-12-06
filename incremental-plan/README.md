@@ -7,11 +7,12 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > - **Done so far** (2026-12-06, uncommitted): the N-112 fix, part 18's
 >   first commit: vector locals are saved before a crash or failed-expect
 >   branch. Its test fails without the fix.
-> - **Now:** surveying the port for part 18's RFC. The reference branch
->   lowers all 56 of today's SIMD operations for arm32; the encoder lacks
->   21 of its NEON emitters. The reference tested it with the
->   self-checking corpus `test/simd/differential.roc`, built for arm32musl
->   and run under qemu.
+> - **RFC accepted** (2026-12-06, `rfcs/part-18-simd/simd-rfc.md`): port
+>   the reference's lowering of all 56 SIMD operations, one PR with
+>   commits by family, tested with the self-checking corpus
+>   `test/simd/differential.roc` under qemu in the optional arm32 job.
+> - **Now:** the encoder's 21 NEON emitters and their oracle entries,
+>   the commit after the N-112 fix.
 > - Parts 1 to 17 are done (17 is fork PR 29). Parts 19 and 20 are not
 >   started.
 
@@ -100,7 +101,7 @@ stay out of upstream. They will change as upstream moves.
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | 729 | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
 | 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` |
 | 17 | arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval corpus on arm32 in CI | eval: host runtime | 591, about 180 of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` |
-| **▶ 18** | **▶ IN PROGRESS.** NEON SIMD, starting with the N-112 fix | dev backend: shared driver and arm32 encoder | not measured | no | not yet | not yet | `arm32/simd` |
+| **▶ 18** | **▶ IN PROGRESS.** NEON SIMD, starting with the N-112 fix | dev backend: shared driver and arm32 encoder | about 1,300 to 1,600 | no | [18](rfcs/part-18-simd/simd-rfc.md) | not yet | `arm32/simd` |
 | 19 | Switch arm32 hosts to native in-process evaluation, with the splice stub | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6) | not yet | not yet |
 | 20 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
@@ -509,7 +510,16 @@ and test its own code for storing vector results on arm32 (N-126, see
   list to shrink. Part 18 is tested instead through dev-backend unit tests
   in object mode, and new SIMD programs in the arm32 linked tests and fx
   tests under qemu, each compared with x86_64's output. The eval corpus's
-  SIMD cases are checked once part 19 lands.
+  SIMD cases are checked once part 19 lands. **Amended the same day by
+  the part 18 RFC's D3:** the self-checking corpus
+  `test/simd/differential.roc`, built for arm32musl with the dev backend
+  and run under qemu in the optional arm32 CI job (D4), replaces the new
+  programs.
+- **The part 18 RFC** (`rfcs/part-18-simd/simd-rfc.md`, accepted
+  2026-12-06): port the reference's NEON lowering (D1), one PR with
+  commits by operation family that removes the trap at the end (D2), the
+  differential corpus as the test (D3) in the optional arm32 job (D4),
+  and part 14's vector-result test changed to run the program (D5).
 
 ### 20. Docs and the required lane
 
