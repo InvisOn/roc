@@ -14,11 +14,11 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   - D4, the wasm eval backend off on 32-bit hosted builds
 >   - found on the way: the crash handler reads the stack pointer from
 >     an arm signal context, so a stack overflow is reported as one
-> - **Now:** D5. The eval corpus ran on arm32 under qemu: the
->   interpreter matched every finished test; 29 crash during compile-time
->   evaluation. 24 are 32-bit bugs (recursive nominal values), being
->   chased with a 32-bit x86 build; 5 (nested lambdas) also crash on
->   x86_64 once it uses the interpreter for compile-time evaluation.
+> - **Now:** D5. Fixing the 32-bit bug the arm32 eval corpus found: the
+>   image builder read stored 64-bit images at the host's width (28 cases).
+>   The 5 deep-nesting cases overflow the interpreter's stack on any host
+>   and stay failing until part 19; the new optional CI job runs the corpus
+>   on every PR. Next: verify, split into 8 commits, check list, review.
 > - **D6 (the splice stub) moved to part 19** (owner, 2026-12-06):
 >   nothing can call or test it before the switch.
 > - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
