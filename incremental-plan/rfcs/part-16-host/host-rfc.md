@@ -343,6 +343,11 @@ values, so `roc check` evaluates them at compile time.
   images, as part 15 does.
 - **Later:** unit images for arm32 (alternative 2) would make dev links
   faster on a Pi. Noted as a possible item after part 20, not planned.
+- **Moved to part 19 (owner, 2026-12-06):** `isa.host` stays null on
+  arm32 until the switch (D1), so in part 17 nothing would call the stub
+  and its test would be skipped on arm32. The libcall test named above
+  is Windows-only and does not apply. The stub lands in part 19 with its
+  first caller.
 
 ### D7. Hosted calls from the interpreter on arm32
 
@@ -449,6 +454,45 @@ values, so `roc check` evaluates them at compile time.
   - The probe that turned the switch on found part 19 work: a `u64` and
     `usize` mix in `src/cli/run_image_link.zig`, and compile-time
     evaluation paths that do not handle a `CodeTooLarge` error.
+
+## Found while implementing part 17 (2026-12-06)
+
+- **The tests run under qemu without a new build step.** Zig's build
+  runner runs foreign test binaries through qemu with `-fqemu`:
+  `zig build run-test-zig-module-<name> -Dtarget=arm-linux-musleabihf
+  -Dcpu=generic+v7a+vfp3+neon -fqemu`.
+- **Stack overflows were reported as segfaults on arm32.**
+  - The crash handler tells an overflow from another bad access by the
+    stack pointer at the fault. On Linux it read that pointer from the
+    signal context only for x86_64 and aarch64.
+  - On arm it fell back to the reported stack bounds, which are wrong
+    for a static-musl main thread.
+  - It now reads `arm_sp` from the arm signal context. This failed
+    already at part 16, and a Pi would fail the same way.
+- **D3's gate is a switch on the CPU architecture.** `src/base` cannot
+  import the backend's `Isa`, so "an exhaustive switch on the host ISA"
+  became a switch listing x86_64, aarch64 and arm.
+- **D4 keeps the freestanding build's wasm backend.**
+  - The reference turned wasm off whenever `usize` is 4 bytes.
+  - That would also turn it off for the freestanding (playground)
+    compiler, which does not use bytebox.
+  - The eval runner hard-coded wasm as available; it now asks
+    `backendAvailable`, as it does for dev and LLVM.
+- **D6 moved to part 19** (see D6).
+- **The interpreter's compile-time path does not use the crash
+  boundary.**
+  - So on arm32, deep recursion at compile time prints the stack
+    overflow message and exits 134, instead of a compile error as on
+    x86_64. Before part 17 it crashed the compiler.
+  - A Dec division by zero gives x86_64's message at a different source
+    location.
+  - Both change when part 19 moves arm32 to the native path.
+- **A 32-bit test bug:** the `SmallStringInterner` round-trip test
+  recorded each struct's offset after padding to the runtime struct's
+  alignment (4 on 32-bit), but the writer pads to the serialized
+  struct's (8). It now pads to the serialized struct's alignment.
+- **CI memory:** the ReleaseSafe arm32 eval runner build needs about
+  16 GB, as much as a GitHub `ubuntu-24.04` runner has.
 
 ## Risks
 
