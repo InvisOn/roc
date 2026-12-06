@@ -2,6 +2,16 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
+> **▶ In progress now: part 16, the run shim** (branch `arm32/run-shim`,
+> marked ▶ in the table below).
+> - **Done:** the code and its tests, my review, and fixes for the two
+>   problems the review found.
+> - **Now:** the full checks (source checks, all unit tests, snapshots).
+> - **Next:** the owner reviews the two commits; then commit, push and
+>   open the fork PR, each with the owner's OK.
+> - Parts 1 to 15 are done (15 is fork PR 27). Parts 17 to 20 are not
+>   started.
+
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
 its own fork PR, stacked: part 4's PR targets `isa-word-size`, part 5's
@@ -85,7 +95,7 @@ stay out of upstream. They will change as upstream moves.
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | 1,012 | no | [13](rfcs/part-08-14-wide-values/part-13-collections-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` |
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | 729 | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
-| 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | about 150 to 300 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | not yet | `arm32/run-shim` (in progress) |
+| **▶ 16** | **▶ IN PROGRESS.** The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262 so far, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | not yet | `arm32/run-shim` |
 | 17 | arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, the splice stub, wasm off on 32-bit hosts, the eval runner under qemu | eval: host runtime | about 500 to 700 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D7) | not yet | not yet |
 | 18 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
 | 19 | Switch arm32 hosts to native in-process evaluation | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1) | not yet | not yet |
@@ -1107,3 +1117,11 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   The snapshot tests are now on every part's check list. Upstream `main`
   fails the same 12 LSP rename tests as part 15 on this machine; they go
   on the testing plan.
+- 2026-12-06: **part 16 reviewed, two problems fixed.** A struct whose
+  size is not a multiple of 4 (three 16-bit fields, five bytes) passed
+  its last word as a full 4 bytes, so the shim read and wrote past the
+  value; it now moves only the value's own bytes, and a new test fails
+  without the fix. A comment in `markRegisterOverflow` said arm32 never
+  reaches it "because abiTarget never returns arm32", which part 16 makes
+  false; it is still unreachable because roc refuses `--opt=speed` for
+  32-bit targets (checked), and the comment now says so.
