@@ -1904,6 +1904,8 @@ fn entrypointAbiDigestFromLirData(
         layout.abi.aarch64Target(target.toOsTag())
     else if (cpu_arch == .x86_64)
         if (target.toOsTag() == .windows) .x86_64_windows else .x86_64_sysv
+    else if (cpu_arch == .arm)
+        .arm32
     else if (cpu_arch == .wasm32)
         .wasm32
     else
