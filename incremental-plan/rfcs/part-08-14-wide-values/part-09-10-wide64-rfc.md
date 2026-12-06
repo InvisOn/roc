@@ -605,6 +605,9 @@ The order is:
      arm32 has no SIMD locals before part 17. The shared bug needs a
      separate upstream PR, which must also cover the arm32 skip. **It
      must land before part 17 starts.**
+     Later decided (2026-12-06): the fix is part 18's first commit
+     instead (part 18 RFC, D6). It covers the arm32 skip, since every
+     conditional crash goes through `emitCrashOnCond`.
    - N-113 (option 1): the tests also compare symbol scopes.
 
    The generated code for 64 sequences (8 operations on 8 integer types)
