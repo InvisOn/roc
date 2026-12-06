@@ -11,8 +11,12 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   the reference's lowering of all 56 SIMD operations, one PR with
 >   commits by family, tested with the self-checking corpus
 >   `test/simd/differential.roc` under qemu in the optional arm32 job.
-> - **Now:** the encoder's 21 NEON emitters and their oracle entries,
->   the commit after the N-112 fix.
+> - **Done so far** (uncommitted): the N-112 fix; the NEON encoder (21
+>   emitters, 144 oracle entries, all 328 encoding tests pass), reviewed.
+> - **To do before part 18's review** (owner, 2026-12-06): trim the
+>   encoder to what the lowering uses once the lowering is ported. The
+>   reference never calls 5 of the 21 emitters or 52 of the 98 operations.
+> - **Now:** the lowering, first family: lanes and moves.
 > - Parts 1 to 17 are done (17 is fork PR 29). Parts 19 and 20 are not
 >   started.
 
