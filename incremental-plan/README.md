@@ -27,8 +27,11 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   the SIMD codegen check, the arm32 linked tests (66/66). 12 LSP
 >   rename tests fail, as they do on the base.
 > - **RFC updated** (2026-12-07) with what the port found.
-> - **Now:** the per-commit checks on the 8-commit split (the 7-commit
->   split passed them all), then part 18's review.
+> - **Reviewed and committed** (2026-12-07): 8 signed commits on
+>   `arm32/simd`, head `7e06de99fa`, local only. Four review fixes went
+>   in first. All checks pass at every commit and at the head.
+> - **Next:** with the owner's OK, push, open the fork PR into
+>   `arm32/host-runtime`, add it to stack 18, then the HANDOFF row.
 > - Parts 1 to 17 are done (17 is fork PR 29). Parts 19 and 20 are not
 >   started.
 
