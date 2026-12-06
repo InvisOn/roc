@@ -161,6 +161,7 @@ head `7a684b27af` is what upstream merged. Part 17 is in progress on
 | 14 | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` | `160d3be284` |
 | 15 | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` | `50c3114b0d` |
 | 16 | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` | `7630e36eb7` |
+| 17 | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` | `12ae3ae10c` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
@@ -169,29 +170,37 @@ Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 Each part's RFC is in `rfcs/`; the README's sequence table links them, and
 its Progress section records what each part's checks found.
 
-## Next: part 17
+## Next: part 18
 
-Part 16 is fork PR 28 (`arm32/run-shim`, two commits on `50c3114b0d`):
-the arm32 data layout and C ABI in the LLVM run shim (D8). Nothing runs
-the shim end to end until parts 17 and 19, so it is tested with unit
-tests against clang's parameter types. Its worktree is
-`.workspaces/arm32-p16-spike`.
+Part 17 is fork PR 29 (`arm32/host-runtime`, eight commits on
+`7630e36eb7`): setjmp/longjmp, the signal-context stack pointer, the
+evaluation-stack switch and the interpreter's trampoline for arm, the
+wasm eval backend off on 32-bit hosts, a fix to how the image builder
+reads stored constants on 32-bit hosts, and an optional CI job that runs
+the eval corpus on arm32 under qemu. On arm32 the corpus has 2,678
+passed, 0 failed and 5 crashed: five deep-nesting cases overflow the
+interpreter's stack during compile-time evaluation, on any host that
+evaluates compile-time constants with the interpreter, until part 19.
+D6 (the splice stub) moved to part 19. Its worktree is
+`.workspaces/arm32-p17-host-runtime`.
 
-Part 17 is the host runtime, decisions D2 to D7 of
-`rfcs/part-16-host/host-rfc.md`: setjmp/longjmp, the evaluation stack,
-the interpreter's trampoline for hosted calls, the splice stub, the wasm
-backend off on 32-bit hosts, and the eval runner under qemu. It branches
-from `arm32/run-shim`. Work starts with D2 (setjmp and longjmp), which
-the others build on.
+Part 18 is SIMD (README, part 18). Its first commit is the N-112 fix,
+decided 2026-12-06: save vector locals before a crash or failed-expect
+branch. It is written and tested in `.workspaces/arm32-p18-n112` (based
+on part 16), and kept self-contained in case it has to move into its own
+PR. Part 18 is tested through object-mode unit tests and SIMD programs in
+the arm32 linked tests and fx tests under qemu, since the eval runner
+reaches the arm32 dev backend only with part 19. It branches from
+`arm32/host-runtime` as `arm32/simd`.
 
-Building `roc` for arm32 needs about 15 GB: build only the `roc` step
-with `-j3` inside a memory-capped systemd unit. The check list includes
-the snapshot tests (part 15 shipped stale snapshots without them).
+Building `roc` or the eval runner for arm32 needs about 16 GB: build one
+step with `-j3` inside a memory-capped systemd unit. The check list
+includes the snapshot tests and tidy (tidy caught two inferred error
+sets in part 17).
 
-After part 17: part 18 (SIMD), part 19 (the switch to native in-process
-evaluation, with the compiler-rt patch in `.workspaces/patches/`) and
-part 20 (docs and the required lane), then the testing plan with Pi 3
-and Pi 5 runs. Parts were renumbered on 2026-12-06 (README, Progress).
+After part 18: part 19 (the switch to native in-process evaluation, with
+D6 and the compiler-rt patch in `.workspaces/patches/`) and part 20 (docs
+and the required lane), then the testing plan with Pi 3 and Pi 5 runs.
 
 ## Open decisions
 
