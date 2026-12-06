@@ -82,6 +82,9 @@ pub fn imageOs(os: std.Target.Os.Tag) bool {
     return os == .linux or os == .macos or os == .windows or os == .freebsd or os == .openbsd or os == .netbsd;
 }
 pub const Composition = @import("Composition.zig");
+/// Which procedures hold a SIMD vector, which arm32 compiles to traps and
+/// refuses a program for reaching.
+pub const vector_procs = @import("vector_procs.zig");
 pub const Entrypoint = if (builtin.os.tag == .freestanding) void else @import("ObjectFileCompiler.zig").Entrypoint;
 pub const StaticDataExport = @import("StaticDataExport.zig").StaticDataExport;
 pub const StaticDataRelocation = @import("StaticDataExport.zig").StaticDataRelocation;
@@ -96,7 +99,20 @@ pub const collectRequiredRcHelpers = @import("StaticDataExport.zig").collectRequ
 pub const collectReferencedProcs = @import("StaticDataExport.zig").collectReferencedProcs;
 pub const CompilationResult = if (builtin.os.tag == .freestanding) void else @import("ObjectFileCompiler.zig").CompilationResult;
 pub const CompilationError = if (builtin.os.tag == .freestanding) void else @import("ObjectFileCompiler.zig").CompilationError;
+/// The most code bytes an arm32 program, or one unit of it, may hold.
+pub const arm32_code_limit = if (builtin.os.tag == .freestanding) void else @import("ObjectFileCompiler.zig").arm32_code_limit;
 pub const writeFileWindowsAvSafe = @import("ObjectFileCompiler.zig").writeFileWindowsAvSafe;
+
+/// The bytes a native dev program's erased callables reserve before their
+/// captures for a hot-reload session, in `target`'s memory, whose pointers
+/// may be narrower than the compiler's.
+pub fn hotReloadCapturePrefix(target: @import("roc_target").RocTarget) u32 {
+    return @import("boxy_runtime").desc.hotReloadCapturePrefixSize(switch (target.ptrBitWidth()) {
+        32 => .u32,
+        64 => .u64,
+        else => unreachable, // every Roc target has 32-bit or 64-bit pointers
+    });
+}
 
 test "backend module imports" {
     std.testing.refAllDecls(@This());
