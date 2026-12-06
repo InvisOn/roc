@@ -182,8 +182,10 @@ A spike worktree, `.workspaces/arm32-p16-spike`, holds its first line
 (the data layout). Building `roc` for arm32 needs about 15 GB: build
 only the `roc` step with `-j3` inside a memory-capped systemd unit.
 
-After part 16: parts 17 (SIMD) and 18 (docs and the required lane), then
-the testing plan with Pi 3 and Pi 5 runs.
+After part 16: part 17 (the host runtime), part 18 (SIMD), part 19 (the
+switch to native in-process evaluation) and part 20 (docs and the
+required lane), then the testing plan with Pi 3 and Pi 5 runs. Parts
+were renumbered on 2026-12-06 (README, last Progress entry).
 
 ## Open decisions
 

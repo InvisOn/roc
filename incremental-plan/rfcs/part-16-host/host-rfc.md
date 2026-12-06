@@ -1,9 +1,9 @@
-# Part 16: arm32 as a host
+# Parts 16, 17 and 19: arm32 as a host
 
 - **Status:** Accepted
 - **Scope:** Branch
-- **Plan row:** 16 arm32 as a host (running code in-process)
-- **Branch:** `arm32/host` (not created yet)
+- **Plan row:** 16 the run shim, 17 the host runtime, 19 the switch (renumbered 2026-12-06; this RFC was written as part 16)
+- **Branch:** `arm32/run-shim` (part 16, in progress); parts 17 and 19 not created yet
 - **Fork PR:** not yet
 - **Parent:** none
 - **Base:** `arm32/targets` (`6e4bc02a51`, fork PR 27)
@@ -23,8 +23,8 @@ the evaluation stack, setjmp/longjmp, an AAPCS32
 trampoline for the interpreter's hosted calls, the splice stub and the
 32-bit wasm limit, and then turns on the in-process dev backend. The
 main decision (D1) is order: the in-process code generators would
-compile SIMD procedures, which arm32 compiles to traps until part 17, so
-the recommendation is to land part 17 before the in-process switch.
+compile SIMD procedures, which arm32 compiles to traps until part 18, so
+the recommendation is to land part 18 before the in-process switch.
 Nothing should change on x86_64 or aarch64 hosts; the oracle and the
 existing host tests will show that.
 
@@ -161,8 +161,9 @@ values, so `roc check` evaluates them at compile time.
    for a program because it reaches SIMD; the choice of evaluator must
    be a fixed property of the host, not of the program.
 3. Review size: about 850 to 1250 lines with tests, across three PRs.
-4. Plan order: parts 16, 17 and 18 come after part 15; this RFC asks
-   for 17 to come before 16's last commit.
+4. Plan order: this RFC asks for SIMD to land before the switch. With
+   the renumbering of 2026-12-06 the order is 16 the run shim, 17 the
+   host runtime, 18 SIMD, 19 the switch, 20 docs.
 
 ### Alternatives considered
 
@@ -184,24 +185,24 @@ values, so `roc check` evaluates them at compile time.
   - Native evaluation compiles every procedure of the program first
     (`compileAllProcSpecs` in `src/eval/inspected.zig` and
     `inspected_run.zig`), not only the ones that will run.
-  - Until part 17, arm32 has no SIMD. A procedure that uses a SIMD
+  - Until part 18, arm32 has no SIMD. A procedure that uses a SIMD
     vector, such as Str's UTF-16 and UTF-32 decoders, compiles to a trap
     instruction (`udf`).
   - If such a procedure runs, the trap kills the whole compiler with
     SIGILL. The same program works today with the interpreter.
 - **Alternatives:**
-  1. **Land part 17 (SIMD) first, then switch.**
+  1. **Land part 18 (SIMD) first, then switch.**
      - What: the runtime pieces (D2 to D8) land now. The switch lands
-       after part 17, when no procedure compiles to a trap.
-     - Cost: arm32 hosts stay on the interpreter a while longer. Only
-       the merge order of part 16's last PR moves; part numbers stay.
+       after part 18, when no procedure compiles to a trap.
+     - Cost: arm32 hosts stay on the interpreter a while longer. The
+       switch becomes its own part, 19, after SIMD.
      - Benefit: nothing ever traps, and no refusal code is written that
-       part 17 would delete.
+       part 18 would delete.
   2. **Switch now, and refuse SIMD programs.**
      - What: native evaluation finds procedures that use SIMD and stops
        with `UnsupportedSimd` when a program reaches one.
      - Cost: programs that evaluate fine today with the interpreter
-       start failing on arm32 hosts. Part 17 deletes the refusal again.
+       start failing on arm32 hosts. Part 18 deletes the refusal again.
      - Benefit: native evaluation sooner, for programs without SIMD.
   3. **Switch now, for the eval runner only.**
      - What: the test runner uses native code; the compiler itself keeps
@@ -210,9 +211,9 @@ values, so `roc check` evaluates them at compile time.
        likely not accept it.
      - Benefit: CI tests native evaluation on arm32 earlier.
 - **Recommendation:** Alternative 1.
-- **Consequences:** part 16 is split: the runtime pieces as one PR now,
-  the switch as a second PR after part 17. Until then arm32 hosts keep
-  the interpreter, as today.
+- **Consequences:** the work is split into parts: the runtime pieces
+  now (16 and 17), the switch as part 19, after part 18. Until then arm32
+  hosts keep the interpreter, as today.
 
 ### D2. Crash recovery on arm32 Linux
 
@@ -341,7 +342,7 @@ values, so `roc check` evaluates them at compile time.
 - **Consequences:** an arm32 host links its dev builds without unit
   images, as part 15 does.
 - **Later:** unit images for arm32 (alternative 2) would make dev links
-  faster on a Pi. Noted as a possible item after part 18, not planned.
+  faster on a Pi. Noted as a possible item after part 20, not planned.
 
 ### D7. Hosted calls from the interpreter on arm32
 
@@ -367,7 +368,7 @@ values, so `roc check` evaluates them at compile time.
      - Benefit: the interpreter runs real platforms on a Pi.
   2. **Record it as a known gap.**
      - Cost: `--opt=interpreter` stays broken on arm32 hosts.
-     - Benefit: part 16 is smaller.
+     - Benefit: part 17 is smaller.
 - **Recommendation:** Alternative 1, in the runtime PR.
 - **Consequences:** `.split` in the trampoline gets a real arm instead
   of `unreachable`; the interpreter runs real platforms on a Pi, once D8
@@ -496,12 +497,12 @@ on x86_64. The oracle shows no change on x86_64 and aarch64.
 
 ## Recommendation
 
-D1 alternative 1, and D2 to D8 alternative 1 each. Part 16 then becomes
-three PRs:
+D1 alternative 1, and D2 to D8 alternative 1 each. The work then
+becomes three parts, each one PR:
 
-- **16, run shim (now):**
+- **16, the run shim (now):**
   1. the arm32 C ABI in the LLVM run shim, with its data layout (D8)
-- **16, runtime (now, on top of the run shim):**
+- **17, the host runtime (now, on top of part 16):**
   2. setjmp/longjmp for arm32 Linux (D2)
   3. the evaluation stack on arm32 (D3)
   4. the AAPCS32 trampoline for the interpreter's hosted calls (D7)
@@ -509,5 +510,5 @@ three PRs:
      32-bit hosts (D4, D6)
   6. the eval runner built for arm32 and run under qemu with the
      interpreter, in the optional lane (D5)
-- **16, switch (after part 17):**
+- **19, the switch (after part 18, SIMD):**
   7. `isa.host` on arm32, and the eval corpus with the dev backend
