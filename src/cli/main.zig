@@ -1904,6 +1904,8 @@ fn entrypointAbiDigestFromLirData(
         layout.abi.aarch64Target(target.toOsTag())
     else if (cpu_arch == .x86_64)
         if (target.toOsTag() == .windows) .x86_64_windows else .x86_64_sysv
+    else if (cpu_arch == .arm)
+        .arm32
     else if (cpu_arch == .wasm32)
         .wasm32
     else
@@ -1922,6 +1924,7 @@ fn entrypointAbiDigestFromLirData(
                     updateHashU32(h, @backingInt(std.meta.activeTag(registers.carrier)));
                     switch (registers.carrier) {
                         .array => |alignment| updateHashU32(h, alignment orelse 0),
+                        .words => |word_bytes| updateHashU32(h, word_bytes),
                         .piecewise, .structure, .integer => {},
                     }
                     updateHashU32(h, @intCast(registers.pieces.len));
