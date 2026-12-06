@@ -9,8 +9,10 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > - **Checks passed** (2026-12-06): source checks, and all unit tests
 >   with snapshots, except the 12 LSP rename tests upstream `main` also
 >   fails here.
-> - **Now:** the owner reviews the two commits.
-> - **Next:** commit, push and open the fork PR, each with the owner's OK.
+> - **Committed** (2026-12-06), on `arm32/run-shim`: `0cefff1461` (data
+>   layout and C ABI) and `7630e36eb7` (structs as clang passes them).
+> - **Now:** checking that the first commit passes on its own.
+> - **Next:** push and open the fork PR, each with the owner's OK.
 > - Parts 1 to 15 are done (15 is fork PR 27). Parts 17 to 20 are not
 >   started.
 
