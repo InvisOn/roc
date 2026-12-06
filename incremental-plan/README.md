@@ -21,8 +21,12 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   took 2 words instead of 4 at a 4-byte word.
 > - **Split into 7 commits** (N-112, encoder, four lowering families,
 >   trap removal); the last state matches the working tree byte for byte.
-> - **Now:** full checks, then the per-commit checks, then part 18's
->   review.
+> - **Full checks pass** (2026-12-06): all Zig unit tests, snapshots,
+>   the SIMD codegen check, the arm32 linked tests (66/66). 12 LSP
+>   rename tests fail, as they do on the base.
+> - **RFC updated** (2026-12-07) with what the port found.
+> - **Now:** the per-commit checks (rerun 2026-12-07 after the disk
+>   filled up), then part 18's review.
 > - Parts 1 to 17 are done (17 is fork PR 29). Parts 19 and 20 are not
 >   started.
 
