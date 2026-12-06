@@ -14,11 +14,10 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   - D4, the wasm eval backend off on 32-bit hosted builds
 >   - found on the way: the crash handler reads the stack pointer from
 >     an arm signal context, so a stack overflow is reported as one
-> - **Now:** D5. Fixing the 32-bit bug the arm32 eval corpus found: the
->   image builder read stored 64-bit images at the host's width (28 cases).
->   The 5 deep-nesting cases overflow the interpreter's stack on any host
->   and stay failing until part 19; the new optional CI job runs the corpus
->   on every PR. Next: verify, split into 8 commits, check list, review.
+> - **Now:** part 17 is committed (8 commits, `75aeda7575` to
+>   `12ae3ae10c`, +591/−58), after review. Waiting for the OK to push it
+>   and open it as fork PR 29. The eval corpus on arm32 under qemu: 2,678
+>   passed, 0 failed, 5 crashed (the deep-nesting cases, until part 19).
 > - **D6 (the splice stub) moved to part 19** (owner, 2026-12-06):
 >   nothing can call or test it before the switch.
 > - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
@@ -1211,4 +1210,15 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   existing bug in the interpreter's compile-time path on every host,
   which arm32 leaves with part 19). The laptop passes all native unit
   tests, including the 12 LSP rename tests that fail on the desktop.
+
+
+- 2026-12-06: **part 17 committed** on `arm32/host-runtime`, 8 commits
+  (`75aeda7575` to `12ae3ae10c`), 12 files, +591/−58, after the owner's
+  review. The image builder now reads stored images at the 64-bit layout
+  (28 eval cases fixed on arm32). The review added an arm-only test that
+  checks every register longjmp restores (it fails and names the register
+  when setjmp skips d15 or loses r11), and `it eq` in longjmp. Each commit
+  passed format, unreachable rationale, tidy and its own tests; the head
+  passed all 10,048 native unit tests and the snapshots. The eval corpus
+  on arm32 under qemu: 2,678 passed, 0 failed, 5 crashed.
 
