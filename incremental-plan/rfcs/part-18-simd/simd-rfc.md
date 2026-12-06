@@ -7,7 +7,7 @@
 - **Fork PR:** not yet
 - **Parent:** none
 - **Base:** `arm32/host-runtime` (`12ae3ae10c`, fork PR 29)
-- **Head:** none yet (all 7 commits are written and waiting for review, uncommitted in `.workspaces/arm32-p18-n112`)
+- **Head:** none yet (all 8 commits are written and waiting for review, uncommitted in `.workspaces/arm32-p18-n112`)
 
 ## Abstract
 
@@ -129,19 +129,20 @@
   - The encoder with its oracle entries: about 770 lines.
   - The driver lowering: about 840 lines.
   - Removing the trap: about +110/−470. It deletes `vector_procs.zig` and unwraps `generateProc`'s trap branch, which reindents it.
-- **Two shared-driver bugs at a 4-byte word.** The corpus found both, and commit 3 fixes them.
+- **Two shared-driver bugs at a 4-byte word.** The corpus found both, and commit 2 fixes them.
   - Vector temporaries came from the scalar float pool. They now come from `allocVector`.
   - `argWordCount` gave a vector 2 words. It's now `16 / target_ptr_size`.
 - **The encoder was trimmed** to what the lowering uses (owner, 2026-12-06).
   - 16 emitters instead of the reference's 21.
   - 79 NEON oracle entries instead of 144.
 - **Today's helpers replace the reference's** where today already has one: `ensureCheckedIndexInGeneralReg` for indexes, `wide64IntOnStack` for 64-bit splats, and `prepareWide64Arg` for builtin calls.
-- **The split:** 7 commits, as D2 planned.
+- **The split:** 8 commits, as D2 planned, plus one for the driver fixes (owner, 2026-12-07).
   1. the N-112 fix
-  2. the encoder
-  3. to 6. the lowering, by family
-  7. removing the trap, with the tests and CI
-  - Commits 3 to 5 aren't compiled for arm32 until commit 6 removes the wrapper that kept the generators uncompiled there.
+  2. the two driver fixes
+  3. the encoder
+  4. to 7. the lowering, by family
+  8. removing the trap, with the tests and CI
+  - Commits 4 to 6 aren't compiled for arm32 until commit 7 removes the wrapper that kept the generators uncompiled there.
 - **D5's test** is two linked cases, written as expressions so they run at run time. As module constants, the compiler evaluated them at compile time, and the object held no NEON.
 - **N-112 covers arm32's checked remainder and modulo too.** Every conditional crash goes through `emitCrashOnCond`. The other crash sites don't continue past the crash.
 - **`UnitPieces.format_version` goes to 10**, not back to 8, so caches written at 9 are refused rather than misread.
