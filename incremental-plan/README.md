@@ -1166,3 +1166,11 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   so in part 17 nothing would call the stub and its test would be
   skipped; the libcall test D6 named is Windows-only. Part 19 brings the
   stub with its first caller.
+- 2026-12-06: **stack 18 brought up to date.** The fork's GitHub stack
+  (https://github.com/InvisOn/roc/stack/18) held 9 PRs, up to #24. PRs
+  #25 to #28 (parts 13 to 16) were added with
+  `GH_REPO=InvisOn/roc gh stack link 18 <PR URLs>`; no branch, base or
+  head changed. Without `GH_REPO` (or with bare PR numbers) the
+  command looks the numbers up in upstream roc-lang/roc. Each new part's
+  PR is added to stack 18 when it is opened.
+
