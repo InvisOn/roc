@@ -1100,3 +1100,10 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   8-byte-aligned structs would go in the wrong registers; the shared
   C-ABI code gains a `words` carrier for arm32 structs. The compiler-rt
   fix moves to part 19.
+- 2026-12-06: **part 15 fixed and force-pushed** (PR 27, head
+  `50c3114b0d`): 11 `dev_object_*` snapshots still expected
+  `NOT_IMPLEMENTED` for the arm32 targets that commit 3 added to
+  `dev_object_targets`. The new expected values are folded into commit 3.
+  The snapshot tests are now on every part's check list. Upstream `main`
+  fails the same 12 LSP rename tests as part 15 on this machine; they go
+  on the testing plan.

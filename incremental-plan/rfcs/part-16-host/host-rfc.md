@@ -6,7 +6,7 @@
 - **Branch:** `arm32/run-shim` (part 16, in progress); parts 17 and 19 not created yet
 - **Fork PR:** not yet
 - **Parent:** none
-- **Base:** `arm32/targets` (`6e4bc02a51`, fork PR 27)
+- **Base:** `arm32/targets` (`50c3114b0d`, fork PR 27)
 - **Head:** none yet
 
 ## Abstract
@@ -66,7 +66,7 @@ These pieces are missing on arm32:
 
 ### Breakages you can run
 
-`roc` built for arm32 at the base, `6e4bc02a51`, run under
+`roc` built for arm32 at `6e4bc02a51` (part 15 before its snapshot fix, the same code), run under
 `qemu-arm-static -cpu cortex-a9`, next to the x86_64 build of the same
 commit. Building it:
 

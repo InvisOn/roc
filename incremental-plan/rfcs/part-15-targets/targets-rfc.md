@@ -350,7 +350,21 @@ commit shows each once it adds them.
 ## Outcome
 
 Pushed as `arm32/targets` (`6e4bc02a51`, six commits) and opened as fork
-PR 27 on 2026-12-05, stacked on part 14. Found while implementing:
+PR 27 on 2026-12-05, stacked on part 14.
+
+**Fixed on 2026-12-06** (force-pushed, new head `50c3114b0d`): commit 3
+added arm32 to `dev_object_targets`, so the snapshot tool builds arm32
+dev objects, but 11 `dev_object_*` snapshots still expected
+`NOT_IMPLEMENTED` for `arm32musl` and `arm32linux`. The part 15 checks
+had not run the snapshot tests. The new expected values (22 lines, the
+two arm32 rows of each file) are folded into commit 3, now `a3642b26fe`;
+commits 4 to 6 are unchanged apart from their hashes. Snapshots pass at
+commit 3 and at the head. The LSP integration runner fails 12 "issue
+12832: rename" tests at the head, the same 12 as upstream `main`
+`5d70fbd339` on this machine, so they are not from this part; they go on
+the testing plan.
+
+Found while implementing:
 
 - **The default platform has no arm entry code**
   (`LinuxArch` in `src/default_platform/linux_runtime.zig`), so arm32

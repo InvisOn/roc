@@ -158,7 +158,7 @@ head `7a684b27af` is what upstream merged.
 | 12 | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` | `4203edf3c9` |
 | 13 | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` | `a1b932e888` |
 | 14 | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` | `160d3be284` |
-| 15 | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` | `6e4bc02a51` |
+| 15 | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` | `50c3114b0d` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
