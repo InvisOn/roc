@@ -125,6 +125,7 @@ pub const GlueError = error{
     ModuleRetrieval,
     OutOfMemory,
     WriteFailed,
+    UnsupportedHost,
 };
 
 /// Print platform glue information for a platform's main.roc file using the checked-artifact pipeline.
@@ -149,6 +150,10 @@ pub fn rocGlue(gpa: Allocator, stderr: *std.Io.Writer, stdout: *std.Io.Writer, a
             error.ModuleRetrieval => stderr.print("Error: Failed to get compiled modules\n", .{}),
             error.OutOfMemory => stderr.print("Error: Out of memory\n", .{}),
             error.WriteFailed => stderr.print("Error: Write failed\n", .{}),
+            error.UnsupportedHost => stderr.print(
+                "Error: roc glue --opt={s} requires a 64-bit host, but this {s} host has {d}-bit pointers.\n",
+                .{ @tagName(args.opt), @tagName(builtin.target.cpu.arch), builtin.target.ptrBitWidth() },
+            ),
         }) catch {};
         return err;
     };
@@ -628,6 +633,10 @@ pub fn buildGlueSpecPluginFile(
             error.PlatformPathResolution,
             error.TempDirCreation,
             => stderr.print("Error: {s}\n", .{@errorName(err)}),
+            error.UnsupportedHost => stderr.print(
+                "Error: Building a glue plugin with --opt={s} requires a 64-bit host, but this {s} host has {d}-bit pointers.\n",
+                .{ @tagName(opt), @tagName(builtin.target.cpu.arch), builtin.target.ptrBitWidth() },
+            ),
         }) catch {};
         return err;
     };
@@ -938,6 +947,9 @@ fn buildGluePlugin(
     opt: GlueOpt,
     std_io: std.Io,
 ) GlueError![]u8 {
+    // The plugin is compiled with LLVM for this process to load.
+    if (!llvm_compile.MonoLlvmCodeGen.compilesProceduresFor(builtin.target.cpu.arch, builtin.target.ptrBitWidth())) return error.UnsupportedHost;
+
     // Saved generators cannot borrow this process's frozen-data addresses.
     // Materialize only when building, never when loading an installed object.
     const static_data = compile.static_data_exports.buildStaticDataForWidth(
