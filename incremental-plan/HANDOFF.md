@@ -137,12 +137,13 @@ The tools from `incremental-plan/tools/` on `notes` (in the worktree above):
 The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 (`<user>@<arm32-device>`, 32-bit ARM), on the home network.
 
-## Where things stand (2026-12-05)
+## Where things stand (2026-12-06)
 
 Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
-merged 2026-12-04 as `698526b43b`). Parts 4 to 14 are a stack of fork PRs,
+merged 2026-12-04 as `698526b43b`). Parts 4 to 16 are a stack of fork PRs,
 each based on the one before; part 4's base is `isa-word-size`, whose
-head `7a684b27af` is what upstream merged.
+head `7a684b27af` is what upstream merged. Part 17 is in progress on
+`arm32/host-runtime`, not pushed yet.
 
 | Part | Fork PR | Branch | Head |
 |---|---|---|---|
