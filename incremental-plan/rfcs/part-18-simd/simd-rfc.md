@@ -1,13 +1,13 @@
 # Part 18: NEON SIMD
 
-- **Status:** Accepted (owner, 2026-12-06)
+- **Status:** Done (fork PR 30, 2026-12-07)
 - **Scope:** Branch
 - **Plan row:** 18
-- **Branch:** `arm32/simd` (in progress)
-- **Fork PR:** not yet
+- **Branch:** `arm32/simd`
+- **Fork PR:** [#30](https://github.com/InvisOn/roc/pull/30)
 - **Parent:** none
 - **Base:** `arm32/host-runtime` (`12ae3ae10c`, fork PR 29)
-- **Head:** none yet (all 8 commits are written and waiting for review, uncommitted in `.workspaces/arm32-p18-n112`)
+- **Head:** `7e06de99fa`
 
 ## Abstract
 

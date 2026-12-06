@@ -137,13 +137,12 @@ The tools from `incremental-plan/tools/` on `notes` (in the worktree above):
 The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 (`<user>@<arm32-device>`, 32-bit ARM), on the home network.
 
-## Where things stand (2026-12-06)
+## Where things stand (2026-12-07)
 
 Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
-merged 2026-12-04 as `698526b43b`). Parts 4 to 16 are a stack of fork PRs,
+merged 2026-12-04 as `698526b43b`). Parts 4 to 18 are a stack of fork PRs,
 each based on the one before; part 4's base is `isa-word-size`, whose
-head `7a684b27af` is what upstream merged. Part 17 is in progress on
-`arm32/host-runtime`, not pushed yet.
+head `7a684b27af` is what upstream merged.
 
 | Part | Fork PR | Branch | Head |
 |---|---|---|---|
@@ -162,6 +161,7 @@ head `7a684b27af` is what upstream merged. Part 17 is in progress on
 | 15 | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` | `50c3114b0d` |
 | 16 | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` | `7630e36eb7` |
 | 17 | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` | `12ae3ae10c` |
+| 18 | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` | `7e06de99fa` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
@@ -170,37 +170,35 @@ Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 Each part's RFC is in `rfcs/`; the README's sequence table links them, and
 its Progress section records what each part's checks found.
 
-## Next: part 18
+## Next: part 19
 
-Part 17 is fork PR 29 (`arm32/host-runtime`, eight commits on
-`7630e36eb7`): setjmp/longjmp, the signal-context stack pointer, the
-evaluation-stack switch and the interpreter's trampoline for arm, the
-wasm eval backend off on 32-bit hosts, a fix to how the image builder
-reads stored constants on 32-bit hosts, and an optional CI job that runs
-the eval corpus on arm32 under qemu. On arm32 the corpus has 2,678
-passed, 0 failed and 5 crashed: five deep-nesting cases overflow the
-interpreter's stack during compile-time evaluation, on any host that
-evaluates compile-time constants with the interpreter, until part 19.
-D6 (the splice stub) moved to part 19. Its worktree is
-`.workspaces/arm32-p17-host-runtime`.
+Part 18 is fork PR 30 (`arm32/simd`, eight commits on `12ae3ae10c`):
+the N-112 fix (vector locals saved before a crash or failed-expect
+branch), two shared-driver fixes for a 4-byte word (vector argument
+size, vector temporaries from the vector pool), the NEON encoder
+families the lowering uses, the lowering of every SIMD operation, and
+the trap and UnsupportedSimd removed. The self-checking SIMD corpus
+passes on arm32 under qemu, and the optional arm32 CI job runs it. Its
+worktree is `.workspaces/arm32-p18-n112`. The review found that the
+shared x86_64/aarch64 rounded shift takes vector temporaries after its
+branches, the same class as N-112; a note for a later upstream report
+is in `.workspaces/p18-handoff/`.
 
-Part 18 is SIMD (README, part 18). Its first commit is the N-112 fix,
-decided 2026-12-06: save vector locals before a crash or failed-expect
-branch. It is written and tested in `.workspaces/arm32-p18-n112` (based
-on part 16), and kept self-contained in case it has to move into its own
-PR. Part 18 is tested through object-mode unit tests and SIMD programs in
-the arm32 linked tests and fx tests under qemu, since the eval runner
-reaches the arm32 dev backend only with part 19. It branches from
-`arm32/host-runtime` as `arm32/simd`.
+Part 19 is the switch (README, part 19; host RFC D1 and D6, already
+accepted): `isa.host` on arm32, the splice stub in `HostSplice.zig`, the
+compiler-rt patch in `.workspaces/patches/`, the u64/usize mix in
+`src/cli/run_image_link.zig`, and CodeTooLarge in compile-time
+evaluation. The last two show only when building roc for arm32.
 
 Building `roc` or the eval runner for arm32 needs about 16 GB: build one
 step with `-j3` inside a memory-capped systemd unit. The check list
 includes the snapshot tests and tidy (tidy caught two inferred error
 sets in part 17).
 
-After part 18: part 19 (the switch to native in-process evaluation, with
-D6 and the compiler-rt patch in `.workspaces/patches/`) and part 20 (docs
-and the required lane), then the testing plan with Pi 3 and Pi 5 runs.
+After part 19: part 20 (docs and the required lane), then the testing
+plan with Pi 3 and Pi 5 runs. The shared Zig cache grows by about 80 GB
+per check run; check `df` before long runs and clear
+`.workspaces/arm32-targets/.zig-cache` when it gets large.
 
 ## Open decisions
 
