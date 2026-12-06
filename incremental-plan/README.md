@@ -15,8 +15,8 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   - found on the way: the crash handler reads the stack pointer from
 >     an arm signal context, so a stack overflow is reported as one
 > - **Now:** D5, building the eval runner for arm32 to run it under qemu.
-> - **Waiting on the owner:** whether D6 (the splice stub) moves to
->   part 19, since nothing can call or test it before the switch.
+> - **D6 (the splice stub) moved to part 19** (owner, 2026-12-06):
+>   nothing can call or test it before the switch.
 > - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
 >   started.
 
@@ -104,9 +104,9 @@ stay out of upstream. They will change as upstream moves.
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | 729 | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
 | 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` |
-| **▶ 17** | **▶ IN PROGRESS.** arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, the splice stub, wasm off on 32-bit hosts, the eval runner under qemu | eval: host runtime | about 500 to 700 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D7) | not yet | not yet |
+| **▶ 17** | **▶ IN PROGRESS.** arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval runner under qemu | eval: host runtime | about 500 to 700 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | not yet | not yet |
 | 18 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
-| 19 | Switch arm32 hosts to native in-process evaluation | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1) | not yet | not yet |
+| 19 | Switch arm32 hosts to native in-process evaluation, with the splice stub | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6) | not yet | not yet |
 | 20 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
@@ -458,11 +458,11 @@ eight decisions were accepted on 2026-12-06.
   layout and C ABI. Unit tests compare its parameter types with clang's;
   the first end-to-end runs come with parts 17 (the interpreter) and 19
   (the dev backend).
-- **17, the host runtime (D2 to D7):** setjmp/longjmp, the evaluation
-  stack, the interpreter's trampoline for hosted calls, the splice stub,
-  the wasm backend off on 32-bit hosts, and the eval runner under qemu.
-- **19, the switch (D1):** arm32 hosts evaluate with native code instead
-  of the interpreter. It lands after part 18 (SIMD), so no procedure
+- **17, the host runtime (D2 to D5, D7):** setjmp/longjmp, the
+  evaluation stack, the interpreter's trampoline for hosted calls, the
+  wasm backend off on 32-bit hosts, and the eval runner under qemu.
+- **19, the switch (D1, and D6's splice stub):** arm32 hosts evaluate
+  with native code instead of the interpreter. It lands after part 18 (SIMD), so no procedure
   compiles to a trap. It also makes `roc app.roc` with the dev backend
   work on an arm32 host, and brings the fix for compiler-rt's division
   helper in that link (patch `.workspaces/patches/p19-boxy-runtime-compiler-rt.patch`).
@@ -1161,3 +1161,8 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   or runnable test before part 19. Already broken at part 16: the
   `SmallStringInterner` CompactWriter round-trip test crashes on arm32
   with "incorrect alignment"; recorded for later.
+- 2026-12-06: **D6 (the splice stub) moves from part 17 to part 19**
+  (owner's decision). `isa.host` stays null on arm32 until the switch,
+  so in part 17 nothing would call the stub and its test would be
+  skipped; the libcall test D6 named is Windows-only. Part 19 brings the
+  stub with its first caller.
