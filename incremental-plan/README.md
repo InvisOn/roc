@@ -2,13 +2,18 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ In progress now: part 17, the host runtime** (marked ▶ in the
-> table below; not started yet).
-> - **Just finished:** part 16, the run shim, is fork PR 28
->   (`arm32/run-shim`, head `7630e36eb7`), stacked on PR 27.
-> - **Next:** part 17's code: setjmp/longjmp, the evaluation stack, the
->   interpreter's trampoline, the splice stub, wasm off on 32-bit hosts,
->   and the eval runner under qemu (decisions D2 to D7).
+> **▶ In progress now: part 17, the host runtime** (branch
+> `arm32/host-runtime`, marked ▶ in the table below).
+> - **Done so far** (2026-12-06, uncommitted), each tested for arm32
+>   under qemu:
+>   - D2, setjmp/longjmp for arm
+>   - D3, the evaluation-stack switch for arm
+>   - found on the way: the crash handler now reads the stack pointer
+>     from an arm signal context, so a stack overflow is reported as one
+> - **Now:** running all base and sljmp tests and the eval crash tests
+>   for arm32 under qemu.
+> - **Next:** D7 (the interpreter's trampoline), D6 (the splice stub),
+>   D4 (wasm off on 32-bit hosts), D5 (the eval runner under qemu).
 > - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
 >   started.
 
@@ -96,14 +101,14 @@ stay out of upstream. They will change as upstream moves.
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | 729 | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
 | 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` |
-| **▶ 17** | **▶ NEXT, not started.** arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, the splice stub, wasm off on 32-bit hosts, the eval runner under qemu | eval: host runtime | about 500 to 700 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D7) | not yet | not yet |
+| **▶ 17** | **▶ IN PROGRESS.** arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, the splice stub, wasm off on 32-bit hosts, the eval runner under qemu | eval: host runtime | about 500 to 700 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D7) | not yet | not yet |
 | 18 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
 | 19 | Switch arm32 hosts to native in-process evaluation | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1) | not yet | not yet |
 | 20 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
-work.** Part 16 is fork PR 28; part 17 is next; parts 17 to 20 are not started. Part 18
+work.** Part 16 is fork PR 28; part 17 is in progress; parts 18 to 20 are not started. Part 18
 (SIMD) may need several PRs. If it does, each one gets its own plain
 number. The last Progress entry maps
 the old numbers to these. Entries above it use the numbers of their time.
@@ -1129,3 +1134,14 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   `7630e36eb7`, two commits, +262/−8), stacked on PR 27. Each commit
   passed on its own; the head passed all unit tests with snapshots
   except the 12 LSP rename tests upstream `main` also fails here.
+- 2026-12-06: **part 17 started** on `arm32/host-runtime`, from
+  `arm32/run-shim`. Zig's build runner runs arm32 test binaries under
+  qemu with `-fqemu`, so the host-runtime tests run as
+  `zig build run-test-zig-module-<name> -Dtarget=arm-linux-musleabihf
+  -Dcpu=generic+v7a+vfp3+neon -fqemu`. D2 (setjmp/longjmp) and D3 (the
+  evaluation-stack switch) pass there. Found on the way: two
+  stack-overflow tests failed on arm32 already at part 16, because the
+  crash handler read no stack pointer from an arm signal context and fell
+  back to bounds that are wrong for a static-musl main thread; it now
+  reads `arm_sp`, and all stack tests pass. `src/base` cannot import the
+  backend's `Isa`, so D3's gate is a switch on the CPU architecture.
