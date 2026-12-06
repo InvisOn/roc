@@ -14,9 +14,9 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   - D4, the wasm eval backend off on 32-bit hosted builds
 >   - found on the way: the crash handler reads the stack pointer from
 >     an arm signal context, so a stack overflow is reported as one
-> - **Now:** part 17 is committed (8 commits, `75aeda7575` to
->   `12ae3ae10c`, +591/−58), after review. Waiting for the OK to push it
->   and open it as fork PR 29. The eval corpus on arm32 under qemu: 2,678
+> - **Now:** part 17 is open as fork PR 29
+>   (https://github.com/InvisOn/roc/pull/29, 8 commits, +591/−58), on
+>   part 16's branch and in stack 18. The eval corpus on arm32 under qemu: 2,678
 >   passed, 0 failed, 5 crashed (the deep-nesting cases, until part 19).
 > - **D6 (the splice stub) moved to part 19** (owner, 2026-12-06):
 >   nothing can call or test it before the switch.
@@ -1221,4 +1221,8 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   passed format, unreachable rationale, tidy and its own tests; the head
   passed all 10,048 native unit tests and the snapshots. The eval corpus
   on arm32 under qemu: 2,678 passed, 0 failed, 5 crashed.
+- 2026-12-06: **part 17 is fork PR 29** (https://github.com/InvisOn/roc/pull/29),
+  `arm32/host-runtime` (head `12ae3ae10c`) onto `arm32/run-shim`, added to
+  stack 18. Next: part 18, starting with the N-112 fix (already written and
+  tested in `.workspaces/arm32-p18-n112`).
 
