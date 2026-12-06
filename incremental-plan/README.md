@@ -14,7 +14,11 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   - D4, the wasm eval backend off on 32-bit hosted builds
 >   - found on the way: the crash handler reads the stack pointer from
 >     an arm signal context, so a stack overflow is reported as one
-> - **Now:** D5, building the eval runner for arm32 to run it under qemu.
+> - **Now:** D5. The eval corpus ran on arm32 under qemu: the
+>   interpreter matched every finished test; 29 crash during compile-time
+>   evaluation. 24 are 32-bit bugs (recursive nominal values), being
+>   chased with a 32-bit x86 build; 5 (nested lambdas) also crash on
+>   x86_64 once it uses the interpreter for compile-time evaluation.
 > - **D6 (the splice stub) moved to part 19** (owner, 2026-12-06):
 >   nothing can call or test it before the switch.
 > - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
@@ -1173,4 +1177,17 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   head changed. Without `GH_REPO` (or with bare PR numbers) the
   command looks the numbers up in upstream roc-lang/roc. Each new part's
   PR is added to stack 18 when it is opened.
+- 2026-12-06: **part 17: the eval corpus on arm32.** The ReleaseSafe
+  arm32 eval runner (23 min to build, up to 16 GB) ran all 2,738 cases
+  under qemu in 22 minutes. The interpreter matched every case that
+  finished. The runner still tried wasm (it hard-coded wasm as
+  available; fixed). 29 cases crash during compile-time evaluation,
+  which on arm32 uses the interpreter: 24 "recursive nominal" cases hit
+  `native_root_export` invariants (a null boxed payload, a tag that
+  matches no variant), and 5 nested-lambda cases segfault. Forcing
+  x86_64 to evaluate compile-time code with the interpreter: the 24 pass
+  there (so they are 32-bit bugs), and the 5 crash there too (an
+  existing bug in the interpreter's compile-time path on every host,
+  which arm32 leaves with part 19). The laptop passes all native unit
+  tests, including the 12 LSP rename tests that fail on the desktop.
 
