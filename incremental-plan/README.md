@@ -6,9 +6,11 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > marked ▶ in the table below).
 > - **Done:** the code and its tests, my review, and fixes for the two
 >   problems the review found.
-> - **Now:** the full checks (source checks, all unit tests, snapshots).
-> - **Next:** the owner reviews the two commits; then commit, push and
->   open the fork PR, each with the owner's OK.
+> - **Checks passed** (2026-12-06): source checks, and all unit tests
+>   with snapshots, except the 12 LSP rename tests upstream `main` also
+>   fails here.
+> - **Now:** the owner reviews the two commits.
+> - **Next:** commit, push and open the fork PR, each with the owner's OK.
 > - Parts 1 to 15 are done (15 is fork PR 27). Parts 17 to 20 are not
 >   started.
 
