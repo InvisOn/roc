@@ -779,14 +779,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// than as the program-wide id itself.
         relocatable_expect_sites: bool = false,
 
-        /// arm32 only: one bit per procedure of the program, set when it
-        /// holds a SIMD vector (`vector_procs.find`). arm32 has no SIMD code
-        /// yet, so each such procedure compiles to a trap, which its
-        /// excerpt marks, and a program that reaches it is refused with
-        /// `error.UnsupportedSimd`.
-        /// Borrowed from the object compiler.
-        vector_procs: ?*const std.DynamicBitSetUnmanaged = null,
-
         /// Native execution's hosted symbol addresses; see `HostedSymbolResolver`.
         hosted_symbol_resolver: ?HostedSymbolResolver = null,
         /// Compiler-internal hooks enabled only for native compile-time
@@ -1444,7 +1436,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             "allocator",                "cpu_level",              "store",                        "layout_store",
             "static_strings",           "native_static_data",     "stack_plan_indexes",           "owns_stack_plan_indexes",
             "stmt_histogram",           "generation_mode",        "erased_capture_prefix",        "enable_default_platform_runtime",
-            "relocatable_expect_sites", "hosted_symbol_resolver", "borrowed_static_data_symbols", "vector_procs",
+            "relocatable_expect_sites", "hosted_symbol_resolver", "borrowed_static_data_symbols",
         };
 
         /// The fields `resetFragmentLane` returns to their initial state.
@@ -4445,9 +4437,9 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     try self.callBuiltin(&builder, .box_prepare_update);
                     return try self.scalarRetReg();
                 },
-                .simd_load_16_unchecked => return self.generateSimd(generateSimdLoad, .{ ll, args }),
-                .simd_store_16_unchecked => return self.generateSimd(generateSimdStore, .{ ll, args }),
-                .simd_append_16 => return self.generateSimd(generateSimdAppend, .{ ll, args }),
+                .simd_load_16_unchecked => return self.generateSimdLoad(ll, args),
+                .simd_store_16_unchecked => return self.generateSimdStore(ll, args),
+                .simd_append_16 => return self.generateSimdAppend(ll, args),
                 .simd_add_wrap,
                 .simd_sub_wrap,
                 .simd_add_sat,
@@ -4468,46 +4460,46 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 .simd_gte_lanes,
                 .simd_interleave_lo,
                 .simd_interleave_hi,
-                => return self.generateSimd(generateBasicSimdVector, .{ ll, args }),
-                .simd_splat => return self.generateSimd(generateSimdSplat, .{ ll, args }),
-                .simd_get_lane_unchecked => return self.generateSimd(generateSimdGetLane, .{args}),
-                .simd_with_lane_unchecked => return self.generateSimd(generateSimdWithLane, .{ ll, args }),
-                .simd_to_u128_bits => return self.generateSimd(generateSimdToBits, .{args}),
-                .simd_from_u128_bits => return self.generateSimd(generateSimdFromBits, .{ ll, args }),
+                => return self.generateBasicSimdVector(ll, args),
+                .simd_splat => return self.generateSimdSplat(ll, args),
+                .simd_get_lane_unchecked => return self.generateSimdGetLane(args),
+                .simd_with_lane_unchecked => return self.generateSimdWithLane(ll, args),
+                .simd_to_u128_bits => return self.generateSimdToBits(args),
+                .simd_from_u128_bits => return self.generateSimdFromBits(ll, args),
                 .simd_mul_wrap,
                 .simd_mul_high,
                 .simd_mul_q15_sat,
                 .simd_mul_wide_lo,
                 .simd_mul_wide_hi,
-                => return self.generateSimd(generateSimdMultiply, .{ ll, args }),
+                => return self.generateSimdMultiply(ll, args),
                 .simd_dot_pairs,
                 .simd_dot_pairs_sat,
                 .simd_sad,
-                => return self.generateSimd(generateSimdDot, .{ ll, args }),
-                .simd_bitmask => return self.generateSimd(generateSimdBitmask, .{args}),
+                => return self.generateSimdDot(ll, args),
+                .simd_bitmask => return self.generateSimdBitmask(args),
                 .simd_shl_wrap,
                 .simd_shr_wrap,
                 .simd_shr_zf_wrap,
-                => return self.generateSimd(generateSimdShift, .{ ll, args }),
-                .simd_shr_rounded => return self.generateSimd(generateSimdRoundedShift, .{args}),
+                => return self.generateSimdShift(ll, args),
+                .simd_shr_rounded => return self.generateSimdRoundedShift(args),
                 .simd_even_lanes,
                 .simd_odd_lanes,
                 .simd_reverse_lanes,
-                => return self.generateSimd(generateSimdRearrange, .{ ll, args }),
-                .simd_table_lookup => return self.generateSimd(generateSimdTableLookup, .{ ll, args }),
-                .simd_concat_shift_bytes => return self.generateSimd(generateSimdConcatShift, .{ ll, args }),
+                => return self.generateSimdRearrange(ll, args),
+                .simd_table_lookup => return self.generateSimdTableLookup(ll, args),
+                .simd_concat_shift_bytes => return self.generateSimdConcatShift(ll, args),
                 .simd_widen_lo,
                 .simd_widen_hi,
                 .simd_pairwise_add_widen,
                 .simd_narrow_wrap,
                 .simd_narrow_sat,
-                => return self.generateSimd(generateSimdWidthChange, .{ ll, args }),
+                => return self.generateSimdWidthChange(ll, args),
                 .simd_sum_lanes,
                 .simd_sum_lanes_wrap,
-                => return self.generateSimd(generateSimdSum, .{args}),
+                => return self.generateSimdSum(args),
                 .simd_clmul_lo,
                 .simd_clmul_hi,
-                => return self.generateSimd(generateSimdClmul, .{ ll, args }),
+                => return self.generateSimdClmul(ll, args),
                 .erased_capture_load => unreachable, // ARC normalizes a consuming capture load into the borrowed load plus explicit RC statements
                 .erased_capture_load_borrowed => {
                     const elem_layout_idx = ll.ret_layout;
@@ -4856,6 +4848,17 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             bits: u128,
             protected_mask: u32,
         ) Allocator.Error!AcquiredVector {
+            if (comptime isa == .arm32) {
+                // Built in a frame slot and loaded with VLD1.
+                const slot = self.codegen.allocStackSlot(16);
+                const temp = try self.allocTempGeneral();
+                try self.emitStoreImmWide64(frame_ptr, slot, @truncate(bits), temp);
+                try self.emitStoreImmWide64(frame_ptr, slot + 8, @truncate(bits >> 64), temp);
+                self.codegen.freeGeneral(temp);
+                const vector = try self.allocTempVector(protected_mask);
+                try self.codegen.emitLoadStackV128(vector, slot);
+                return .{ .reg = vector, .temporary = true };
+            }
             const result = try self.allocTempVector(protected_mask);
             const low_reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(low_reg);
@@ -4866,7 +4869,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitLoadImm(widths.wide64_width, low_reg, @bitCast(low));
             try self.emitLoadImm(widths.wide64_width, high_reg, @bitCast(high));
             switch (isa) {
-                .arm32 => @compileError("arm32: materializeVectorConstant is not written yet"),
+                .arm32 => unreachable, // arm32 returned above, from a frame slot
                 .x86_64 => {
                     if (self.cpu_level == .v1) {
                         // PINSRQ is SSE4.1. Assembling the constant in a stack slot
@@ -4974,7 +4977,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             kind: builtins.simd.Kind,
         ) Allocator.Error!void {
             switch (isa) {
-                .arm32 => @compileError("arm32: emitSimdSplatFromGeneral is not written yet"),
+                .arm32 => {
+                    // A 64-bit lane is a Wide64, splatted from memory by
+                    // `emitSimdSplatWide64`.
+                    std.debug.assert(kind.laneBits() < 64);
+                    try self.codegen.emit.vdupQFromCore(neonSize(kind), neonQ(dst), src);
+                },
                 .x86_64 => {
                     try self.codegen.emit.movVectorFromGeneral(dst, src, kind.laneBits() == 64);
                     if (self.cpu_level == .v1) {
@@ -5019,6 +5027,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn generateSimdSplat(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
             const kind = self.requireSimdKind(ll.ret_layout);
             const scalar_loc = try self.emitValueLocal(GuardedList.at(args, 0));
+            if (comptime isa == .arm32) {
+                if (kind.laneBits() == 64) {
+                    const splat = try self.allocTempVector(0);
+                    try self.emitSimdSplatWide64(splat, try self.wide64IntOnStack(scalar_loc, if (kind.isSigned()) .i64 else .u64));
+                    return .{ .vector_reg = .{ .reg = splat, .kind = kind } };
+                }
+            }
             const scalar = try self.ensureInGeneralReg(scalar_loc);
             defer self.codegen.freeGeneral(scalar);
             const result = try self.allocTempVector(0);
@@ -5067,6 +5082,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdGetLane(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdGetLaneNeon(args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
             const vector = try self.acquireVectorLocal(vector_local, kind, 0);
@@ -5079,7 +5095,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             if (lane_bytes > 1) try self.emitShiftImm(.shl, widths.word_width, index, index, @ctz(lane_bytes));
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdGetLane is not written yet"),
+                .arm32 => unreachable, // generateSimdGetLaneNeon lowers arm32 at the top
                 .x86_64 => {
                     if (self.cpu_level == .v1) {
                         // Selecting a runtime lane inside a register takes PSHUFB,
@@ -5109,7 +5125,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             defer self.releaseAcquiredVector(ramp);
             protected |= floatRegMask(ramp.reg);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdGetLane is not written yet"),
+                .arm32 => unreachable, // generateSimdGetLaneNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.emitX86PackedBinary(.map_0f, 0xFC, indices, indices, ramp.reg);
                 },
@@ -5120,7 +5136,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const shuffled = try self.allocTempVector(protected);
             defer self.codegen.freeFloat(shuffled);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdGetLane is not written yet"),
+                .arm32 => unreachable, // generateSimdGetLaneNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.codegen.emit.vexRegRegReg(.map_0f38, .p66, false, 0x00, shuffled, vector.reg, indices);
                 },
@@ -5130,7 +5146,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
             const result = try self.allocTempGeneral();
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdGetLane is not written yet"),
+                .arm32 => unreachable, // generateSimdGetLaneNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.codegen.emit.movGeneralFromVector(result, shuffled, kind.laneBits() == 64);
                 },
@@ -5142,6 +5158,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdWithLane(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdWithLaneNeon(ll, args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
             std.debug.assert(self.simdKindForLayout(ll.ret_layout) == kind);
@@ -5192,12 +5209,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .vector_reg = .{ .reg = result, .kind = kind } };
         }
 
+        const RearrangeOp = enum(u16) {
+            simd_even_lanes = @backingInt(lir.LowLevel.simd_even_lanes),
+            simd_odd_lanes = @backingInt(lir.LowLevel.simd_odd_lanes),
+            simd_reverse_lanes = @backingInt(lir.LowLevel.simd_reverse_lanes),
+        };
+
         fn generateSimdRearrange(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
-            const RearrangeOp = enum(u16) {
-                simd_even_lanes = @backingInt(lir.LowLevel.simd_even_lanes),
-                simd_odd_lanes = @backingInt(lir.LowLevel.simd_odd_lanes),
-                simd_reverse_lanes = @backingInt(lir.LowLevel.simd_reverse_lanes),
-            };
+            if (comptime isa == .arm32) return self.generateSimdRearrangeNeon(ll, args);
             const op = narrowEnum(RearrangeOp, ll.op);
             const lhs_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(lhs_local));
@@ -5214,7 +5233,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             protected |= floatRegMask(result);
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdRearrange is not written yet"),
+                .arm32 => unreachable, // generateSimdRearrangeNeon lowers arm32 at the top
                 .aarch64 => {
                     switch (op) {
                         .simd_even_lanes => try self.codegen.emit.simdThreeReg(0x4E001800 | neonSizeBits(kind), result, lhs.reg, rhs.?.reg),
@@ -5308,6 +5327,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdTableLookup(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdTableLookupNeon(args);
             const kind = self.requireSimdKind(ll.ret_layout);
             std.debug.assert(kind == .u8x16);
             const table = try self.acquireVectorLocal(GuardedList.at(args, 0), .u8x16, 0);
@@ -5319,7 +5339,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const result = try self.allocTempVector(protected);
             protected |= floatRegMask(result);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdTableLookup is not written yet"),
+                .arm32 => unreachable, // generateSimdTableLookupNeon lowers arm32 at the top
                 .aarch64 => {
                     try self.codegen.emit.simdThreeReg(0x4E000000, result, table.reg, indices.reg);
                 },
@@ -5376,7 +5396,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             // PALIGNR is SSSE3, so a baseline target combines two whole-register
             // byte shifts instead.
             const shifted_rhs: ?FloatReg = switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdConcatShift is not written yet"),
+                .arm32 => null,
                 .x86_64 => (if (self.cpu_level == .v1) try self.allocTempVector(protected | floatRegMask(result)) else null),
                 .aarch64 => null,
             };
@@ -5395,7 +5415,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 if (shift == 0) {
                     try self.codegen.emitMoveV128(result, lhs.reg);
                 } else switch (isa) {
-                    .arm32 => @compileError("arm32: generateSimdConcatShift is not written yet"),
+                    .arm32 => try self.codegen.emit.vextQ(neonQ(result), neonQ(lhs.reg), neonQ(rhs.reg), @intCast(shift)),
                     .x86_64 => {
                         if (shifted_rhs) |high| {
                             try self.emitX86ShiftImm(.shr_bytes, 0, result, lhs.reg, @intCast(shift));
@@ -5426,7 +5446,17 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             protected_mask: u32,
         ) Allocator.Error!void {
             switch (isa) {
-                .arm32 => @compileError("arm32: emitSimdWiden is not written yet"),
+                .arm32 => {
+                    // VMOVL (VSHLL #0) of the chosen D half.
+                    try self.codegen.emit.neonShiftLeftLong(
+                        if (source_kind.isSigned()) .signed else .unsigned,
+                        neonSize(source_kind),
+                        neonQ(dst),
+                        if (high) neonHigh(src) else src,
+                        0,
+                    );
+                    return;
+                },
                 .aarch64 => {
                     const size_opcode: u32 = switch (source_kind.laneBits()) {
                         8 => 0x00080000,
@@ -5540,14 +5570,16 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitX86PackedBinary(.map_0f, 0xFB, dst, dst, correction);
         }
 
+        const MultiplyOp = enum(u16) {
+            simd_mul_wrap = @backingInt(lir.LowLevel.simd_mul_wrap),
+            simd_mul_high = @backingInt(lir.LowLevel.simd_mul_high),
+            simd_mul_q15_sat = @backingInt(lir.LowLevel.simd_mul_q15_sat),
+            simd_mul_wide_lo = @backingInt(lir.LowLevel.simd_mul_wide_lo),
+            simd_mul_wide_hi = @backingInt(lir.LowLevel.simd_mul_wide_hi),
+        };
+
         fn generateSimdMultiply(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
-            const MultiplyOp = enum(u16) {
-                simd_mul_wrap = @backingInt(lir.LowLevel.simd_mul_wrap),
-                simd_mul_high = @backingInt(lir.LowLevel.simd_mul_high),
-                simd_mul_q15_sat = @backingInt(lir.LowLevel.simd_mul_q15_sat),
-                simd_mul_wide_lo = @backingInt(lir.LowLevel.simd_mul_wide_lo),
-                simd_mul_wide_hi = @backingInt(lir.LowLevel.simd_mul_wide_hi),
-            };
+            if (comptime isa == .arm32) return self.generateSimdMultiplyNeon(ll, args);
             const op = narrowEnum(MultiplyOp, ll.op);
             const lhs_local = GuardedList.at(args, 0);
             const source_kind = self.requireSimdKind(self.localLayout(lhs_local));
@@ -5562,7 +5594,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             protected |= floatRegMask(result);
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdMultiply is not written yet"),
+                .arm32 => unreachable, // generateSimdMultiplyNeon lowers arm32 at the top
                 .aarch64 => {
                     switch (op) {
                         .simd_mul_wrap => try self.codegen.emit.simdThreeReg(0x4E209C00 | neonSizeBits(source_kind), result, lhs.reg, rhs.reg),
@@ -5736,14 +5768,16 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
+        const WidthChangeOp = enum(u16) {
+            simd_widen_lo = @backingInt(lir.LowLevel.simd_widen_lo),
+            simd_widen_hi = @backingInt(lir.LowLevel.simd_widen_hi),
+            simd_pairwise_add_widen = @backingInt(lir.LowLevel.simd_pairwise_add_widen),
+            simd_narrow_wrap = @backingInt(lir.LowLevel.simd_narrow_wrap),
+            simd_narrow_sat = @backingInt(lir.LowLevel.simd_narrow_sat),
+        };
+
         fn generateSimdWidthChange(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
-            const WidthChangeOp = enum(u16) {
-                simd_widen_lo = @backingInt(lir.LowLevel.simd_widen_lo),
-                simd_widen_hi = @backingInt(lir.LowLevel.simd_widen_hi),
-                simd_pairwise_add_widen = @backingInt(lir.LowLevel.simd_pairwise_add_widen),
-                simd_narrow_wrap = @backingInt(lir.LowLevel.simd_narrow_wrap),
-                simd_narrow_sat = @backingInt(lir.LowLevel.simd_narrow_sat),
-            };
+            if (comptime isa == .arm32) return self.generateSimdWidthChangeNeon(ll, args);
             const op = narrowEnum(WidthChangeOp, ll.op);
             const lhs_local = GuardedList.at(args, 0);
             const source_kind = self.requireSimdKind(self.localLayout(lhs_local));
@@ -5769,7 +5803,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     protected,
                 ),
                 .simd_pairwise_add_widen => switch (isa) {
-                    .arm32 => @compileError("arm32: generateSimdWidthChange is not written yet"),
+                    .arm32 => unreachable, // generateSimdWidthChangeNeon lowers arm32 at the top
                     .aarch64 => {
                         try self.codegen.emit.simdTwoReg(
                             (if (source_kind.isSigned()) @as(u32, 0x4E202800) else 0x6E202800) | neonSizeBits(source_kind),
@@ -5810,7 +5844,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     },
                 },
                 .simd_narrow_wrap => switch (isa) {
-                    .arm32 => @compileError("arm32: generateSimdWidthChange is not written yet"),
+                    .arm32 => unreachable, // generateSimdWidthChangeNeon lowers arm32 at the top
                     .aarch64 => {
                         const size = neonSizeBits(destination_kind);
                         try self.codegen.emit.simdTwoReg(0x0E212800 | size, result, lhs.reg);
@@ -5831,7 +5865,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     },
                 },
                 .simd_narrow_sat => switch (isa) {
-                    .arm32 => @compileError("arm32: generateSimdWidthChange is not written yet"),
+                    .arm32 => unreachable, // generateSimdWidthChangeNeon lowers arm32 at the top
                     .aarch64 => {
                         const size = neonSizeBits(destination_kind);
                         const low_base: u32 = if (destination_kind.isSigned())
@@ -5910,12 +5944,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .vector_reg = .{ .reg = result, .kind = destination_kind } };
         }
 
+        const DotOp = enum(u16) {
+            simd_dot_pairs = @backingInt(lir.LowLevel.simd_dot_pairs),
+            simd_dot_pairs_sat = @backingInt(lir.LowLevel.simd_dot_pairs_sat),
+            simd_sad = @backingInt(lir.LowLevel.simd_sad),
+        };
+
         fn generateSimdDot(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
-            const DotOp = enum(u16) {
-                simd_dot_pairs = @backingInt(lir.LowLevel.simd_dot_pairs),
-                simd_dot_pairs_sat = @backingInt(lir.LowLevel.simd_dot_pairs_sat),
-                simd_sad = @backingInt(lir.LowLevel.simd_sad),
-            };
+            if (comptime isa == .arm32) return self.generateSimdDotNeon(ll, args);
             const op = narrowEnum(DotOp, ll.op);
             const lhs_local = GuardedList.at(args, 0);
             const lhs_kind = self.requireSimdKind(self.localLayout(lhs_local));
@@ -5932,7 +5968,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             protected |= floatRegMask(result);
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdDot is not written yet"),
+                .arm32 => unreachable, // generateSimdDotNeon lowers arm32 at the top
                 .x86_64 => {
                     switch (op) {
                         .simd_dot_pairs => try self.emitX86PackedBinary(.map_0f, 0xF5, result, lhs.reg, rhs.reg),
@@ -6025,6 +6061,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdBitmask(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdBitmaskNeon(args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
             const vector = try self.acquireVectorLocal(vector_local, kind, 0);
@@ -6032,7 +6069,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const result = try self.allocTempGeneral();
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdBitmask is not written yet"),
+                .arm32 => unreachable, // generateSimdBitmaskNeon lowers arm32 at the top
                 .x86_64 => {
                     if (kind.laneBits() == 16 and self.cpu_level == .v1) {
                         // PEXT is BMI2. Packing the words into bytes with signed
@@ -6112,6 +6149,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdShift(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdShiftNeon(ll, args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
             const vector = try self.acquireVectorLocal(vector_local, kind, 0);
@@ -6131,7 +6169,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const result = try self.allocTempVector(protected);
             protected |= floatRegMask(result);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdShift is not written yet"),
+                .arm32 => unreachable, // generateSimdShiftNeon lowers arm32 at the top
                 .aarch64 => {
                     if (ll.op != .simd_shl_wrap) {
                         const zero = try self.allocTempGeneral();
@@ -6253,6 +6291,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdRoundedShift(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdRoundedShiftNeon(args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
             std.debug.assert(kind == .i16x8 or kind == .i32x4);
@@ -6289,7 +6328,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const bias = try self.allocTempVector(protected);
             try self.emitSimdSplatFromGeneral(bias, bias_scalar, wide_kind);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdRoundedShift is not written yet"),
+                .arm32 => unreachable, // generateSimdRoundedShiftNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.emitX86PackedBinary(.map_0f, x86PackedOpcode(wide_kind, 0, 0, 0xFE, 0xD4), result, result, bias);
                     try self.emitX86PackedBinary(.map_0f, x86PackedOpcode(wide_kind, 0, 0, 0xFE, 0xD4), high, high, bias);
@@ -6303,7 +6342,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             const counts = try self.allocTempVector(protected);
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdRoundedShift is not written yet"),
+                .arm32 => unreachable, // generateSimdRoundedShiftNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.codegen.emit.movVectorFromGeneral(counts, count, true);
                     if (wide_kind.laneBits() == 32) {
@@ -6329,7 +6368,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.codegen.freeFloat(counts);
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdRoundedShift is not written yet"),
+                .arm32 => unreachable, // generateSimdRoundedShiftNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.emitX86NarrowWrapRegisters(result, result, high, wide_kind, kind, protected | floatRegMask(high));
                 },
@@ -6343,7 +6382,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
             try self.codegen.patchJump(out_of_range_patch, self.codegen.currentOffset());
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdRoundedShift is not written yet"),
+                .arm32 => unreachable, // generateSimdRoundedShiftNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.emitX86PackedBinary(.map_0f, 0xEF, result, result, result);
                 },
@@ -6413,6 +6452,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdSum(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdSumNeon(args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
             const vector = try self.acquireVectorLocal(vector_local, kind, 0);
@@ -6420,7 +6460,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const result = try self.allocTempGeneral();
 
             switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdSum is not written yet"),
+                .arm32 => unreachable, // generateSimdSumNeon lowers arm32 at the top
                 .aarch64 => {
                     if (kind.laneBits() == 64) {
                         const high = try self.allocTempGeneral();
@@ -6549,6 +6589,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdClmul(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdClmulNeon(ll, args);
             const lhs = try self.acquireVectorLocal(GuardedList.at(args, 0), .u64x2, 0);
             defer self.releaseAcquiredVector(lhs);
             var protected = floatRegMask(lhs.reg);
@@ -6559,7 +6600,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             if (self.cpu_level == .v1) {
                 try self.emitSimdClmulBaseline(result, lhs.reg, rhs.reg, ll.op == .simd_clmul_hi);
             } else switch (isa) {
-                .arm32 => @compileError("arm32: generateSimdClmul is not written yet"),
+                .arm32 => unreachable, // generateSimdClmulNeon lowers arm32 at the top
                 .x86_64 => {
                     try self.codegen.emit.vexRegRegRegImm8(
                         .map_0f3a,
@@ -6891,6 +6932,29 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitX86Shuffle(.dwords, dst, dst, 0xF5);
         }
 
+        const BasicSimdOp = enum(u16) {
+            simd_add_wrap = @backingInt(lir.LowLevel.simd_add_wrap),
+            simd_sub_wrap = @backingInt(lir.LowLevel.simd_sub_wrap),
+            simd_add_sat = @backingInt(lir.LowLevel.simd_add_sat),
+            simd_sub_sat = @backingInt(lir.LowLevel.simd_sub_sat),
+            simd_neg_wrap = @backingInt(lir.LowLevel.simd_neg_wrap),
+            simd_abs_wrap = @backingInt(lir.LowLevel.simd_abs_wrap),
+            simd_min = @backingInt(lir.LowLevel.simd_min),
+            simd_max = @backingInt(lir.LowLevel.simd_max),
+            simd_abs_diff = @backingInt(lir.LowLevel.simd_abs_diff),
+            simd_avg_rounded = @backingInt(lir.LowLevel.simd_avg_rounded),
+            simd_and = @backingInt(lir.LowLevel.simd_and),
+            simd_or = @backingInt(lir.LowLevel.simd_or),
+            simd_xor = @backingInt(lir.LowLevel.simd_xor),
+            simd_not = @backingInt(lir.LowLevel.simd_not),
+            simd_bit_select = @backingInt(lir.LowLevel.simd_bit_select),
+            simd_eq_lanes = @backingInt(lir.LowLevel.simd_eq_lanes),
+            simd_gt_lanes = @backingInt(lir.LowLevel.simd_gt_lanes),
+            simd_gte_lanes = @backingInt(lir.LowLevel.simd_gte_lanes),
+            simd_interleave_lo = @backingInt(lir.LowLevel.simd_interleave_lo),
+            simd_interleave_hi = @backingInt(lir.LowLevel.simd_interleave_hi),
+        };
+
         fn emitBasicSimdVector(
             self: *Self,
             op: lir.LowLevel,
@@ -6901,31 +6965,9 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             third: ?FloatReg,
             protected_mask: u32,
         ) Allocator.Error!void {
-            const BasicSimdOp = enum(u16) {
-                simd_add_wrap = @backingInt(lir.LowLevel.simd_add_wrap),
-                simd_sub_wrap = @backingInt(lir.LowLevel.simd_sub_wrap),
-                simd_add_sat = @backingInt(lir.LowLevel.simd_add_sat),
-                simd_sub_sat = @backingInt(lir.LowLevel.simd_sub_sat),
-                simd_neg_wrap = @backingInt(lir.LowLevel.simd_neg_wrap),
-                simd_abs_wrap = @backingInt(lir.LowLevel.simd_abs_wrap),
-                simd_min = @backingInt(lir.LowLevel.simd_min),
-                simd_max = @backingInt(lir.LowLevel.simd_max),
-                simd_abs_diff = @backingInt(lir.LowLevel.simd_abs_diff),
-                simd_avg_rounded = @backingInt(lir.LowLevel.simd_avg_rounded),
-                simd_and = @backingInt(lir.LowLevel.simd_and),
-                simd_or = @backingInt(lir.LowLevel.simd_or),
-                simd_xor = @backingInt(lir.LowLevel.simd_xor),
-                simd_not = @backingInt(lir.LowLevel.simd_not),
-                simd_bit_select = @backingInt(lir.LowLevel.simd_bit_select),
-                simd_eq_lanes = @backingInt(lir.LowLevel.simd_eq_lanes),
-                simd_gt_lanes = @backingInt(lir.LowLevel.simd_gt_lanes),
-                simd_gte_lanes = @backingInt(lir.LowLevel.simd_gte_lanes),
-                simd_interleave_lo = @backingInt(lir.LowLevel.simd_interleave_lo),
-                simd_interleave_hi = @backingInt(lir.LowLevel.simd_interleave_hi),
-            };
             const basic_op = narrowEnum(BasicSimdOp, op);
             switch (isa) {
-                .arm32 => @compileError("arm32: emitBasicSimdVector is not written yet"),
+                .arm32 => return self.emitBasicSimdVectorNeon(basic_op, kind, dst, lhs, rhs, third, protected_mask),
                 .x86_64 => {
                     const r = rhs;
                     const compare_map: @TypeOf(self.codegen.emit).VexMap = if (kind.laneBits() == 64) .map_0f38 else .map_0f;
@@ -7156,8 +7198,8 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .vector_reg = .{ .reg = result, .kind = kind } };
         }
 
-        /// A U64 list index the program already checked against the list's
-        /// length, in a register the caller frees. It fits one word, so on a
+        /// A U64 index the program already checked, such as a list index
+        /// against the list's length, in a register the caller frees. It fits one word, so on a
         /// 4-byte word its low word is the whole index.
         fn ensureCheckedIndexInGeneralReg(self: *Self, index_loc: ValueLocation) Allocator.Error!GeneralReg {
             switch (index_loc) {
@@ -7185,27 +7227,699 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
+        fn neonQ(reg: FloatReg) arm32.QReg {
+            std.debug.assert(@backingInt(reg) % 2 == 0);
+            return @fromBackingInt(@intCast(@backingInt(reg) / 2));
+        }
+
+        /// The high D half of a vector register.
+        fn neonHigh(reg: FloatReg) FloatReg {
+            return neonQ(reg).dHigh();
+        }
+
+        fn neonSize(kind: builtins.simd.Kind) arm32.NeonSize {
+            return switch (kind.laneBits()) {
+                8 => .i8,
+                16 => .i16,
+                32 => .i32,
+                64 => .i64,
+                else => unreachable, // Kind.laneBits returns only 8, 16, 32 or 64
+            };
+        }
+
+        /// Both 64-bit lanes of `dst` from the Wide64 at `offset`.
+        fn emitSimdSplatWide64(self: *Self, dst: FloatReg, offset: i32) Allocator.Error!void {
+            try self.codegen.emitLoadStackF64(dst, offset);
+            try self.codegen.emit.vmovF64(neonHigh(dst), dst);
+        }
+
+        /// `dst = a > b` on 64-bit lanes. Signed: `b - a` saturated keeps
+        /// its sign, which VSHR #63 spreads. Unsigned: `a - b` saturated is
+        /// non-zero exactly when `a > b`.
+        fn emitNeonGt64(self: *Self, dst: FloatReg, a: FloatReg, b: FloatReg, signed: bool, protected_mask: u32) Allocator.Error!void {
+            const e = &self.codegen.emit;
+            const t = try self.allocTempVector(protected_mask | floatRegMask(dst) | floatRegMask(a) | floatRegMask(b));
+            defer self.codegen.freeFloat(t);
+            if (signed) {
+                try e.neonThreeSameQ(.vqsub_s, .i64, neonQ(t), neonQ(b), neonQ(a));
+                try e.neonShiftRightQ(.vshr_s, .i64, neonQ(dst), neonQ(t), 63);
+                return;
+            }
+            try e.neonThreeSameQ(.vqsub_u, .i64, neonQ(t), neonQ(a), neonQ(b));
+            try self.emitNeonIsZero64(dst, t, protected_mask | floatRegMask(a) | floatRegMask(b));
+            try e.neonTwoMiscQ(.vmvn, .i8, neonQ(dst), neonQ(dst));
+        }
+
+        /// `dst = (src == 0)` on 64-bit lanes: both 32-bit halves zero.
+        /// Clobbers `src`.
+        fn emitNeonIsZero64(self: *Self, dst: FloatReg, src: FloatReg, protected_mask: u32) Allocator.Error!void {
+            const e = &self.codegen.emit;
+            try e.neonTwoMiscQ(.vceq_zero, .i32, neonQ(src), neonQ(src));
+            const swapped = try self.allocTempVector(protected_mask | floatRegMask(dst) | floatRegMask(src));
+            defer self.codegen.freeFloat(swapped);
+            try e.neonTwoMiscQ(.vrev64, .i32, neonQ(swapped), neonQ(src));
+            try e.neonLogicQ(.vand, neonQ(dst), neonQ(src), neonQ(swapped));
+        }
+
+        fn emitBasicSimdVectorNeon(
+            self: *Self,
+            op: BasicSimdOp,
+            kind: builtins.simd.Kind,
+            dst: FloatReg,
+            lhs: FloatReg,
+            rhs: ?FloatReg,
+            third: ?FloatReg,
+            protected_mask: u32,
+        ) Allocator.Error!void {
+            const e = &self.codegen.emit;
+            const size = neonSize(kind);
+            const signed = kind.isSigned();
+            const wide = kind.laneBits() == 64;
+            const d = neonQ(dst);
+            const a = neonQ(lhs);
+            const protect = protected_mask | floatRegMask(dst) | floatRegMask(lhs) |
+                (if (rhs) |r| floatRegMask(r) else 0) | (if (third) |r| floatRegMask(r) else 0);
+            switch (op) {
+                .simd_add_wrap => try e.neonThreeSameQ(.vadd, size, d, a, neonQ(rhs.?)),
+                .simd_sub_wrap => try e.neonThreeSameQ(.vsub, size, d, a, neonQ(rhs.?)),
+                .simd_add_sat => try e.neonThreeSameQ(if (signed) .vqadd_s else .vqadd_u, size, d, a, neonQ(rhs.?)),
+                .simd_sub_sat => try e.neonThreeSameQ(if (signed) .vqsub_s else .vqsub_u, size, d, a, neonQ(rhs.?)),
+                .simd_neg_wrap => if (!wide) {
+                    try e.neonTwoMiscQ(.vneg, size, d, a);
+                } else {
+                    const zero = try self.allocTempVector(protect);
+                    defer self.codegen.freeFloat(zero);
+                    try e.vmovI8Q(neonQ(zero), 0);
+                    try e.neonThreeSameQ(.vsub, .i64, d, neonQ(zero), a);
+                },
+                .simd_abs_wrap => if (!wide) {
+                    try e.neonTwoMiscQ(.vabs, size, d, a);
+                } else {
+                    // (a ^ sign) - sign
+                    const sign = try self.allocTempVector(protect);
+                    defer self.codegen.freeFloat(sign);
+                    try e.neonShiftRightQ(.vshr_s, .i64, neonQ(sign), a, 63);
+                    try e.neonLogicQ(.veor, d, a, neonQ(sign));
+                    try e.neonThreeSameQ(.vsub, .i64, d, d, neonQ(sign));
+                },
+                .simd_min, .simd_max => if (!wide) {
+                    const is_max = op == .simd_max;
+                    const neon_op: arm32.NeonThreeSame = if (is_max) (if (signed) .vmax_s else .vmax_u) else (if (signed) .vmin_s else .vmin_u);
+                    try e.neonThreeSameQ(neon_op, size, d, a, neonQ(rhs.?));
+                } else {
+                    // Select through a `lhs > rhs` mask.
+                    const mask = try self.allocTempVector(protect);
+                    defer self.codegen.freeFloat(mask);
+                    try self.emitNeonGt64(mask, lhs, rhs.?, signed, protect);
+                    const take, const other = if (op == .simd_max) .{ lhs, rhs.? } else .{ rhs.?, lhs };
+                    try e.neonLogicQ(.vbsl, neonQ(mask), neonQ(take), neonQ(other));
+                    try self.codegen.emitMoveV128(dst, mask);
+                },
+                // Both compare the lanes' bit patterns as unsigned.
+                .simd_abs_diff => if (!wide) {
+                    try e.neonThreeSameQ(.vabd_u, size, d, a, neonQ(rhs.?));
+                } else {
+                    const up = try self.allocTempVector(protect);
+                    defer self.codegen.freeFloat(up);
+                    const down = try self.allocTempVector(protect | floatRegMask(up));
+                    defer self.codegen.freeFloat(down);
+                    try e.neonThreeSameQ(.vqsub_u, .i64, neonQ(up), a, neonQ(rhs.?));
+                    try e.neonThreeSameQ(.vqsub_u, .i64, neonQ(down), neonQ(rhs.?), a);
+                    try e.neonLogicQ(.vorr, d, neonQ(up), neonQ(down));
+                },
+                .simd_avg_rounded => if (!wide) {
+                    try e.neonThreeSameQ(.vrhadd_u, size, d, a, neonQ(rhs.?));
+                } else {
+                    // (a | b) - ((a ^ b) >> 1), which cannot overflow.
+                    const diff = try self.allocTempVector(protect);
+                    defer self.codegen.freeFloat(diff);
+                    const either = try self.allocTempVector(protect | floatRegMask(diff));
+                    defer self.codegen.freeFloat(either);
+                    try e.neonLogicQ(.veor, neonQ(diff), a, neonQ(rhs.?));
+                    try e.neonShiftRightQ(.vshr_u, .i64, neonQ(diff), neonQ(diff), 1);
+                    try e.neonLogicQ(.vorr, neonQ(either), a, neonQ(rhs.?));
+                    try e.neonThreeSameQ(.vsub, .i64, d, neonQ(either), neonQ(diff));
+                },
+                .simd_and => try e.neonLogicQ(.vand, d, a, neonQ(rhs.?)),
+                .simd_or => try e.neonLogicQ(.vorr, d, a, neonQ(rhs.?)),
+                .simd_xor => try e.neonLogicQ(.veor, d, a, neonQ(rhs.?)),
+                .simd_not => try e.neonTwoMiscQ(.vmvn, .i8, d, a),
+                .simd_bit_select => {
+                    // VBSL selects by the destination's bits.
+                    std.debug.assert(dst != rhs.? and dst != third.?);
+                    try self.codegen.emitMoveV128(dst, lhs);
+                    try e.neonLogicQ(.vbsl, d, neonQ(rhs.?), neonQ(third.?));
+                },
+                .simd_eq_lanes => if (!wide) {
+                    try e.neonThreeSameQ(.vceq, size, d, a, neonQ(rhs.?));
+                } else {
+                    // Both 32-bit halves equal.
+                    const halves = try self.allocTempVector(protect);
+                    defer self.codegen.freeFloat(halves);
+                    const swapped = try self.allocTempVector(protect | floatRegMask(halves));
+                    defer self.codegen.freeFloat(swapped);
+                    try e.neonThreeSameQ(.vceq, .i32, neonQ(halves), a, neonQ(rhs.?));
+                    try e.neonTwoMiscQ(.vrev64, .i32, neonQ(swapped), neonQ(halves));
+                    try e.neonLogicQ(.vand, d, neonQ(halves), neonQ(swapped));
+                },
+                .simd_gt_lanes => if (!wide) {
+                    try e.neonThreeSameQ(if (signed) .vcgt_s else .vcgt_u, size, d, a, neonQ(rhs.?));
+                } else {
+                    try self.emitNeonGt64(dst, lhs, rhs.?, signed, protect);
+                },
+                .simd_gte_lanes => if (!wide) {
+                    try e.neonThreeSameQ(if (signed) .vcge_s else .vcge_u, size, d, a, neonQ(rhs.?));
+                } else {
+                    // a >= b is not (b > a).
+                    try self.emitNeonGt64(dst, rhs.?, lhs, signed, protect);
+                    try e.neonTwoMiscQ(.vmvn, .i8, d, d);
+                },
+                .simd_interleave_lo, .simd_interleave_hi => {
+                    const high = op == .simd_interleave_hi;
+                    std.debug.assert(dst != rhs.?);
+                    if (wide) {
+                        const source_half: FloatReg = if (high) neonHigh(lhs) else lhs;
+                        const other_half: FloatReg = if (high) neonHigh(rhs.?) else rhs.?;
+                        try e.vmovF64(dst, source_half);
+                        try e.vmovF64(neonHigh(dst), other_half);
+                    } else {
+                        // VZIP rewrites both registers: the low interleave in
+                        // the first, the high one in the second.
+                        const second = try self.allocTempVector(protect);
+                        defer self.codegen.freeFloat(second);
+                        try self.codegen.emitMoveV128(dst, lhs);
+                        try self.codegen.emitMoveV128(second, rhs.?);
+                        try e.neonTwoMiscQ(.vzip, size, d, neonQ(second));
+                        if (high) try self.codegen.emitMoveV128(dst, second);
+                    }
+                },
+            }
+        }
+
+        fn generateSimdGetLaneNeon(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+            defer self.releaseAcquiredVector(vector);
+            var protected = floatRegMask(vector.reg);
+            const index = try self.ensureCheckedIndexInGeneralReg(try self.emitValueLocal(GuardedList.at(args, 1)));
+            defer self.codegen.freeGeneral(index);
+            const lane_bytes: u8 = @intCast(kind.laneBits() / 8);
+            if (lane_bytes > 1) try self.emitShiftImm(.shl, widths.word_width, index, index, @ctz(lane_bytes));
+
+            // The lane's byte indices; the index is in range, so VTBL picks
+            // exactly the lane's bytes.
+            const indices = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(indices);
+            protected |= floatRegMask(indices);
+            try e.vdupQFromCore(.i8, neonQ(indices), index);
+            const ramp = try self.materializeVectorConstant(simdByteRamp(), protected);
+            try e.neonThreeSameQ(.vadd, .i8, neonQ(indices), neonQ(indices), neonQ(ramp.reg));
+            self.releaseAcquiredVector(ramp);
+            const shuffled = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(shuffled);
+            try e.vtbl(shuffled, vector.reg, 2, indices);
+
+            if (kind.laneBits() == 64) {
+                const slot = self.codegen.allocStackSlot(8);
+                try self.codegen.emitStoreStackF64(slot, shuffled);
+                return .{ .stack = .{ .offset = slot, .size = .qword, .layout_idx = if (kind.isSigned()) .i64 else .u64 } };
+            }
+            const result = try self.allocTempGeneral();
+            try e.vmovCoreFromLane(.unsigned, neonSize(kind), result, shuffled, 0);
+            return .{ .general_reg = result };
+        }
+
+        fn generateSimdWithLaneNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            std.debug.assert(self.simdKindForLayout(ll.ret_layout) == kind);
+            const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+            defer self.releaseAcquiredVector(vector);
+            var protected = floatRegMask(vector.reg);
+            const index = try self.ensureCheckedIndexInGeneralReg(try self.emitValueLocal(GuardedList.at(args, 1)));
+            defer self.codegen.freeGeneral(index);
+            const scalar_loc = try self.emitValueLocal(GuardedList.at(args, 2));
+
+            // The lane's mask: its bytes' lane numbers equal the index.
+            const mask = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(mask);
+            protected |= floatRegMask(mask);
+            {
+                const index_vector = try self.allocTempVector(protected);
+                defer self.codegen.freeFloat(index_vector);
+                try e.vdupQFromCore(.i8, neonQ(index_vector), index);
+                const lane_indices = try self.materializeVectorConstant(simdLaneIndexBytes(kind), protected | floatRegMask(index_vector));
+                defer self.releaseAcquiredVector(lane_indices);
+                try e.neonThreeSameQ(.vceq, .i8, neonQ(mask), neonQ(lane_indices.reg), neonQ(index_vector));
+            }
+
+            const splat = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(splat);
+            protected |= floatRegMask(splat);
+            if (kind.laneBits() == 64) {
+                try self.emitSimdSplatWide64(splat, try self.wide64IntOnStack(scalar_loc, if (kind.isSigned()) .i64 else .u64));
+            } else {
+                const scalar = try self.ensureInGeneralReg(scalar_loc);
+                defer self.codegen.freeGeneral(scalar);
+                try e.vdupQFromCore(neonSize(kind), neonQ(splat), scalar);
+            }
+            const result = try self.allocTempVector(protected);
+            try self.codegen.emitMoveV128(result, mask);
+            try e.neonLogicQ(.vbsl, neonQ(result), neonQ(splat), neonQ(vector.reg));
+            return .{ .vector_reg = .{ .reg = result, .kind = kind } };
+        }
+
+        fn generateSimdRearrangeNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const op = narrowEnum(RearrangeOp, ll.op);
+            const lhs_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(lhs_local));
+            const lhs = try self.acquireVectorLocal(lhs_local, kind, 0);
+            defer self.releaseAcquiredVector(lhs);
+            var protected = floatRegMask(lhs.reg);
+            var rhs: ?AcquiredVector = null;
+            if (op != .simd_reverse_lanes) {
+                rhs = try self.acquireVectorLocal(GuardedList.at(args, 1), kind, protected);
+                protected |= floatRegMask(rhs.?.reg);
+            }
+            defer if (rhs) |value| self.releaseAcquiredVector(value);
+            const result = try self.allocTempVector(protected);
+            protected |= floatRegMask(result);
+            const r = neonQ(result);
+            switch (op) {
+                .simd_reverse_lanes => {
+                    // Reverse within each half, then swap the halves.
+                    if (kind.laneBits() == 64) {
+                        try e.vextQ(r, neonQ(lhs.reg), neonQ(lhs.reg), 8);
+                    } else {
+                        try e.neonTwoMiscQ(.vrev64, neonSize(kind), r, neonQ(lhs.reg));
+                        try e.vextQ(r, r, r, 8);
+                    }
+                },
+                .simd_even_lanes, .simd_odd_lanes => {
+                    const odd = op == .simd_odd_lanes;
+                    if (kind.laneBits() == 64) {
+                        try e.vmovF64(result, if (odd) neonHigh(lhs.reg) else lhs.reg);
+                        try e.vmovF64(neonHigh(result), if (odd) neonHigh(rhs.?.reg) else rhs.?.reg);
+                    } else {
+                        // VUZP leaves the even lanes in the first register and
+                        // the odd lanes in the second.
+                        const second = try self.allocTempVector(protected);
+                        defer self.codegen.freeFloat(second);
+                        try self.codegen.emitMoveV128(result, lhs.reg);
+                        try self.codegen.emitMoveV128(second, rhs.?.reg);
+                        try e.neonTwoMiscQ(.vuzp, neonSize(kind), r, neonQ(second));
+                        if (odd) try self.codegen.emitMoveV128(result, second);
+                    }
+                },
+            }
+            return .{ .vector_reg = .{ .reg = result, .kind = kind } };
+        }
+
+        fn generateSimdTableLookupNeon(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            const table = try self.acquireVectorLocal(GuardedList.at(args, 0), .u8x16, 0);
+            defer self.releaseAcquiredVector(table);
+            var protected = floatRegMask(table.reg);
+            const indices = try self.acquireVectorLocal(GuardedList.at(args, 1), .u8x16, protected);
+            defer self.releaseAcquiredVector(indices);
+            protected |= floatRegMask(indices.reg);
+            const result = try self.allocTempVector(protected);
+            // VTBL gives 0 for an index past the 16-byte table.
+            try self.codegen.emit.vtbl(result, table.reg, 2, indices.reg);
+            try self.codegen.emit.vtbl(neonHigh(result), table.reg, 2, neonHigh(indices.reg));
+            return .{ .vector_reg = .{ .reg = result, .kind = .u8x16 } };
+        }
+
+        fn generateSimdMultiplyNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const op = narrowEnum(MultiplyOp, ll.op);
+            const lhs_local = GuardedList.at(args, 0);
+            const source_kind = self.requireSimdKind(self.localLayout(lhs_local));
+            const destination_kind = self.simdKindForLayout(ll.ret_layout) orelse source_kind;
+            const lhs = try self.acquireVectorLocal(lhs_local, source_kind, 0);
+            defer self.releaseAcquiredVector(lhs);
+            var protected = floatRegMask(lhs.reg);
+            const rhs = try self.acquireVectorLocal(GuardedList.at(args, 1), source_kind, protected);
+            defer self.releaseAcquiredVector(rhs);
+            protected |= floatRegMask(rhs.reg);
+            const result = try self.allocTempVector(protected);
+            protected |= floatRegMask(result);
+            const size = neonSize(source_kind);
+            const signed = source_kind.isSigned();
+            switch (op) {
+                // No 64-bit lane type has a lane-wise multiply.
+                .simd_mul_wrap => try e.neonThreeSameQ(.vmul, size, neonQ(result), neonQ(lhs.reg), neonQ(rhs.reg)),
+                // (2ab + 2^15) >> 16, saturated: VQRDMULH.S16.
+                .simd_mul_q15_sat => try e.neonThreeSameQ(.vqrdmulh, .i16, neonQ(result), neonQ(lhs.reg), neonQ(rhs.reg)),
+                .simd_mul_wide_lo, .simd_mul_wide_hi => {
+                    const high = op == .simd_mul_wide_hi;
+                    try e.neonThreeDiff(
+                        if (signed) .vmull_s else .vmull_u,
+                        size,
+                        neonQ(result),
+                        if (high) neonHigh(lhs.reg) else lhs.reg,
+                        if (high) neonHigh(rhs.reg) else rhs.reg,
+                    );
+                },
+                .simd_mul_high => {
+                    // Widening products of each half, then their high halves.
+                    const low_product = try self.allocTempVector(protected);
+                    defer self.codegen.freeFloat(low_product);
+                    const high_product = try self.allocTempVector(protected | floatRegMask(low_product));
+                    defer self.codegen.freeFloat(high_product);
+                    const multiply: arm32.NeonThreeDiff = if (signed) .vmull_s else .vmull_u;
+                    try e.neonThreeDiff(multiply, size, neonQ(low_product), lhs.reg, rhs.reg);
+                    try e.neonThreeDiff(multiply, size, neonQ(high_product), neonHigh(lhs.reg), neonHigh(rhs.reg));
+                    try e.vshrn(size, result, neonQ(low_product), source_kind.laneBits());
+                    try e.vshrn(size, neonHigh(result), neonQ(high_product), source_kind.laneBits());
+                },
+            }
+            return .{ .vector_reg = .{ .reg = result, .kind = destination_kind } };
+        }
+
+        fn generateSimdWidthChangeNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const op = narrowEnum(WidthChangeOp, ll.op);
+            const lhs_local = GuardedList.at(args, 0);
+            const source_kind = self.requireSimdKind(self.localLayout(lhs_local));
+            const destination_kind = self.requireSimdKind(ll.ret_layout);
+            const lhs = try self.acquireVectorLocal(lhs_local, source_kind, 0);
+            defer self.releaseAcquiredVector(lhs);
+            var protected = floatRegMask(lhs.reg);
+            var rhs: ?AcquiredVector = null;
+            if (op == .simd_narrow_wrap or op == .simd_narrow_sat) {
+                rhs = try self.acquireVectorLocal(GuardedList.at(args, 1), source_kind, protected);
+                protected |= floatRegMask(rhs.?.reg);
+            }
+            defer if (rhs) |value| self.releaseAcquiredVector(value);
+            const result = try self.allocTempVector(protected);
+            switch (op) {
+                .simd_widen_lo, .simd_widen_hi => try self.emitSimdWiden(result, lhs.reg, source_kind, op == .simd_widen_hi, protected),
+                .simd_pairwise_add_widen => try e.neonTwoMiscQ(
+                    if (source_kind.isSigned()) .vpaddl_s else .vpaddl_u,
+                    neonSize(source_kind),
+                    neonQ(result),
+                    neonQ(lhs.reg),
+                ),
+                .simd_narrow_wrap, .simd_narrow_sat => {
+                    const narrow: arm32.NeonNarrow = if (op == .simd_narrow_wrap)
+                        .vmovn
+                    else if (destination_kind.isSigned())
+                        .vqmovn_s
+                    else if (source_kind.isSigned())
+                        .vqmovun
+                    else
+                        .vqmovn_u;
+                    const size = neonSize(destination_kind);
+                    try e.neonNarrow(narrow, size, result, neonQ(lhs.reg));
+                    try e.neonNarrow(narrow, size, neonHigh(result), neonQ(rhs.?.reg));
+                },
+            }
+            return .{ .vector_reg = .{ .reg = result, .kind = destination_kind } };
+        }
+
+        fn generateSimdDotNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const op = narrowEnum(DotOp, ll.op);
+            const lhs_local = GuardedList.at(args, 0);
+            const lhs_kind = self.requireSimdKind(self.localLayout(lhs_local));
+            const rhs_local = GuardedList.at(args, 1);
+            const rhs_kind = self.requireSimdKind(self.localLayout(rhs_local));
+            const result_kind = self.requireSimdKind(ll.ret_layout);
+            const lhs = try self.acquireVectorLocal(lhs_local, lhs_kind, 0);
+            defer self.releaseAcquiredVector(lhs);
+            var protected = floatRegMask(lhs.reg);
+            const rhs = try self.acquireVectorLocal(rhs_local, rhs_kind, protected);
+            defer self.releaseAcquiredVector(rhs);
+            protected |= floatRegMask(rhs.reg);
+            const result = try self.allocTempVector(protected);
+            protected |= floatRegMask(result);
+            const x = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(x);
+            const y = try self.allocTempVector(protected | floatRegMask(x));
+            defer self.codegen.freeFloat(y);
+            // Each half of the operands gives one half of the result.
+            for ([_]bool{ false, true }) |high| {
+                const a: FloatReg = if (high) neonHigh(lhs.reg) else lhs.reg;
+                const b: FloatReg = if (high) neonHigh(rhs.reg) else rhs.reg;
+                const out: FloatReg = if (high) neonHigh(result) else result;
+                switch (op) {
+                    .simd_dot_pairs => {
+                        // I16 products widened to I32, then adjacent pairs.
+                        try e.neonThreeDiff(.vmull_s, .i16, neonQ(x), a, b);
+                        try e.neonThreeSameD(.vpadd, .i32, out, x, neonHigh(x));
+                    },
+                    .simd_dot_pairs_sat => {
+                        // U8 x I8 products fit I16; adjacent pairs are summed in
+                        // I32 and narrowed with saturation.
+                        try e.neonShiftLeftLong(.unsigned, .i8, neonQ(x), a, 0);
+                        try e.neonShiftLeftLong(.signed, .i8, neonQ(y), b, 0);
+                        try e.neonThreeSameQ(.vmul, .i16, neonQ(x), neonQ(x), neonQ(y));
+                        try e.neonTwoMiscQ(.vpaddl_s, .i16, neonQ(x), neonQ(x));
+                        try e.neonNarrow(.vqmovn_s, .i16, out, neonQ(x));
+                    },
+                    .simd_sad => {
+                        // Eight absolute differences summed into one U64.
+                        try e.neonThreeDiff(.vabdl_u, .i8, neonQ(x), a, b);
+                        try e.neonTwoMiscQ(.vpaddl_u, .i16, neonQ(x), neonQ(x));
+                        try e.neonTwoMiscQ(.vpaddl_u, .i32, neonQ(x), neonQ(x));
+                        try e.neonThreeSameD(.vadd, .i64, out, x, neonHigh(x));
+                    },
+                }
+            }
+            return .{ .vector_reg = .{ .reg = result, .kind = result_kind } };
+        }
+
+        /// Lane i of each 64-bit half holds 1 << i: the bitmask weights of
+        /// that half's lanes.
+        fn simdHalfLaneWeights(kind: builtins.simd.Kind) u128 {
+            const half = kind.laneCount() / 2;
+            var bits: u128 = 0;
+            for (0..kind.laneCount()) |lane| {
+                bits = builtins.simd.withLane(bits, kind, @intCast(lane), @as(u64, 1) << @intCast(lane % half));
+            }
+            return bits;
+        }
+
+        fn generateSimdBitmaskNeon(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+            defer self.releaseAcquiredVector(vector);
+            const protected = floatRegMask(vector.reg);
+            const size = neonSize(kind);
+            // Each lane's sign bit as 0 or 1, weighted by its place in its half
+            // and summed per half: the half's bits of the mask.
+            const bits = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(bits);
+            try e.neonShiftRightQ(.vshr_u, size, neonQ(bits), neonQ(vector.reg), kind.laneBits() - 1);
+            if (kind.laneBits() < 64) {
+                const weights = try self.materializeVectorConstant(simdHalfLaneWeights(kind), protected | floatRegMask(bits));
+                try e.neonThreeSameQ(.vmul, size, neonQ(bits), neonQ(bits), neonQ(weights.reg));
+                self.releaseAcquiredVector(weights);
+                var lane: arm32.NeonSize = size;
+                while (lane != .i64) : (lane = @fromBackingInt(@backingInt(lane) + 1)) {
+                    try e.neonTwoMiscQ(.vpaddl_u, lane, neonQ(bits), neonQ(bits));
+                }
+            }
+            const result = try self.allocTempGeneral();
+            const high = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(high);
+            try e.vmovCoreFromLane(.unsigned, .i32, result, bits, 0);
+            try e.vmovCoreFromLane(.unsigned, .i32, high, neonHigh(bits), 0);
+            try self.emitShiftImm(.shl, widths.word_width, high, high, @intCast(kind.laneCount() / 2));
+            try self.codegen.emitOr(widths.word_width, result, result, high);
+            return .{ .general_reg = result };
+        }
+
+        fn generateSimdShiftNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+            defer self.releaseAcquiredVector(vector);
+            var protected = floatRegMask(vector.reg);
+            const raw_count = try self.ensureInGeneralReg(try self.emitValueLocal(GuardedList.at(args, 1)));
+            defer self.codegen.freeGeneral(raw_count);
+            // The count modulo the lane width; VSHL by a negative count
+            // shifts right, arithmetically for VSHL.S.
+            const count = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(count);
+            try e.dataProc(.al, .@"and", false, count, raw_count, .{ .imm = arm32.ModImm.encode(@as(u32, kind.laneBits()) - 1).? });
+            if (ll.op != .simd_shl_wrap) try e.rsbRegRegModImm(count, count, arm32.ModImm.of(0));
+            // VSHL reads the bottom byte of each lane of the counts.
+            const counts = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(counts);
+            protected |= floatRegMask(counts);
+            try e.vdupQFromCore(.i8, neonQ(counts), count);
+            const result = try self.allocTempVector(protected);
+            const arithmetic = ll.op == .simd_shr_wrap and kind.isSigned();
+            try e.neonThreeSameQ(if (arithmetic) .vshl_s else .vshl_u, neonSize(kind), neonQ(result), neonQ(counts), neonQ(vector.reg));
+            return .{ .vector_reg = .{ .reg = result, .kind = kind } };
+        }
+
+        fn generateSimdRoundedShiftNeon(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            std.debug.assert(kind == .i16x8 or kind == .i32x4);
+            const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+            defer self.releaseAcquiredVector(vector);
+            var protected = floatRegMask(vector.reg);
+            const count = try self.ensureInGeneralReg(try self.emitValueLocal(GuardedList.at(args, 1)));
+            defer self.codegen.freeGeneral(count);
+            const result = try self.allocTempVector(protected);
+            protected |= floatRegMask(result);
+
+            // Both temporaries are taken before the branch: taking one may
+            // save a vector local, which must then be saved on both paths.
+            const negated = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(negated);
+            const counts = try self.allocTempVector(protected);
+            defer self.codegen.freeFloat(counts);
+
+            // A count of the lane width or more gives 0. Below it, VRSHL.S by
+            // the negated count is the rounding shift (x + 2^(n-1)) >> n,
+            // computed without overflow, and a zero count leaves x.
+            try self.emitCmpImm(widths.word_width, count, kind.laneBits());
+            const out_of_range = try self.codegen.emitCondJump(condCode(.above_or_equal));
+            try e.rsbRegRegModImm(negated, count, arm32.ModImm.of(0));
+            try e.vdupQFromCore(.i8, neonQ(counts), negated);
+            try e.neonThreeSameQ(.vrshl_s, neonSize(kind), neonQ(result), neonQ(counts), neonQ(vector.reg));
+            const done = try self.codegen.emitJump();
+            try self.codegen.patchJump(out_of_range, self.codegen.currentOffset());
+            try e.vmovI8Q(neonQ(result), 0);
+            try self.codegen.patchJump(done, self.codegen.currentOffset());
+            return .{ .vector_reg = .{ .reg = result, .kind = kind } };
+        }
+
+        fn generateSimdSumNeon(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+            defer self.releaseAcquiredVector(vector);
+            const signed = kind.isSigned();
+            // Pairwise widening adds up to two 64-bit sums, then their sum.
+            const sums = try self.allocTempVector(floatRegMask(vector.reg));
+            defer self.codegen.freeFloat(sums);
+            try self.codegen.emitMoveV128(sums, vector.reg);
+            var lane = neonSize(kind);
+            while (lane != .i64) : (lane = @fromBackingInt(@backingInt(lane) + 1)) {
+                try e.neonTwoMiscQ(if (signed) .vpaddl_s else .vpaddl_u, lane, neonQ(sums), neonQ(sums));
+            }
+            try e.neonThreeSameD(.vadd, .i64, sums, sums, neonHigh(sums));
+            // Sums of 8- and 16-bit lanes are 32-bit scalars; wider ones are
+            // Wide64s.
+            if (kind.laneBits() <= 16) {
+                const result = try self.allocTempGeneral();
+                try e.vmovCoreFromLane(.unsigned, .i32, result, sums, 0);
+                return .{ .general_reg = result };
+            }
+            const slot = self.codegen.allocStackSlot(8);
+            try self.codegen.emitStoreStackF64(slot, sums);
+            return .{ .stack = .{ .offset = slot, .size = .qword, .layout_idx = if (signed) .i64 else .u64 } };
+        }
+
+        fn generateSimdClmulNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            const e = &self.codegen.emit;
+            const lhs = try self.acquireVectorLocal(GuardedList.at(args, 0), .u64x2, 0);
+            defer self.releaseAcquiredVector(lhs);
+            var protected = floatRegMask(lhs.reg);
+            const rhs = try self.acquireVectorLocal(GuardedList.at(args, 1), .u64x2, protected);
+            defer self.releaseAcquiredVector(rhs);
+            protected |= floatRegMask(rhs.reg);
+            const high = ll.op == .simd_clmul_hi;
+            const a_half: FloatReg = if (high) neonHigh(lhs.reg) else lhs.reg;
+            const b_half: FloatReg = if (high) neonHigh(rhs.reg) else rhs.reg;
+
+            // ARMv7 has no 64-bit polynomial multiply. Shift-and-add over
+            // the 64 bits of b: `a` is the 128-bit multiplicand shifted left
+            // once per step, `b` holds b in both lanes shifted right once per
+            // step, and each step XORs `a` into the result when b's low bit
+            // is set.
+            var regs: [5]FloatReg = undefined;
+            for (&regs) |*reg| {
+                reg.* = try self.allocTempVector(protected);
+                protected |= floatRegMask(reg.*);
+            }
+            const result, const a, const b, const mask, const carry = regs;
+            defer for (regs[1..]) |reg| self.codegen.freeFloat(reg);
+            try e.vmovI8Q(neonQ(result), 0);
+            try e.vmovI8Q(neonQ(a), 0);
+            try e.vmovF64(a, a_half);
+            try e.vmovF64(b, b_half);
+            try e.vmovF64(neonHigh(b), b_half);
+            const steps = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(steps);
+            try self.emitLoadImm(widths.word_width, steps, 64);
+            const loop = self.codegen.currentOffset();
+            // mask = b's low bit, spread over each lane
+            try e.neonShiftLeftQ(.i64, neonQ(mask), neonQ(b), 63);
+            try e.neonShiftRightQ(.vshr_s, .i64, neonQ(mask), neonQ(mask), 63);
+            try e.neonLogicQ(.vand, neonQ(mask), neonQ(a), neonQ(mask));
+            try e.neonLogicQ(.veor, neonQ(result), neonQ(result), neonQ(mask));
+            // a <<= 1 across the lanes: the low lane's top bit moves into the
+            // high lane.
+            try e.neonShiftRightQ(.vshr_u, .i64, neonQ(carry), neonQ(a), 63);
+            try e.vmovI8Q(neonQ(mask), 0);
+            try e.vextQ(neonQ(carry), neonQ(mask), neonQ(carry), 8);
+            try e.neonShiftLeftQ(.i64, neonQ(a), neonQ(a), 1);
+            try e.neonLogicQ(.vorr, neonQ(a), neonQ(a), neonQ(carry));
+            try e.neonShiftRightQ(.vshr_u, .i64, neonQ(b), neonQ(b), 1);
+            try e.subsRegRegModImm(steps, steps, arm32.ModImm.of(1));
+            const again = try self.codegen.emitCondJump(condCode(.not_equal));
+            try self.codegen.patchJump(again, loop);
+            return .{ .vector_reg = .{ .reg = result, .kind = .u64x2 } };
+        }
+
+        /// `simd_store_16` or `simd_append_16` on a 32-bit target: the vector
+        /// and a U64 index travel as `u64` pairs.
+        fn generateSimdListCallNeon(self: *Self, ll: anytype, args: anytype, comptime which: enum { store, append }) Allocator.Error!ValueLocation {
+            const vector_local = GuardedList.at(args, 0);
+            const kind = self.requireSimdKind(self.localLayout(vector_local));
+            const vector_slot = self.codegen.allocStackSlot(16);
+            {
+                const vector = try self.acquireVectorLocal(vector_local, kind, 0);
+                defer self.releaseAcquiredVector(vector);
+                try self.codegen.emitStoreStackV128(vector_slot, vector.reg);
+            }
+            const list_offset = try self.simdListOffset(GuardedList.at(args, 1));
+            const index: ?Wide64Arg = if (which == .store) try self.prepareWide64Arg(try self.emitValueLocal(GuardedList.at(args, 2)), .u64) else null;
+            const result_offset = self.codegen.allocStackSlot(roc_list_size);
+            var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
+            defer builder.deinit();
+            try builder.addLeaArg(frame_ptr, result_offset);
+            try builder.addMemArgWide64(frame_ptr, vector_slot);
+            try builder.addMemArgWide64(frame_ptr, vector_slot + 8);
+            try builder.addListBytesLenCapMemArgs(frame_ptr, list_offset);
+            switch (which) {
+                .store => {
+                    try addWide64Arg(&builder, index.?);
+                    try builder.addImmArg(@backingInt(builtins.utils.UpdateMode.Immutable));
+                    try self.callBuiltin(&builder, .simd_store_16);
+                },
+                .append => {
+                    try builder.addImmArg(updateModeImmForArg1(ll.unique_args));
+                    try self.callBuiltin(&builder, .simd_append_16);
+                },
+            }
+            return .{ .list_stack = .{ .struct_offset = result_offset, .data_offset = 0, .num_elements = 0 } };
+        }
+
         fn simdListOffset(self: *Self, local: LocalId) Allocator.Error!i32 {
             const loc = try self.emitValueLocal(local);
             return listStructOffset(loc);
         }
 
-        /// Generate a SIMD low-level operation with `generate`, a method of
-        /// `Self` taking `rest` after `self`. arm32 has no SIMD code yet: a
-        /// procedure with a SIMD operation holds a vector, so arm32 compiles
-        /// it to a trap (`vector_procs`), and `generate` is not even
-        /// compiled for arm32.
-        inline fn generateSimd(self: *Self, comptime generate: anytype, rest: anytype) Allocator.Error!ValueLocation {
-            switch (isa) {
-                .arm32 => unreachable, // vector_procs makes arm32 compile every procedure with a SIMD operation to a trap
-                .aarch64, .x86_64 => return @call(.auto, generate, .{self} ++ rest),
-            }
-        }
-
         fn generateSimdLoad(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
             const list_offset = try self.simdListOffset(GuardedList.at(args, 0));
             const index_loc = try self.emitValueLocal(GuardedList.at(args, 1));
-            const index_reg = try self.ensureInGeneralReg(index_loc);
+            const index_reg = try self.ensureCheckedIndexInGeneralReg(index_loc);
             defer self.codegen.freeGeneral(index_reg);
             const abi = self.layout_store.builtinListAbi(self.localLayout(GuardedList.at(args, 0)));
             std.debug.assert(abi.elem_size == 1 or abi.elem_size == 2 or abi.elem_size == 4);
@@ -7229,7 +7943,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 defer self.releaseAcquiredVector(vector);
                 const list_offset = try self.simdListOffset(GuardedList.at(args, 1));
                 const index_loc = try self.emitValueLocal(GuardedList.at(args, 2));
-                const index_reg = try self.ensureInGeneralReg(index_loc);
+                const index_reg = try self.ensureCheckedIndexInGeneralReg(index_loc);
                 defer self.codegen.freeGeneral(index_reg);
                 const bytes_reg = try self.allocTempGeneral();
                 defer self.codegen.freeGeneral(bytes_reg);
@@ -7239,6 +7953,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 return try self.emitValueLocal(GuardedList.at(args, 1));
             }
 
+            if (comptime isa == .arm32) return self.generateSimdListCallNeon(ll, args, .store);
             const vector = try self.simdArgParts(GuardedList.at(args, 0));
             defer self.codegen.freeGeneral(vector.low);
             defer self.codegen.freeGeneral(vector.high);
@@ -7260,6 +7975,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn generateSimdAppend(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+            if (comptime isa == .arm32) return self.generateSimdListCallNeon(ll, args, .append);
             const vector = try self.simdArgParts(GuardedList.at(args, 0));
             defer self.codegen.freeGeneral(vector.low);
             defer self.codegen.freeGeneral(vector.high);
@@ -9502,6 +10218,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         fn emitCrashOnCond(self: *Self, cond: Condition, message: []const u8) Allocator.Error!void {
+            // The crash call saves every vector local and records it as
+            // saved. Saving them before the branch makes that record true on
+            // the path that continues too, as `captureStmtEnv` does for
+            // statement branches.
+            try self.spillAllVectorLocals();
             const crash_patch = try self.codegen.emitCondJump(cond);
             const done_patch = try self.codegen.emitJump();
             try self.codegen.patchJump(crash_patch, self.codegen.currentOffset());
@@ -17529,7 +18250,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 .list, .list_of_zst => RocList.word_count,
                 .struct_, .tag_union => aggregateArgRegisterPressure(size),
                 .scalar => if (layout_val.getScalar().tag == .vector)
-                    2
+                    16 / target_ptr_size
                 else
                     @intCast((size + target_ptr_size - 1) / target_ptr_size),
                 .box, .box_of_zst, .closure, .erased_callable, .zst, .ptr, .hole, .dynamic => 1,
@@ -18072,12 +18793,21 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
+        /// A free register for a 128-bit vector. On arm32 that is a Q
+        /// register, which only some float registers begin.
+        fn allocVectorReg(self: *Self) ?FloatReg {
+            return switch (isa) {
+                .x86_64, .aarch64 => self.codegen.allocFloat(),
+                .arm32 => self.codegen.allocVector(),
+            };
+        }
+
         /// Allocate a vector temporary, spilling one persistent vector live
         /// range only when the shared FP/vector register file is genuinely
         /// exhausted. Registers in `protected_mask` are operands of the
         /// instruction currently being selected and cannot be spill victims.
         fn allocTempVector(self: *Self, protected_mask: u32) Allocator.Error!FloatReg {
-            if (self.codegen.allocFloat()) |reg| return reg;
+            if (self.allocVectorReg()) |reg| return reg;
 
             const spillable = self.vector_local_mask & ~protected_mask;
             if (spillable != 0) {
@@ -18087,7 +18817,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     base.invariant("LIR/codegen invariant violated: active vector register {s} has no resident local", .{@tagName(reg)});
                 };
                 try self.spillVectorLocalEntry(local_key);
-                return self.codegen.allocFloat() orelse unreachable; // spillVectorLocalEntry frees the spilled local's register
+                return self.allocVectorReg() orelse unreachable; // spillVectorLocalEntry frees the spilled local's register
             }
 
             base.invariant(
@@ -21390,19 +22120,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return result;
         }
 
-        /// Whether a procedure holds a SIMD vector (`vector_procs`), so
-        /// compiles to a trap and a program keeping it is refused. Always
-        /// false off arm32, which has SIMD code.
-        pub fn procHoldsVector(self: *const Self, proc_id: lir.LIR.LirProcSpecId) bool {
-            switch (isa) {
-                .arm32 => {
-                    const procs = self.vector_procs orelse unreachable; // the object compiler sets it for every arm32 program
-                    return procs.isSet(@backingInt(proc_id));
-                },
-                .aarch64, .x86_64 => return false,
-            }
-        }
-
         /// Returns object-file symbol metadata for a compiled LIR procedure.
         ///
         /// This is used by native object emission to let readonly static data
@@ -21557,56 +22274,48 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
 
             var hot_reload_code_ref_slot: ?i32 = null;
-            if (self.procHoldsVector(proc_id)) {
-                // arm32 has no SIMD code yet, so a procedure holding a vector
-                // is a trap in place of its parameters and body. No program
-                // runs it: one that keeps it is refused (`vector_procs`).
-                self.ret_ptr_slot = null;
-                try self.emitTrap();
+            const needs_ret_ptr = self.needsInternalReturnByPointer(proc.ret_layout);
+            // The erased ABI's last argument, saved before anything else
+            // reuses its register.
+            const invocation_slot: ?i32 = if (proc.abi != .roc and proc.reads_caller_drives) blk: {
+                const slot = self.codegen.allocStackSlot(8);
+                try self.saveIncomingPointerArg(slot, 5);
+                break :blk slot;
+            } else null;
+            if (proc.abi == .erased_callable) {
+                self.ret_ptr_slot = self.codegen.allocStackSlot(8);
+                const ret_ptr_reg = self.getArgumentRegister(1);
+                try self.codegen.emitStoreStack(widths.word_width, self.ret_ptr_slot.?, ret_ptr_reg);
+                try self.bindErasedCallableAdapterParams(proc, proc.erased_call_args.get() orelse base.invariant("LIR/codegen invariant violated: erased-callable proc has no erased call args", .{}));
+                hot_reload_code_ref_slot = try self.emitHotReloadEnterForHostCallable();
+            } else if (proc.abi == .erased_record) {
+                try self.bindErasedRecordParams(proc);
+                hot_reload_code_ref_slot = try self.emitHotReloadEnterForHostCallable();
             } else {
-                const needs_ret_ptr = self.needsInternalReturnByPointer(proc.ret_layout);
-                // The erased ABI's last argument, saved before anything else
-                // reuses its register.
-                const invocation_slot: ?i32 = if (proc.abi != .roc and proc.reads_caller_drives) blk: {
-                    const slot = self.codegen.allocStackSlot(8);
-                    try self.saveIncomingPointerArg(slot, 5);
-                    break :blk slot;
-                } else null;
-                if (proc.abi == .erased_callable) {
+                if (needs_ret_ptr) {
                     self.ret_ptr_slot = self.codegen.allocStackSlot(8);
-                    const ret_ptr_reg = self.getArgumentRegister(1);
-                    try self.codegen.emitStoreStack(widths.word_width, self.ret_ptr_slot.?, ret_ptr_reg);
-                    try self.bindErasedCallableAdapterParams(proc, proc.erased_call_args.get() orelse base.invariant("LIR/codegen invariant violated: erased-callable proc has no erased call args", .{}));
-                    hot_reload_code_ref_slot = try self.emitHotReloadEnterForHostCallable();
-                } else if (proc.abi == .erased_record) {
-                    try self.bindErasedRecordParams(proc);
-                    hot_reload_code_ref_slot = try self.emitHotReloadEnterForHostCallable();
+                    const first_reg = self.getArgumentRegister(0);
+                    try self.codegen.emitStoreStack(widths.word_width, self.ret_ptr_slot.?, first_reg);
                 } else {
-                    if (needs_ret_ptr) {
-                        self.ret_ptr_slot = self.codegen.allocStackSlot(8);
-                        const first_reg = self.getArgumentRegister(0);
-                        try self.codegen.emitStoreStack(widths.word_width, self.ret_ptr_slot.?, first_reg);
-                    } else {
-                        self.ret_ptr_slot = null;
-                    }
-
-                    // Bind parameters to argument registers. Large returns use a hidden
-                    // first argument register for the return buffer.
-                    const initial_param_reg_idx: u8 = if (needs_ret_ptr) 1 else 0;
-                    try self.bindProcParams(proc.args, initial_param_reg_idx, proc.dyn_result.get(), proc.takesTailCarry(), proc.takesPendingCell());
+                    self.ret_ptr_slot = null;
                 }
-                if (proc.uses_pending_cell and !proc.takesPendingCell()) try self.emitOwnPendingCell(invocation_slot);
 
-                if (proc.hosted.get()) |hosted| {
-                    try self.generateCAbiProcWrapper(.{ .hosted = hosted }, proc);
-                } else {
-                    const body = requireProcBody(proc_id, proc);
-                    try self.ensureStableLocationsForStmtLocals(body);
+                // Bind parameters to argument registers. Large returns use a hidden
+                // first argument register for the return buffer.
+                const initial_param_reg_idx: u8 = if (needs_ret_ptr) 1 else 0;
+                try self.bindProcParams(proc.args, initial_param_reg_idx, proc.dyn_result.get(), proc.takesTailCarry(), proc.takesPendingCell());
+            }
+            if (proc.uses_pending_cell and !proc.takesPendingCell()) try self.emitOwnPendingCell(invocation_slot);
 
-                    // Generate the body (control flow statements)
-                    // Note: .return_stmt emits jumps that are patched to the shared epilogue below
-                    try self.generateStmt(body);
-                }
+            if (proc.hosted.get()) |hosted| {
+                try self.generateCAbiProcWrapper(.{ .hosted = hosted }, proc);
+            } else {
+                const body = requireProcBody(proc_id, proc);
+                try self.ensureStableLocationsForStmtLocals(body);
+
+                // Generate the body (control flow statements)
+                // Note: .return_stmt emits jumps that are patched to the shared epilogue below
+                try self.generateStmt(body);
             }
 
             // Emit shared epilogue using DeferredFrameBuilder with actual stack usage
@@ -23722,6 +24431,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                                 if (site_reg) |reg| self.codegen.freeGeneral(reg);
                                 self.codegen.freeGeneral(cond_reg);
                             } else {
+                                // The failure call saves every vector local
+                                // and records it as saved; saving them before
+                                // the branch makes that true on both paths.
+                                try self.spillAllVectorLocals();
                                 try self.emitCmpImm(widths.word_width, cond_reg, 0);
                                 const skip_patch = try self.emitJumpIfNotEqual();
                                 self.codegen.freeGeneral(cond_reg);
@@ -26173,26 +26886,24 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Where a procedure placed from an excerpt set came from in the
-        /// source: its location and its source name, empty when it has none,
-        /// and whether its excerpt was marked `holds_vector`.
+        /// source: its location and its source name, empty when it has none.
         pub const AssembledProcSource = struct {
             loc: base.SourceLoc,
             name: []const u8,
-            holds_vector: bool,
         };
 
-        /// Remember the source location, name and vector mark a procedure
-        /// placed from an excerpt set carries; the first placement of an
-        /// identity wins, as for its code. The name is copied.
-        pub fn registerAssembledProcSource(self: *Self, identity: lir.ProcIdentity, loc: base.SourceLoc, name: []const u8, holds_vector: bool) Allocator.Error!void {
+        /// Remember the source location and name a procedure placed from an
+        /// excerpt set carries; the first placement of an identity wins, as
+        /// for its code. The name is copied.
+        pub fn registerAssembledProcSource(self: *Self, identity: lir.ProcIdentity, loc: base.SourceLoc, name: []const u8) Allocator.Error!void {
             const gop = try self.assembled_proc_sources.getOrPut(self.allocator, identity);
             if (gop.found_existing) return;
-            gop.value_ptr.* = .{ .loc = loc, .name = "", .holds_vector = holds_vector };
+            gop.value_ptr.* = .{ .loc = loc, .name = "" };
             gop.value_ptr.name = try self.allocator.dupe(u8, name);
         }
 
-        /// The source location, name and vector mark a procedure placed from
-        /// an excerpt set carries, when one was placed.
+        /// The source location and name a procedure placed from an excerpt
+        /// set carries, when one was placed.
         pub fn assembledProcSource(self: *const Self, identity: lir.ProcIdentity) ?AssembledProcSource {
             return self.assembled_proc_sources.get(identity);
         }
@@ -27775,7 +28486,6 @@ test "the arm32 code generator can be built, with 4-byte-word layouts" {
     _ = &CG.callArgBlock;
     _ = &CG.placeArg;
     _ = &CG.generateLowLevel;
-    _ = &CG.procHoldsVector;
     _ = &CG.loadCondOperand;
     _ = &CG.emitSwitchCondCompare;
     _ = &CG.emitMaskedCondCompare;
@@ -28607,8 +29317,6 @@ test "arm32 loads an expect site from a literal word the code skips" {
     }.build);
 }
 
-const vector_procs_mod = @import("vector_procs.zig");
-
 /// Expect `code` to hold `words`, in order and next to each other.
 fn expectArm32Words(code: []const u8, words: []const u32) error{TestExpectedEqual}!void {
     var bytes: [32 * 4]u8 = undefined;
@@ -28665,56 +29373,6 @@ test "arm32 C ABI calls split a value between r1-r3 and the stack, and pass an i
         });
     }
 }
-test "arm32 compiles a procedure holding a vector to a trap inside its frame" {
-    const allocator = std.testing.allocator;
-    var store = LirStore.init(allocator);
-    defer store.deinit();
-    var layout_store = try layout.Store.init(allocator, .u32);
-    defer layout_store.deinit();
-    // A vector argument and result, and no body: the trap replaces both.
-    const vector = try store.addLocal(.{ .layout_idx = .u8x16 });
-    const proc_id = try store.addProcSpec(.{
-        .name = store.freshSyntheticSymbol(),
-        .identity = lir.ProcIdentity.forTest(1),
-        .args = try store.addLocalSpan(&.{vector}),
-        .frame_locals = try store.addLocalSpan(&.{vector}),
-        .body = .none,
-        .ret_layout = .u8x16,
-    }, .none);
-    var vector_procs = try vector_procs_mod.find(allocator, &store, &layout_store, store.getProcSpecs());
-    defer vector_procs.deinit(allocator);
-    try std.testing.expect(vector_procs.isSet(@backingInt(proc_id)));
-
-    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
-    defer cg.deinit();
-    cg.vector_procs = &vector_procs;
-    try cg.compileProcSpec(proc_id, store.getProcSpec(proc_id));
-
-    // The prologue, the trap with nothing for the parameters before it, and
-    // the epilogue.
-    const code = cg.codegen.getCode();
-    const want = [_]u32{
-        0xE92D4800, // push {fp, lr}
-        0xE1A0B00D, // mov fp, sp
-        0xE24DD020, // sub sp, sp, #32
-        0xE50BA01C, // str r10, [fp, #-28]: the RocOps register is callee-saved
-        0xE7F000F0, // udf #0
-        0xE51BA01C, // ldr r10, [fp, #-28]
-        0xE1A0D00B, // mov sp, fp
-        0xE8BD8800, // pop {fp, pc}
-    };
-    var want_bytes: [want.len * 4]u8 = undefined;
-    for (want, 0..) |word, index| std.mem.writeInt(u32, want_bytes[index * 4 ..][0..4], word, .little);
-    try std.testing.expectEqualSlices(u8, &want_bytes, code);
-    // The procedure is a region with a frame, as every procedure is.
-    const entry = cg.proc_registry.get(@backingInt(proc_id)).?;
-    try std.testing.expectEqual(@as(?u32, 0), entry.code_start.get());
-    try std.testing.expect(entry.uses_frame_pointer);
-    const region = cg.code_regions.items[cg.code_regions.items.len - 1];
-    try std.testing.expectEqual(proc_id, region.kind.proc);
-    try std.testing.expectEqual(code.len, region.end);
-}
-
 test "arm32 returns both words of a U64 constant through the return pointer" {
     try expectArm32Code(struct {
         fn run(cg: *Arm32CodeGen) Arm32TestError!void {
@@ -33096,6 +33754,46 @@ test "statement environments spill vectors before marks and undo arm spills in r
     try std.testing.expectEqual(@as(u32, 0), codegen.vector_local_mask);
     try std.testing.expectEqual(@as(?u32, null), codegen.vector_local_by_reg.get(arm_reg));
     try std.testing.expectEqual(outer.free_float, codegen.codegen.free_float);
+}
+
+test "a crash on a condition saves vector locals before its branch" {
+    if (comptime !host_lir_codegen_available) return error.SkipZigTest;
+
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var test_state = try TestLayoutState.init(allocator);
+    defer test_state.deinit();
+
+    // The same vector local, resident in the same register, in two code
+    // generators: one emits a crash on a condition, the other only saves
+    // the vector locals.
+    const local = try addLocal(&store, .u8x16);
+    var crashing = try HostLirCodeGen.init(allocator, &store, &test_state.layout_store, .{}, .default);
+    defer crashing.deinit();
+    var saving = try HostLirCodeGen.init(allocator, &store, &test_state.layout_store, .{}, .default);
+    defer saving.deinit();
+    for ([_]*HostLirCodeGen{ &crashing, &saving }) |codegen| {
+        const reg = codegen.codegen.allocFloat().?;
+        try codegen.setLocalLocation(@backingInt(local), .{ .vector_reg = .{ .reg = reg, .kind = .u8x16 } });
+        codegen.trackVectorLocal(@backingInt(local), reg);
+    }
+
+    const crash_start = crashing.codegen.currentOffset();
+    try crashing.emitCrashOnCond(HostLirCodeGen.condCode(.equal), "a crash");
+    const save_start = saving.codegen.currentOffset();
+    try saving.spillAllVectorLocals();
+    const save_bytes = saving.codegen.emit.buf.items[save_start..];
+    try std.testing.expect(save_bytes.len > 0);
+
+    // The crash path's code starts with the save, so the save runs on the
+    // path that continues as well as on the one that crashes, and the
+    // driver's record of the local as saved holds on both.
+    const crash_bytes = crashing.codegen.emit.buf.items[crash_start..];
+    try std.testing.expect(crash_bytes.len > save_bytes.len);
+    try std.testing.expectEqualSlices(u8, save_bytes, crash_bytes[0..save_bytes.len]);
+    try std.testing.expect(crashing.local_locations.get(@backingInt(local)).? == .stack);
+    try std.testing.expectEqual(@as(u32, 0), crashing.vector_local_mask);
 }
 
 test "statement environment journal survives procedure scopes" {
