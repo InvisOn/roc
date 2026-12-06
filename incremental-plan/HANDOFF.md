@@ -159,6 +159,7 @@ head `7a684b27af` is what upstream merged.
 | 13 | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` | `a1b932e888` |
 | 14 | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` | `160d3be284` |
 | 15 | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` | `50c3114b0d` |
+| 16 | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` | `7630e36eb7` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
@@ -167,25 +168,29 @@ Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 Each part's RFC is in `rfcs/`; the README's sequence table links them, and
 its Progress section records what each part's checks found.
 
-## Next: part 16
+## Next: part 17
 
-Part 15 is fork PR 27 (`arm32/targets`, six commits on `160d3be284`).
-Its RFC, `rfcs/part-15-targets/targets-rfc.md`, records what the first
-real arm32 builds found and one item for the testing plan: CI builds the
-arm32 `fx` cases but runs none of them.
+Part 16 is fork PR 28 (`arm32/run-shim`, two commits on `50c3114b0d`):
+the arm32 data layout and C ABI in the LLVM run shim (D8). Nothing runs
+the shim end to end until parts 17 and 19, so it is tested with unit
+tests against clang's parameter types. Its worktree is
+`.workspaces/arm32-p16-spike`.
 
-Part 16 is arm32 as a host, running generated code in-process (README,
-"16. arm32 as a host"). Its RFC, `rfcs/part-16-host/host-rfc.md`, has
-all eight decisions accepted (2026-12-06). Work starts with D8, the arm32
-C ABI in the LLVM run shim, as its own PR branched from `arm32/targets`.
-A spike worktree, `.workspaces/arm32-p16-spike`, holds its first line
-(the data layout). Building `roc` for arm32 needs about 15 GB: build
-only the `roc` step with `-j3` inside a memory-capped systemd unit.
+Part 17 is the host runtime, decisions D2 to D7 of
+`rfcs/part-16-host/host-rfc.md`: setjmp/longjmp, the evaluation stack,
+the interpreter's trampoline for hosted calls, the splice stub, the wasm
+backend off on 32-bit hosts, and the eval runner under qemu. It branches
+from `arm32/run-shim`. Work starts with D2 (setjmp and longjmp), which
+the others build on.
 
-After part 16: part 17 (the host runtime), part 18 (SIMD), part 19 (the
-switch to native in-process evaluation) and part 20 (docs and the
-required lane), then the testing plan with Pi 3 and Pi 5 runs. Parts
-were renumbered on 2026-12-06 (README, last Progress entry).
+Building `roc` for arm32 needs about 15 GB: build only the `roc` step
+with `-j3` inside a memory-capped systemd unit. The check list includes
+the snapshot tests (part 15 shipped stale snapshots without them).
+
+After part 17: part 18 (SIMD), part 19 (the switch to native in-process
+evaluation, with the compiler-rt patch in `.workspaces/patches/`) and
+part 20 (docs and the required lane), then the testing plan with Pi 3
+and Pi 5 runs. Parts were renumbered on 2026-12-06 (README, Progress).
 
 ## Open decisions
 
