@@ -84,8 +84,8 @@ stay out of upstream. They will change as upstream moves.
 | 12 | Hashing, call results and entry points | dev backend: shared driver | 1,000 | no | [11–12](rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#24](https://github.com/InvisOn/roc/pull/24) | `arm32/hashing-and-entry-points` |
 | 13 | Collections, reference counting and dynamic values | dev backend: shared driver | 1,012 | no | [13](rfcs/part-08-14-wide-values/part-13-collections-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#25](https://github.com/InvisOn/roc/pull/25) | `arm32/collections` |
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
-| 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | not measured yet | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
-| 16 | arm32 as a host (running code in-process) | output: code in memory | about 550 | no | not yet | not yet | `arm32/host` |
+| 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | 729 | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
+| 16 | arm32 as a host (running code in-process) | output: code in memory | about 850 to 1,250, in three PRs | no | [16](rfcs/part-16-host/host-rfc.md) | not yet | `arm32/run-shim` (first PR, in progress) |
 | 17 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
 | 18 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
@@ -1052,3 +1052,23 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   that part 14's linked tests never ran Boxy, and that the interpreter
   link did not root hosted symbols. All three are fixed in part 15, and
   the linked tests now pass 62 of 62 runs under both strategies.
+- 2026-12-05: **part 15 is fork PR 27**, six commits on part 14
+  (+729/−127). Its RFC records the review of the six commits and one
+  item for the testing plan: CI builds the arm32 `fx` cases but runs
+  none of them.
+- 2026-12-06: **part 16's RFC accepts all eight decisions.** `roc` built
+  for arm32 and run under qemu showed three breakages: deep recursion
+  and a crash inside a builtin stop the compiler, and `roc app.roc`
+  panics in the LLVM run shim. `roc build --opt=dev` works. Building `roc`
+  for arm32 needs about 15 GB of RAM; an uncapped build ran the desktop
+  out of memory, so it now runs with `-j3` in a memory-capped unit.
+- 2026-12-06: **part 16's first PR (D8, the run shim) is in progress** on
+  `arm32/run-shim`. With the arm32 data layout and the arm32 C ABI
+  picked in both places that map an architecture to its ABI, the shim
+  now generates. The dev run then fails to link: the arm32 Boxy runtime
+  needs the division helper `__udivsi3`, which the run path's link
+  does not provide (`roc build` gets it from the builtins object). The
+  proposed fix, bundling compiler-rt into the arm32 Boxy runtime object,
+  waits for the owner's OK. Side note for the PR: the two
+  architecture-to-ABI mappings (`MonoLlvmCodeGen.abiTarget` and the
+  CLI's ABI digest) already disagree for wasm32.
