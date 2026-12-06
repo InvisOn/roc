@@ -2,25 +2,17 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ In progress now: part 17, the host runtime** (branch
-> `arm32/host-runtime`, marked ▶ in the table below).
-> - **Done so far** (2026-12-06, uncommitted), each tested for arm32
->   under qemu:
->   - D2, setjmp/longjmp for arm
->   - D3, the evaluation-stack switch for arm
->   - D7, the interpreter's trampoline: `roc --opt=interpreter` runs
->     `hello_world.roc` and `abi_call_shapes.roc` on arm32 with the same
->     output as x86_64
->   - D4, the wasm eval backend off on 32-bit hosted builds
->   - found on the way: the crash handler reads the stack pointer from
->     an arm signal context, so a stack overflow is reported as one
-> - **Now:** part 17 is open as fork PR 29
->   (https://github.com/InvisOn/roc/pull/29, 8 commits, +591/−58), on
->   part 16's branch and in stack 18. The eval corpus on arm32 under qemu: 2,678
->   passed, 0 failed, 5 crashed (the deep-nesting cases, until part 19).
-> - **D6 (the splice stub) moved to part 19** (owner, 2026-12-06):
->   nothing can call or test it before the switch.
-> - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
+> **▶ In progress now: part 18, SIMD** (branch `arm32/simd`, marked ▶
+> in the table below).
+> - **Done so far** (2026-12-06, uncommitted): the N-112 fix, part 18's
+>   first commit: vector locals are saved before a crash or failed-expect
+>   branch. Its test fails without the fix.
+> - **Now:** surveying the port for part 18's RFC. The reference branch
+>   lowers all 56 of today's SIMD operations for arm32; the encoder lacks
+>   21 of its NEON emitters. The reference tested it with the
+>   self-checking corpus `test/simd/differential.roc`, built for arm32musl
+>   and run under qemu.
+> - Parts 1 to 17 are done (17 is fork PR 29). Parts 19 and 20 are not
 >   started.
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
@@ -107,8 +99,8 @@ stay out of upstream. They will change as upstream moves.
 | 14 | Turn arm32 on, with linked tests under qemu | dev backend: shared driver, and target selection | 1,591 | no | [14](rfcs/part-08-14-wide-values/part-14-turn-on-rfc.md), [8–14](rfcs/part-08-14-wide-values/wide-values-rfc.md) | [#26](https://github.com/InvisOn/roc/pull/26) | `arm32/turn-on` |
 | 15 | arm32 targets, platforms, runtime files, CI lane | CLI target (start) and linking (end) | 729 | no | [15](rfcs/part-15-targets/targets-rfc.md) | [#27](https://github.com/InvisOn/roc/pull/27) | `arm32/targets` |
 | 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` |
-| **▶ 17** | **▶ IN PROGRESS.** arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval runner under qemu | eval: host runtime | about 500 to 700 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | not yet | not yet |
-| 18 | NEON SIMD | dev backend: shared driver | not measured | no | not yet | not yet | several, by operation family |
+| 17 | arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval corpus on arm32 in CI | eval: host runtime | 591, about 180 of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` |
+| **▶ 18** | **▶ IN PROGRESS.** NEON SIMD, starting with the N-112 fix | dev backend: shared driver and arm32 encoder | not measured | no | not yet | not yet | `arm32/simd` |
 | 19 | Switch arm32 hosts to native in-process evaluation, with the splice stub | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6) | not yet | not yet |
 | 20 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
