@@ -437,14 +437,19 @@ One RFC, `rfcs/part-16-host/host-rfc.md`, covers all three parts; its
 eight decisions were accepted on 2026-12-06.
 
 - **16, the run shim (D8):** the LLVM run shim learns arm32's data
-  layout and C ABI, so `roc app.roc` and the interpreter run on an
-  arm32 host.
+  layout and C ABI. Unit tests compare its parameter types with clang's;
+  the first end-to-end runs come with parts 17 (the interpreter) and 19
+  (the dev backend).
 - **17, the host runtime (D2 to D7):** setjmp/longjmp, the evaluation
   stack, the interpreter's trampoline for hosted calls, the splice stub,
   the wasm backend off on 32-bit hosts, and the eval runner under qemu.
 - **19, the switch (D1):** arm32 hosts evaluate with native code instead
   of the interpreter. It lands after part 18 (SIMD), so no procedure
-  compiles to a trap.
+  compiles to a trap. It also makes `roc app.roc` with the dev backend
+  work on an arm32 host, and brings the fix for compiler-rt's division
+  helper in that link (patch `.workspaces/patches/p19-boxy-runtime-compiler-rt.patch`).
+  Known work: a `u64` and `usize` mix in `src/cli/run_image_link.zig`,
+  and unhandled `CodeTooLarge` errors in compile-time evaluation.
 
 `HostSplice.zig`, `ExecutableMemory.zig`, the instruction cache flush, and
 the eval glue, so the compiler can run arm32 code it just generated.
@@ -1088,3 +1093,10 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   host runtime (D2 to D7), 18 SIMD (was 17), 19 the switch to native
   in-process evaluation (D1, was the end of 16), 20 docs and the
   required lane (was 18). Entries above use the numbers of their time.
+- 2026-12-06: **part 16 cannot be run end to end on its own.** A dev run
+  needs the switch (part 19) and the interpreter needs the trampoline
+  (part 17), so part 16 is tested with unit tests against clang's
+  parameter types (owner's choice). Comparing with clang showed that
+  8-byte-aligned structs would go in the wrong registers; the shared
+  C-ABI code gains a `words` carrier for arm32 structs. The compiler-rt
+  fix moves to part 19.

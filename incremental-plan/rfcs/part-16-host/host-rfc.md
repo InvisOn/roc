@@ -429,9 +429,26 @@ values, so `roc check` evaluates them at compile time.
 - **Recommendation:** Alternative 1, as its own PR before the runtime
   PR, since it is the largest piece and the only one in the LLVM
   backend.
-- **Consequences:** `roc app.roc` runs on a Pi with the dev backend as
-  it does elsewhere; the interpreter shim builds, and runs real
-  platforms after D7.
+- **Consequences:**
+  - The run shim generates on an arm32 host, with arm32's C ABI.
+  - Nothing runs it end to end yet. The interpreter's hosted calls need
+    D7's trampoline (part 17). A dev run compiles the program in-process
+    for the host, which needs the switch (part 19).
+  - So part 16 is tested with unit tests: each arm32 parameter type the
+    shim emits must be the type clang emits for the same C parameter.
+- **Found while implementing (2026-12-06):**
+  - The shim passed an arm32 struct as a struct of 32-bit words. Clang
+    passes it as `[N x i32]`, or as `[N x i64]` when the struct needs
+    8-byte alignment, which starts it at an even register. The shared
+    C-ABI code (`src/layout/abi/call.zig`) gains a carrier for this
+    (`words`, 4 or 8 bytes wide). The dev backend does not read
+    carriers, so it does not change.
+  - A dev run's link also needs compiler-rt's division helper
+    (`__udivsi3`) for the arm32 Boxy runtime. That fix moves to part 19,
+    where the dev run first works.
+  - The probe that turned the switch on found part 19 work: a `u64` and
+    `usize` mix in `src/cli/run_image_link.zig`, and compile-time
+    evaluation paths that do not handle a `CodeTooLarge` error.
 
 ## Risks
 
