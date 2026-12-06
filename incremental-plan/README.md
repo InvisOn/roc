@@ -222,12 +222,17 @@ it.
   words.
 - **15, targets and platforms:** at both ends. The CLI accepts the target at
   the start, and linking at the end needs the platform and C runtime files.
-- **16, host:** a second output path. Instead of an object file, the compiler
-  writes the code into executable memory and runs it itself, which the
-  eval tests and compile-time evaluation use.
-- **17, SIMD:** in the shared driver, where LIR operations on vector values
+- **16, run shim:** the LLVM-generated shim between a platform's host and
+  the Roc program, which needs arm32's data layout and C ABI.
+- **17, host runtime:** what the compiler itself needs when it runs on an
+  arm32 host: setjmp and longjmp, the guarded evaluation stack, and the
+  interpreter's calls into hosted functions.
+- **18, SIMD:** in the shared driver, where LIR operations on vector values
   are lowered. On arm32 they need NEON registers.
-- **18, docs:** none.
+- **19, the switch:** a second output path. Instead of an object file, the
+  compiler writes the code into executable memory and runs it itself,
+  which the eval tests and compile-time evaluation use.
+- **20, docs:** none.
 
 ## Each pull request
 
@@ -491,13 +496,29 @@ in CI.
 The NEON block, in a few PRs by operation family. Until part 18, a program
 that uses SIMD gets an error on arm32. Part 18 also brings the rest of the NEON encoder
 (about 19 emitters and the operation enums, about 500 lines with their
-oracle lines), which part 4 leaves out (part 4's D7). Each part 18 PR makes a
-known set of eval cases pass in the CI lane, and takes them off its
-known-failure list. **Before part 18 starts, the shared fix for N-112 must
-land:** generated code can skip saving a SIMD local that the driver
-records as saved (see `rfcs/part-08-14-wide-values/part-09-10-wide64-rfc.md`).
-Part 18 must also add and test its own code for storing vector results on
-arm32 (N-126, see `rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md`).
+oracle lines), which part 4 leaves out (part 4's D7). Part 18 must also add
+and test its own code for storing vector results on arm32 (N-126, see
+`rfcs/part-08-14-wide-values/part-11-12-wide128-rfc.md`).
+
+- **N-112 is part 18's first commit** (owner, 2026-12-06; this replaces the
+  2026-11-30 decision that it land upstream before part 18 starts).
+  Generated code can skip saving a SIMD local that the driver records as
+  saved (see `rfcs/part-08-14-wide-values/part-09-10-wide64-rfc.md`).
+  It is still in the shared driver on x86_64 and aarch64:
+  `emitCrashOnCond` emits the crash call, which saves every SIMD local
+  and clears the driver's record of them, only inside the crash branch,
+  and generation carries on after it with the record cleared. The likely
+  fix saves that record before the crash branch and restores it after.
+  - **Note:** if upstream or a reviewer wants the fix on its own, it moves
+    out into its own PR (upstream, or in the fork before part 18). Keep it
+    a self-contained commit with its own test so it can move unchanged.
+- **How part 18 is tested** (owner, 2026-12-06): on arm32 the eval runner
+  cannot use the dev backend before part 19, so the eval corpus's SIMD
+  cases do not reach part 18's code, and the CI lane has no known-failure
+  list to shrink. Part 18 is tested instead through dev-backend unit tests
+  in object mode, and new SIMD programs in the arm32 linked tests and fx
+  tests under qemu, each compared with x86_64's output. The eval corpus's
+  SIMD cases are checked once part 19 lands.
 
 ### 20. Docs and the required lane
 
