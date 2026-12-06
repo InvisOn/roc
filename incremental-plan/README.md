@@ -8,12 +8,15 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   under qemu:
 >   - D2, setjmp/longjmp for arm
 >   - D3, the evaluation-stack switch for arm
->   - found on the way: the crash handler now reads the stack pointer
->     from an arm signal context, so a stack overflow is reported as one
-> - **Now:** running all base and sljmp tests and the eval crash tests
->   for arm32 under qemu.
-> - **Next:** D7 (the interpreter's trampoline), D6 (the splice stub),
->   D4 (wasm off on 32-bit hosts), D5 (the eval runner under qemu).
+>   - D7, the interpreter's trampoline: `roc --opt=interpreter` runs
+>     `hello_world.roc` and `abi_call_shapes.roc` on arm32 with the same
+>     output as x86_64
+>   - D4, the wasm eval backend off on 32-bit hosted builds
+>   - found on the way: the crash handler reads the stack pointer from
+>     an arm signal context, so a stack overflow is reported as one
+> - **Now:** D5, building the eval runner for arm32 to run it under qemu.
+> - **Waiting on the owner:** whether D6 (the splice stub) moves to
+>   part 19, since nothing can call or test it before the switch.
 > - Parts 1 to 16 are done (16 is fork PR 28). Parts 18 to 20 are not
 >   started.
 
@@ -1145,3 +1148,16 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   back to bounds that are wrong for a static-musl main thread; it now
   reads `arm_sp`, and all stack tests pass. `src/base` cannot import the
   backend's `Isa`, so D3's gate is a switch on the CPU architecture.
+- 2026-12-06: **part 17: the interpreter runs real platforms on arm32.**
+  With D7's trampoline, `roc --opt=interpreter` under qemu prints
+  "Hello, world!" and `abi_call_shapes.roc`'s seven lines exactly as on
+  x86_64. Of the breakage programs, three report exactly as on x86_64.
+  Two differ until part 19, because arm32 evaluates compile-time code
+  with the interpreter: Dec division by zero gives the same message at
+  a different source location, and deep recursion prints the stack
+  overflow message and exits 134 instead of reporting a compile error
+  (before part 17 it crashed the compiler). D4 keeps the freestanding
+  build's wasm backend as it is, unlike the reference. D6 has no caller
+  or runnable test before part 19. Already broken at part 16: the
+  `SmallStringInterner` CompactWriter round-trip test crashes on arm32
+  with "incorrect alignment"; recorded for later.
