@@ -1266,3 +1266,16 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   path). Also found: the loader path treats a failed composition as a
   compiler bug, but composition returns `CodeTooLarge` on arm32. Waiting
   for the owner's decision.
+- 2026-12-07: **part 19: compile-time evaluation runs natively on arm32.**
+  With the loader taught 32-bit Arm ELF objects (D9) and the `__aeabi_*`
+  division and conversion helpers bound to the compiler's own compiler-rt,
+  the arm32 `roc test` under qemu passes a small module's tests with native
+  code. Found on the way: the loader did no instruction cache flush on
+  Linux (now done for arm32), and upstream's loader tests run in no build
+  step (the file did not compile).
+- 2026-12-07: **part 19: `roc app.roc` with the dev backend stops at the
+  run image.** A dev run hands its code to the machine-code shim in a
+  child process, which applies no arm32 relocations
+  (`UnsupportedDevRunRelocation`, also reported as an "unreported error").
+  The reference does not have this either. Waiting for the owner's
+  decision.
