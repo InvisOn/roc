@@ -1238,3 +1238,15 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   `CodeTooLarge` to the finalizer's error set: six exhaustive switches that
   must name it, `releaseLinkedCode` clearing a relocation list arm32's
   emitter does not have, and a `u64` test counter passed as `usize`.
+- 2026-12-07: **part 19 probe, round 3 builds; the first run stops.**
+  `roc` for arm32 builds with the switch on (16 GB peak at `-j3`). Under
+  qemu, `roc test` on a small module panics: compile-time evaluation loads
+  each cached module as a relocatable object (hosts without unit images,
+  which includes arm32), and the vendored loader
+  (`vendor/relocatable_loader`) reads only ELF64 x86_64 and aarch64. arm32
+  needs ELF32 parsing and its relocations (`R_ARM_ABS32`, `R_ARM_CALL`,
+  `R_ARM_JUMP24`, `R_ARM_MOVW_PREL_NC`, `R_ARM_MOVT_PREL`) with call stubs.
+  The reference does not have this either (its upstream predates the
+  path). Also found: the loader path treats a failed composition as a
+  compiler bug, but composition returns `CodeTooLarge` on arm32. Waiting
+  for the owner's decision.
