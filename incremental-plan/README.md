@@ -13,9 +13,10 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   (first in history): a string match ran out of arm32's 11 general
 >   registers, and a vector entrypoint result was stored as an i128.
 >   x86_64: all 10,128 Zig tests pass with every change. The arm32 corpus
->   rerun is running. Found on the way: the arm32 linked tests compute a
->   constant `main` on the x86_64 host, so most cases never run their
->   code on arm32 (decision pending).
+>   rerun is running. Found on the way: 2 of the 33 arm32 linked tests are
+>   module cases whose constant `main` is computed on the x86_64 host, so
+>   they never run their code on arm32 (part 21; the 31 expression cases
+>   do run).
 > - **Next:** the corpus result, the per-commit checks
 >   (`p19-handoff/percommit.sh`), the commit review, then part 20 (docs
 >   and the required lane).
