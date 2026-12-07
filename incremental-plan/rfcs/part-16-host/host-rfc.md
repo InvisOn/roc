@@ -515,6 +515,65 @@ values, so `roc check` evaluates them at compile time.
   faster (README, "After 20: possible later items"). Alternative 1 does
   not block it.
 
+### D10. Dev runs on an arm32 host
+
+- **Status:** Accepted (alternative 1, 2026-12-07; found by part 19's probe build)
+- **Context:**
+  - `roc app.roc` with the dev backend does not link a program. The
+    compiler writes the generated code, its relocations and its static
+    data into shared memory (the run image, `RunImage.zig`). A child
+    process, the machine-code shim (`src/machine_code_shim/main.zig`),
+    maps it, fills in the relocations, and runs it.
+  - Neither side knows arm32:
+    - The run image has record kinds for x86_64 and aarch64 only. For an
+      arm32 call or movw/movt relocation it returns
+      `UnsupportedDevRunRelocation`.
+    - The shim has no arm32 jump stub to host functions, and its
+      `hostArch` does not list arm.
+  - With the switch on, hello world and `abi_call_shapes.roc` under qemu
+    both stop there. The error also reaches the user as an "unreported
+    error": the compiler stops without saying why.
+  - The reference does not have this either (its run image returns the
+    same error: "no supported shim host is arm32").
+  - Already there: the shim fills in relocations through the backend's
+    shared relocation code (`Relocation.applyRelocations`), which writes
+    arm32 call and movw/movt fields since part 6. It also flushes the
+    instruction cache (`instruction_cache.flush`), which covers arm32.
+- **Alternatives:**
+  1. **Teach the run image and the shim arm32.**
+     - What: run-image record kinds for the arm32 call and the movw and
+       movt halves of a data address, and a format version bump. The
+       shim maps them to the shared relocation kinds, lists arm in
+       `hostArch`, and writes an arm32 jump stub to host functions
+       (`ldr pc, [pc, #-4]` and the address, 8 bytes, within the
+       reserved 20). Tests for the record kinds, and hello world and
+       `abi_call_shapes.roc` under qemu compared with x86_64.
+     - Cost: about 150 to 300 lines. Part 19 grows to about 900 lines in
+       all.
+     - Benefit: `roc app.roc`, the most common command, works on a Pi
+       (D8 named its breakage as a cost). The Pi testing plan can run
+       real programs.
+  2. **Its own part after part 19.**
+     - What: part 19 keeps to in-process evaluation (compile-time
+       constants, the REPL, `roc test`). A dev run on an arm32 host stops
+       with a message that says it is not supported yet.
+     - Cost: one more part and pull request; parts from 20 on are
+       renumbered.
+     - Benefit: a smaller part 19.
+  3. **Run arm32 dev programs through a normal link** (build with LLD as
+     part 15 does, then run the program).
+     - Cost: a second path for one architecture; upstream would not
+       accept it.
+     - Benefit: reuses part 15's link.
+- **Recommendation:** Alternative 1.
+- **Consequences:**
+  - A new part 19 commit before the switch: the run image and the shim
+    learn arm32, with their tests.
+  - The unreported error is fixed whatever the choice: a dev run that
+    cannot proceed says why.
+  - Before that commit, dev runs on an arm32 host are not reached: the
+    switch comes after it.
+
 ## Found while implementing part 17 (2026-12-06)
 
 - **The tests run under qemu without a new build step.** Zig's build
