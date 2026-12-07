@@ -1,20 +1,245 @@
 # Testing plan: the finished arm32 dev backend
 
-- **Status:** started 2026-12-08. Only the items below are written; the
-  rest of the plan (what each Pi adds over qemu, suites, ETAs, pass
-  criteria) is still to do, after part 20.
+- **Status:** started 2026-12-08, revised the same day after a critical
+  review. Part 20 is done except its CI run. The plan below is complete;
+  nothing in it has been run yet.
 - **Hardware:** a Raspberry Pi 3 and a Raspberry Pi 5, running 32-bit Arm
   code. Nothing runs on either without the owner's explicit OK.
 - **Compiler:** `roc` built for arm32 (`-Dtarget=arm-linux-musleabihf
   -Dcpu=generic+v7a+vfp3+neon`), so compile-time evaluation, `roc test` and
   `roc app.roc` run the dev backend's native arm32 code in-process.
+- **CPU floor:** ARMv7-A, VFPv3-D32 and NEON, no integer divide. qemu's
+  `-cpu cortex-a9` is that floor.
+
+## Order of runs
+
+Every suite and package runs in this order, on the same compiler commit.
+
+1. **Desktop (x86_64).** The 64-bit result: the expected output.
+2. **qemu-arm on the desktop, `-cpu cortex-a9`.** The same arm32
+   binaries the Pis get.
+3. **Raspberry Pi 5.**
+4. **Raspberry Pi 3.**
+
+What a difference at each step means:
+
+- qemu differs from the desktop: a 32-bit bug. Debug it on the desktop,
+  under qemu; no Pi is needed.
+- A Pi differs but qemu matches the desktop: hardware or kernel. See
+  "Checks only hardware can make".
+- The Pi 3 differs but the Pi 5 matches: Pi 3 kernel, memory, power or
+  speed (timeouts). Check throttling first (see "Pass rule").
+
+## Build
+
+- **Where:** cross-build everything on the desktop. Neither Pi builds.
+- **RAM:** building `roc` for arm32 needs about 15 GB; build only the
+  exe, with `-j2` or `-j3`, and watch RAM.
+- **Mode for correctness:** ReleaseSafe. Safety checks stay on, so a bad
+  value traps instead of running on.
+- **Mode for timings:** ReleaseFast, only after checking the binary's
+  build mode. No timings from Debug or ReleaseSafe builds.
+- **Copy:** the arm32 binaries and test inputs go to each Pi only.
+- **Pi 3 memory (1 GB):** run with a memory cap (`ulimit -v`, or a
+  cgroup through `systemd-run --scope -p MemoryMax=`). A run that hits
+  the cap is recorded as out of memory, not as a crash.
+- **Pi 3 threads:** set `--threads` low enough for 1 GB; record the
+  value.
+
+## Record each Pi first
+
+Unknown until checked. Record for each Pi before any test run:
+
+- OS and version (`/etc/os-release`).
+- Kernel version and width (`uname -a`; `uname -m` gives `armv7l` on a
+  32-bit kernel, `aarch64` on a 64-bit one).
+- Page size (`getconf PAGESIZE`): 4 KB or 16 KB.
+- CPU features (`/proc/cpuinfo`), and the C library's loader
+  (`ld-linux-armhf.so.3` present or not).
+- Free RAM and swap (`free -m`).
+- Deprecated-instruction settings, where present
+  (`/proc/sys/abi/swp`, `cp15_barrier`, `setend`).
+
+Why it matters:
+
+- The Pi 5 runs 32-bit code only on a 64-bit kernel with 32-bit support.
+- A 16 KB page kernel changes `mmap` sizes and alignment, and how much of
+  the 4 GB address space a 32-bit process gets. If the Pi 5 kernel uses
+  16 KB pages, first check that 32-bit code runs at all.
+- A 64-bit kernel has no `/proc/cpu/alignment`; record how it handles
+  an unaligned access instead (a signal or a kernel fix-up).
+
+## The CPU floor
+
+- Both Pis run instructions above the floor (`sdiv`, `udiv`, VFPv4).
+  A Pi run cannot catch a floor violation.
+- So every binary first passes its qemu `-cpu cortex-a9` run, which
+  raises SIGILL above the floor.
+- And a disassembly scan of every binary (the compiler, the runners,
+  each linked program) finds no out-of-floor instruction. At least:
+  - `sdiv`, `udiv`.
+  - VFPv4: `vfma`, `vfms`, `vfnma`, `vfnms`.
+  - ARMv8: `vrint*`, `vsel*`, `vmaxnm`, `vminnm`, `vcvta`/`n`/`p`/`m`,
+    `lda*`, `stl*`, crypto and CRC instructions.
+  - Half-float conversions (`vcvtb`, `vcvtt`).
+  - Thumb code from the dev backend (it emits none).
+- The other way round: the Pis are ARMv8 cores in AArch32. They catch
+  ARMv7 instructions ARMv8 deprecates, which qemu accepts:
+  - `swp`, `swpb`.
+  - CP15 barriers (`mcr p15, 0, rX, c7, c10, 4` and `5`, `c7, c5, 4`).
+  - `setend`.
+- After each Pi run, check `dmesg` for deprecation or emulation
+  messages naming the process. Any is a finding.
+
+## Checks only hardware can make
+
+qemu-user hides each of these.
+
+### Instruction-cache flush
+
+- qemu notices code it has written; a real core does not. A missing
+  flush runs stale instructions, often only now and then.
+- Each path that writes code must flush:
+  - compile-time evaluation,
+  - `roc test`,
+  - the REPL,
+  - the run shim,
+  - glue,
+  - the threaded eval runner.
+- Test: run each path many times in one process, so freed code memory is
+  reused for new code. In the REPL, enter many different definitions.
+
+### Alignment faults
+
+- `ldrd`, `strd`, `vldr` and `vstr` need a 4-byte-aligned address even
+  where plain loads allow unaligned ones. qemu does not fault.
+- On a 32-bit kernel: read `/proc/cpu/alignment` before and after each
+  suite. A rising count is a finding, even if the run passed (the kernel
+  fixed it up).
+- On a 64-bit kernel: record how it reports them (see "Record each Pi
+  first"); count SIGBUS exits.
+
+### Pointers at or above 0x80000000
+
+- A signed compare of pointers or lengths breaks only there.
+- A 64-bit kernel gives a 32-bit process almost all 4 GB; a 32-bit
+  kernel usually gives 3 GB.
+- Record the highest address each run maps (`/proc/<pid>/maps`). If no
+  run reaches 0x80000000, add one that does (map the low half first).
+
+### NEON denormals
+
+- ARMv7 NEON always flushes F32 denormals to zero. Scalar VFP keeps them.
+- So an F32 operation can give a different result in a vector than in a
+  scalar register.
+- Test: SIMD corpus inputs with F32 denormals, compared on the Pi, under
+  qemu and against the scalar reference. Record whether qemu models the
+  flush.
+
+### Memory ordering
+
+- The Pis order memory weakly. qemu on an x86_64 desktop orders it
+  strongly, so a missing barrier passes there.
+- Test on hardware only: threaded platforms (basic-cli's threads) and
+  the compiler's own threads (the eval runner with `--threads`), run
+  many times.
+
+## The repo's own suites
+
+Commands are the ones CI uses (`.github/workflows/ci_cross_compile.yml`,
+design.md "arm32 Testing"). Each runs on the desktop, then under qemu,
+then on each Pi.
+
+1. **Eval corpus** (eval test runner).
+   - Build: `zig build build-test-eval-runner -j2
+     -Dtarget=arm-linux-musleabihf -Dcpu=generic+v7a+vfp3+neon
+     -Doptimize=ReleaseSafe --prefix eval-runner-arm32`.
+   - Run: `eval-runner-arm32/bin/eval-test-runner --threads N
+     --verbose` (`--verbose` prints every PASS and SKIP, so results can be
+     diffed per test).
+   - Last qemu result: 2,681 pass, 0 fail, 1 crash, 56 skip.
+2. **fx cases.** CI builds them for arm32 but runs none:
+   `zig build run-test-cli -- --suite platforms --filter test/fx/
+   --cross-target=arm32musl --cross-opt=dev`. Find where it leaves the
+   executables and how each case's expected output is checked; record
+   the command. Run them under qemu first.
+3. **int app.**
+   - `roc build --target=arm32musl --opt=dev test/int/app.roc`.
+   - Its `arm32linux` (glibc) build too:
+     `zig build run-test-cli -- --suite platforms --filter test/int/
+     --cross-target=arm32linux --cross-opt=dev`. CI only builds it; the
+     Pis' glibc loader can run it, if the OS has it.
+   - Pass: prints what the x64musl app prints, apart from heap addresses.
+4. **Linked tests** (`zig build run-check-arm32-linked`,
+   `ci/arm32_linked_tests.zig`).
+   - The tool runs each executable under qemu right away. It needs a mode
+     that builds and keeps the executables without running them, so they
+     can be copied to the Pis. That is a small code change; plan it as
+     a fork PR before the Pi runs.
+5. **SIMD corpus.**
+   - `roc build --opt=dev --target=arm32musl
+     --output=simd-differential-arm32 test/simd/differential.roc`.
+   - Pass: `echo | ./simd-differential-arm32` prints exactly
+     `PASS simd differential`.
+6. **Unit tests** (`zig build test` built for arm32). Find the build step
+   that installs the test binaries without running them; record it.
+
+Known items to check on the way:
+
+- The `SmallStringInterner` CompactWriter round-trip unit test crashes
+  on arm32 with "incorrect alignment" (seen under qemu since part 16).
+  Check whether the Pis show the same.
+- Issue 11698: the one known eval corpus crash. Expected on every
+  machine; a different crash is a finding.
+- The 56 eval corpus skips: list them once, and check the same 56 skip
+  on every machine.
+
+## Pass rule
+
+- **Results, not counts.** Record each expect's or test's result (name
+  and pass, fail, crash, skip or timeout) and diff the lists. Equal
+  counts with different tests passing is a difference.
+- **Second oracle.** There is no LLVM backend for 32-bit targets, so the
+  interpreter is the second oracle: run `roc test --opt=interpreter` on
+  the same Pi. The dev backend and the interpreter must agree; where
+  both differ from the desktop, the bug is likely not in the backend.
+- **Timeouts.** Each run has a timeout: the desktop time times 10 for
+  the Pi 5, times 30 for the Pi 3 (adjust once first times are known).
+  A timeout is recorded as a timeout, not a pass.
+- **Flakes.** Rerun each difference 3 times. Record how many of the 4
+  runs show it. One in 4 is still a finding (cache flush and memory
+  ordering bugs look like flakes).
+- **Pi 3 power.** A crash on the Pi 3 counts only if
+  `vcgencmd get_throttled` shows no under-voltage (bit 0 now, bit 16
+  since boot). Check it after every Pi 3 run; with under-voltage, fix
+  the power and rerun.
+
+## Triage
+
+For each finding:
+
+1. **Record:** machine, suite or package, commit, command, expected and
+   actual output, how many of 4 runs, `dmesg` lines, alignment counts,
+   throttle state.
+2. **Reduce:** cut the program down on the desktop, under qemu if it
+   shows there. Only a hardware-only finding is reduced on the Pi, and
+   only with the owner's OK for each run.
+3. **Classify:** dev backend, interpreter, runtime or host, kernel or
+   hardware, or the package itself.
+4. **File:** a backend bug goes in the plan's notes with the smallest
+   program and a regression test (a linked case or an eval corpus case).
+   A bug that is also on the desktop is an upstream issue, not a Pi
+   task. A package bug is reported to the package.
 
 ## Items queued while the parts were made
 
-- The two-word masked compare has byte tests but no linked case (part 14).
-- CI builds the arm32 `fx` cases but runs none of them (part 15).
-- Upstream `main` fails the same 12 LSP rename tests on the desktop; check
-  them on the Pis too (part 16).
+- The two-word masked compare has byte tests but no linked case (part
+  14). Add the case to the linked tests; it then runs in CI. Not a Pi
+  task.
+- CI builds the arm32 `fx` cases but runs none of them (part 15). Run
+  them as above (suite 2).
+- Upstream `main` fails the same 12 LSP rename tests on the desktop (part
+  16). A desktop and upstream issue, not a Pi task.
 
 ## Community packages on the Pis, with the new backend
 
@@ -27,11 +252,12 @@ Run each package's tests with the arm32 `roc` on both Pis.
    package's expected result, and shows which packages the current
    compiler cannot build (many may predate its syntax). A package that
    does not build is recorded, not fixed.
-2. **Then on each Pi,** the same commits and commands.
-3. **Pass:** every package's results on the Pi equal its desktop results:
-   the same expects pass and the same fail. A crash, a hang, a wrong
-   value, or a difference from the desktop is a finding.
-4. **Record per package:** commit, command, expects run, pass, fail, time
+2. **Then under qemu, then on each Pi,** the same commits and commands,
+   in the order above.
+3. **Pass:** by "Pass rule": every package's per-expect results equal its
+   desktop results. A crash, a hang, a wrong value, or a difference from
+   the desktop is a finding.
+4. **Record per package:** commit, command, each expect's result, time
    and peak memory on each machine.
 
 ### Packages
@@ -64,6 +290,23 @@ and each test app for expects in separate tests.
   network; run what needs no outside service, and record what was
   skipped.
 
+### Coverage gap
+
+- The packages are mostly parsing and encoding: strings, lists, small
+  integers.
+- They use little `Dec`, little `I128`/`U128`, few floats, and little
+  deep recursion. These are where a 4-byte word changes most.
+- Cover the gap with the repo's eval corpus (it has Dec, 128-bit and
+  deep recursion cases), and the linked tests.
+- If the corpus run shows a gap still, add a small set of programs for
+  it.
+  - What: about 10 small apps (Dec maths, 128-bit maths, F32/F64 edge
+    values, deep and mutual recursion), each with expects.
+  - Cost: a few hours to write; more to keep.
+  - Benefit: the riskiest arithmetic gets checked on the Pis in a form
+    users write.
+  - Recommendation: only if the corpus run leaves a gap.
+
 ## Platforms on the Pis, with the new backend
 
 From a survey of the platforms on
@@ -71,11 +314,22 @@ From a survey of the platforms on
 (2026-12-08). None of the 20 ships an arm32 host yet. Most hosts use `roc
 glue` output, which does not compile for 32-bit Arm until part 21 (the glue
 fix) lands. Run each platform's own checks with the arm32 `roc`, on the
-desktop first and then on both Pis, as for the packages above.
+desktop first, then under qemu, then on both Pis, as for the packages
+above.
+
+- **Effort:** hours of host and build-script work to make the platform
+  build and run for arm32, before any Pi run.
+- **Risk:** the chance that work hits a blocker not yet known (low,
+  medium or high).
+- **Run order:** rocboy first (it needs no glue, so it can start before
+  part 21), then roc-platform-template-zig, then basic-cli.
+- **Pass:** each platform's own oracle gives the same result on every
+  machine (see each entry).
 
 1. [roc-platform-template-zig](https://github.com/lukewilliamboswell/roc-platform-template-zig)
    - What: its 12 example apps, each checked by `tests/spec.json` (stdout,
      stdin, exit code): stdin, args, exit codes, `dbg` and expects.
+   - Pass: every app matches its `tests/spec.json` entry.
    - Needs: part 21; then an `arm32musl` entry in `targets:` and in
      `build.zig`, the arm32 musl runtime files, compiler-rt, and two small
      host fixes for a 4-byte word (the result payload write and an
@@ -85,6 +339,8 @@ desktop first and then on both Pis, as for the packages above.
    - What: 212 KB of Roc, heavy on `U64` and bit operations; `roc test` on
      `src/Bits.roc` and `src/Timers.roc`; headless test ROMs with serial
      output (downloaded separately).
+   - Pass: `roc test` results equal the desktop's, and each test ROM's
+     serial output equals the desktop's (and the ROM's own pass text).
    - Needs: no glue, so it can start before part 21. An `arm32linux`
      Archive target, the Makefile's target changed, and its C host linked
      with SDL2 on the Pi (`libsdl2-dev:armhf`).
@@ -93,8 +349,28 @@ desktop first and then on both Pis, as for the packages above.
 3. [basic-cli](https://github.com/roc-lang/basic-cli)
    - What: 38 examples and a test suite: files, directories, stdin,
      processes, TCP, TLS, HTTP, SQLite, tty, time, random, threads.
+   - Pass: its test suite's per-test results equal the desktop's. Its
+     thread tests also serve the memory-ordering check.
    - Needs: part 21; then the `armv7-unknown-linux-musleabihf` Rust
      target in its build script, arm32 linker inputs, and its glue file
      regenerated.
    - Effort: about 8 to 16 hours, medium-high risk.
 
+## Definition of done
+
+The testing is done when all of these hold:
+
+- Each Pi's OS, kernel, page size and settings are recorded.
+- Every binary passed its qemu `-cpu cortex-a9` run and the disassembly
+  scan.
+- The six repo suites ran on the desktop, under qemu and on both Pis,
+  with per-test results diffed.
+- Every package that builds on the desktop ran on both Pis.
+- rocboy ran on both Pis; template-zig and basic-cli too once part 21
+  has landed (or are recorded as waiting on it).
+- Each hardware-only check (cache flush, alignment, high pointers, NEON
+  denormals, memory ordering) has a recorded result on both Pis.
+- `dmesg` showed no deprecation or emulation message.
+- Every difference is triaged: fixed with a regression test, or filed
+  with its smallest program.
+- One ReleaseFast timing set (build mode checked) is recorded per Pi.
