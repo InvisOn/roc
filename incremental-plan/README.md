@@ -13,9 +13,8 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   capture fx test runs correctly on arm32 under qemu. Found on the way:
 >   2 of the 33 arm32 linked tests are module cases computed on the host
 >   (fixed in part 20; the 31 expression cases run on arm32).
-> - **Next:** push `arm32/switch` and open its fork PR (needs OK), add it
->   to stack 18, then part 20 (docs, the linked-test fix and the required
->   lane).
+>   Fork PR 31 (stack 18).
+> - **Next:** part 20 (docs, the linked-test fix and the required lane).
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
