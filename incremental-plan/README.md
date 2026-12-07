@@ -2,16 +2,15 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Next: part 19, the switch** (marked ▶ in the table below).
-> - **Part 18 is done** (2026-12-07): fork PR 30 (`arm32/simd`, head
->   `7e06de99fa`), 8 commits, in stack 18. All checks pass at every
->   commit and at the head; the SIMD corpus passes on arm32 under qemu.
-> - **Part 19** needs no new RFC: the host RFC's D1 and D6 cover it
->   (`isa.host` on arm32, the splice stub, the compiler-rt patch, the
->   u64/usize mix in `run_image_link.zig`, CodeTooLarge in compile-time
->   evaluation).
-> - Parts 1 to 18 are done (18 is fork PR 30). Parts 19 and 20 are not
->   started.
+> **▶ In progress now: part 19, the switch** (marked ▶ in the table below).
+> - **Done:** parts 1 to 18 (18 is fork PR 30, `arm32/simd`, head
+>   `7e06de99fa`).
+> - **Now:** part 19's commit split is approved (2026-12-07). The probe
+>   build of `roc` for arm32 is running in `.workspaces/arm32-p19-switch`
+>   (branch `arm32/switch`, from `arm32/simd`), to find what the switch
+>   breaks. Nothing is committed yet.
+> - **Next:** the fixes for review, then the per-commit checks, then
+>   part 20 (docs and the required lane).
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
@@ -99,7 +98,7 @@ stay out of upstream. They will change as upstream moves.
 | 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` |
 | 17 | arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval corpus on arm32 in CI | eval: host runtime | 591, about 180 of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` |
 | 18 | NEON SIMD: every SIMD operation lowered on arm32, the NEON encoder families it uses, two driver fixes for a 4-byte word, the N-112 fix, the SIMD corpus on arm32 in CI | dev backend: shared driver and arm32 encoder | 1,781 added, 582 removed | no | [18](rfcs/part-18-simd/simd-rfc.md) | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` |
-| **▶ 19** | **▶ NEXT.** Switch arm32 hosts to native in-process evaluation, with the splice stub | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6) | not yet | not yet |
+| **▶ 19** | **▶ IN PROGRESS.** Switch arm32 hosts to native in-process evaluation, with the splice stub | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6) | not yet | not yet |
 | 20 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
@@ -1224,4 +1223,18 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   `arm32/host-runtime` (head `12ae3ae10c`) onto `arm32/run-shim`, added to
   stack 18. Next: part 18, starting with the N-112 fix (already written and
   tested in `.workspaces/arm32-p18-n112`).
-
+- 2026-12-07: **part 19 started.** The commit split is approved: (1) the
+  arm32 splice stub, (2) compiler-rt in the arm32 Boxy runtime object,
+  (3) `usize` sizes in the run-image link, (4) the switch itself, which
+  also reports `CodeTooLarge` from compile-time evaluation (the owner
+  chose one commit for both), and (5) maybe CI and test changes. The
+  reference has the stub but no `isa.host` and no `CodeTooLarge`, so
+  most of part 19 is new code.
+- 2026-12-07: **part 19 probe build.** Building `roc` for arm32 with the
+  switch on fails in semantic analysis, so each round takes only 2 to 3
+  minutes. Round 1: two `u64`/`usize` mixes in `run_image_link.zig`, and
+  `CodeTooLarge` unhandled in compile-time evaluation, the inspected
+  evaluator (REPL, `roc test`) and glue. Round 2, after adding
+  `CodeTooLarge` to the finalizer's error set: six exhaustive switches that
+  must name it, `releaseLinkedCode` clearing a relocation list arm32's
+  emitter does not have, and a `u64` test counter passed as `usize`.
