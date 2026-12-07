@@ -104,6 +104,7 @@ stay out of upstream. They will change as upstream moves.
 | 18 | NEON SIMD: every SIMD operation lowered on arm32, the NEON encoder families it uses, two driver fixes for a 4-byte word, the N-112 fix, the SIMD corpus on arm32 in CI | dev backend: shared driver and arm32 encoder | 1,781 added, 582 removed | no | [18](rfcs/part-18-simd/simd-rfc.md) | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` |
 | 19 | Switch arm32 hosts to native in-process evaluation: the splice stub, the loader learning 32-bit Arm ELF, the run image and shim on arm32, the `__aeabi` bindings, two arm32 codegen fixes the corpus found | eval: host code generation, relocatable loader | 718 added, 144 removed | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6, D9, D10) | [#31](https://github.com/InvisOn/roc/pull/31) | `arm32/switch` |
 | **▶ 20** | **▶ NEXT.** Docs, the 2 arm32 linked-test module cases as expressions, and turning the CI lane from optional to required | none | about 1,400 | no | [20](rfcs/part-20-linked-runtime/arm32-linked-runtime-rfc.md) (linked tests) | not yet | `arm32/docs` |
+| 21 | `roc glue` output for 32-bit Arm: Dec and SIMD values 16-aligned in the Zig, C and Rust glue, and an arm32 target in the glue ABI lock lane | glue | not yet known | no | not yet | not yet | not yet |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
