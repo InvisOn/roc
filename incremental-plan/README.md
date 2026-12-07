@@ -2,7 +2,7 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ In progress now: part 19, the switch** (marked ▶ in the table below).
+> **▶ Next: part 20, docs and the required lane** (marked ▶ in the table below). Part 19 is done.
 > - **Done:** parts 1 to 18 (18 is fork PR 30, `arm32/simd`, head
 >   `7e06de99fa`).
 > - **Now:** part 19 in `.workspaces/arm32-p19-switch` (branch
@@ -102,8 +102,8 @@ stay out of upstream. They will change as upstream moves.
 | 16 | The arm32 C ABI in the LLVM run shim, so `roc app.roc` runs on an arm32 host | LLVM backend: the run shim | 262, most of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D8) | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` |
 | 17 | arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval corpus on arm32 in CI | eval: host runtime | 591, about 180 of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` |
 | 18 | NEON SIMD: every SIMD operation lowered on arm32, the NEON encoder families it uses, two driver fixes for a 4-byte word, the N-112 fix, the SIMD corpus on arm32 in CI | dev backend: shared driver and arm32 encoder | 1,781 added, 582 removed | no | [18](rfcs/part-18-simd/simd-rfc.md) | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` |
-| **▶ 19** | **▶ IN PROGRESS.** Switch arm32 hosts to native in-process evaluation, with the splice stub | eval: host code generation | about 150 to 250 | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6) | not yet | not yet |
-| 20 | Docs, and turning the CI lane from optional to required | none | about 1,400 | no | not yet | not yet | `arm32/docs` |
+| 19 | Switch arm32 hosts to native in-process evaluation: the splice stub, the loader learning 32-bit Arm ELF, the run image and shim on arm32, the `__aeabi` bindings, two arm32 codegen fixes the corpus found | eval: host code generation, relocatable loader | 718 added, 144 removed | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6, D9, D10) | [fork PR 31](https://github.com/InvisOn/roc/pull/31) | `arm32/switch` |
+| **▶ 20** | **▶ NEXT.** Docs, the 2 arm32 linked-test module cases as expressions, and turning the CI lane from optional to required | none | about 1,400 | no | [20](rfcs/part-20-linked-runtime/arm32-linked-runtime-rfc.md) (linked tests) | not yet | `arm32/docs` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
