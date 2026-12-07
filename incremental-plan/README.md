@@ -560,6 +560,9 @@ testing plan for the finished arm32 backend. It must include runs on real
 hardware, on a Raspberry Pi 3 and a Raspberry Pi 5, not only under qemu.
 Nothing runs on that hardware without the owner's explicit OK.
 
+Started 2026-12-08: [`testing-plan.md`](testing-plan.md), with the items
+queued during the parts and 16 community packages to test on both Pis.
+
 ## How each PR is made
 
 For each of parts 4 to 18 (decided 2026-11-22):
