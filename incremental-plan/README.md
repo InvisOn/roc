@@ -2,24 +2,22 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Next: part 20, docs and the required lane** (marked ▶ in the table below). Part 19 is done.
-> - **Done:** parts 1 to 18 (18 is fork PR 30, `arm32/simd`, head
->   `7e06de99fa`).
-> - **Now:** part 19 in `.workspaces/arm32-p19-switch` (branch
->   `arm32/switch`), **committed**: 9 signed commits, head `76fa8b345d`,
->   +718/−144. Code review done. Every commit passes its own checks. The
->   arm32 eval corpus with native compile-time evaluation: 2,681 pass, 0
->   fail, 1 crash (issue 11698, there before), 56 skip. The new string
->   capture fx test runs correctly on arm32 under qemu. Found on the way:
->   2 of the 33 arm32 linked tests are module cases computed on the host
->   (fixed in part 20; the 31 expression cases run on arm32).
->   Fork PR 31 (stack 18).
-> - **Next:** part 20 (docs, the linked-test fix and the required lane).
+> **▶ Now: part 20, docs and the required lane** (marked ▶ in the table below).
+> - **Done:** parts 1 to 19 (19 is fork PR 31, `arm32/switch`, head
+>   `76fa8b345d`).
+> - **Now:** part 20 in `.workspaces/arm32-p20-docs` (branch `arm32/docs`),
+>   3 commits written and reviewed, not yet committed there. GitHub can't
+>   run its CI (the account's billing lock), so its CI steps run on the
+>   laptop instead: the Linux steps of the 7 arm32 jobs.
+> - **Stack:** the fork PRs are stack 32
+>   (https://github.com/InvisOn/roc/stack/32), based on the integration
+>   branch `arm32-dev-backend`. It was stack 18 until 2026-12-08.
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
-its own fork PR, stacked: part 4's PR targets `isa-word-size`, part 5's
-targets part 4's branch, and so on. Each is reviewed and tested there.
+its own fork PR, stacked: part 4's PR targets the integration branch
+`arm32-dev-backend` (until 2026-12-08, `isa-word-size`), part 5's targets
+part 4's branch, and so on. Each is reviewed and tested there.
 When all of them pass, they are collapsed into one branch from upstream
 `main` that keeps every part's commits in order, and that branch is the
 one upstream PR for the arm32 backend (about 15,000 lines). See "How each
@@ -595,7 +593,7 @@ For each of parts 4 to 18 (decided 2026-11-22):
    and arm64 are first tested by upstream CI on the final collapsed PR.
 5. Open its fork PR, targeting the branch below it. Claude drafts the
    description, with its "How to test" commands; I review it.
-6. When `isa-word-size` or a lower part moves, rebase the parts above it,
+6. When `arm32-dev-backend` or a lower part moves, rebase the parts above it,
    and build each rebased commit: new upstream code can break our new
    code without a conflict.
 
@@ -1302,3 +1300,13 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   arm32 fields through the shared relocation code and flushed the
   instruction cache. Hello world prints, and `abi_call_shapes.roc` prints
   exactly what x86_64 prints.
+- 2026-12-08: **the stack is based on an integration branch.** The fork's
+  `main` was fast-forwarded to upstream `c26ff895f6`, and the branch
+  `arm32-dev-backend` was cut from it. GitHub refuses to change the base
+  of a stacked PR, so stack 18 was unstacked, PR 13 (part 4) was
+  retargeted from `isa-word-size` to `arm32-dev-backend`, and PRs 13 to
+  31 were linked again as stack 32
+  (https://github.com/InvisOn/roc/stack/32). PR 13's diff is unchanged:
+  `isa-word-size` is in upstream `main`. GitHub marks PR 12
+  (`isa-word-size`) as merged into `arm32-dev-backend`. No stack branch was
+  rebased; they still sit on `isa-word-size`'s head `7a684b27af`.

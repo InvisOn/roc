@@ -137,15 +137,19 @@ The tools from `incremental-plan/tools/` on `notes` (in the worktree above):
 The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 (`<user>@<arm32-device>`, 32-bit ARM), on the home network.
 
-## Where things stand (2026-12-07)
+## Where things stand (2026-12-08)
 
 Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
-merged 2026-12-04 as `698526b43b`). Parts 4 to 18 are a stack of fork PRs,
-each based on the one before; part 4's base is `isa-word-size`, whose
-head `7a684b27af` is what upstream merged.
+merged 2026-12-04 as `698526b43b`). Parts 4 to 19 are a stack of fork PRs,
+stack 32 (https://github.com/InvisOn/roc/stack/32; stack 18 until
+2026-12-08), each based on the one before. Part 4's base is the
+integration branch `arm32-dev-backend`, cut from upstream `main` at
+`c26ff895f6`. The branches still sit on `isa-word-size`'s head
+`7a684b27af`, which upstream merged and `arm32-dev-backend` contains.
 
 | Part | Fork PR | Branch | Head |
 |---|---|---|---|
+| base | — | `arm32-dev-backend` | `c26ff895f6` |
 | 1–3 | [#12](https://github.com/InvisOn/roc/pull/12) (upstream 12983, merged) | `isa-word-size` | `7a684b27af` |
 | 4 | [#13](https://github.com/InvisOn/roc/pull/13) | `arm32/encoder` | `6244fffad0` |
 | 5 | [#14](https://github.com/InvisOn/roc/pull/14) | `arm32/elf32-objects` | `f673b85ffa` |
@@ -162,6 +166,7 @@ head `7a684b27af` is what upstream merged.
 | 16 | [#28](https://github.com/InvisOn/roc/pull/28) | `arm32/run-shim` | `7630e36eb7` |
 | 17 | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` | `12ae3ae10c` |
 | 18 | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` | `7e06de99fa` |
+| 19 | [#31](https://github.com/InvisOn/roc/pull/31) | `arm32/switch` | `76fa8b345d` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
