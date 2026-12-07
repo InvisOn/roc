@@ -1275,6 +1275,7 @@ pub fn programFailureKind(err: eval.Inspected.Error) ProgramFailureKind {
         error.BitcodeParseError,
         error.BrokenPipe,
         error.Canceled,
+        error.CodeTooLarge,
         error.CompilationFailed,
         error.ConnectionResetByPeer,
         error.CorruptEmbeddedBuiltins,

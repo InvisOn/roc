@@ -13326,6 +13326,7 @@ test "issue 10354 undefined identifier in expression does not panic monotype low
         error.BrokenPipe,
         error.BuiltinArtifactVersionMismatch,
         error.Canceled,
+        error.CodeTooLarge,
         error.CompilationFailed,
         error.ConnectionResetByPeer,
         error.CorruptArtifact,
