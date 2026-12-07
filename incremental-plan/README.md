@@ -6,18 +6,19 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > - **Done:** parts 1 to 18 (18 is fork PR 30, `arm32/simd`, head
 >   `7e06de99fa`).
 > - **Now:** part 19 in `.workspaces/arm32-p19-switch` (branch
->   `arm32/switch`, nothing committed yet). The probe works end to end
->   under qemu: native compile-time evaluation, and `roc app.roc` with the
->   dev backend (hello world; `abi_call_shapes` identical to x86_64). D9
->   (the loader) and D10 (the run image and the shim) are accepted. The
->   self-review is done: 8 REVIEW and NIT items wait for decisions. The
->   7-commit split and its messages are drafted, and `design.md` is
->   updated. The x86_64 unit and snapshot tests on the laptop found 4
->   more error lists needing `CodeTooLarge` (fixed; round 2 running).
->   The eval corpus under qemu is running.
-> - **Next:** the review decisions, then the per-commit checks
->   (`p19-handoff/percommit.sh`), then the commit review, then part 20
->   (docs and the required lane).
+>   `arm32/switch`, nothing committed yet). Native compile-time evaluation
+>   and `roc app.roc` work under qemu; D9 and D10 are accepted; the 8
+>   review points are decided (as recommended). The arm32 eval corpus
+>   found two older arm32 codegen bugs, now fixed as commits 8 and 9
+>   (first in history): a string match ran out of arm32's 11 general
+>   registers, and a vector entrypoint result was stored as an i128.
+>   x86_64: all 10,128 Zig tests pass with every change. The arm32 corpus
+>   rerun is running. Found on the way: the arm32 linked tests compute a
+>   constant `main` on the x86_64 host, so most cases never run their
+>   code on arm32 (decision pending).
+> - **Next:** the corpus result, the per-commit checks
+>   (`p19-handoff/percommit.sh`), the commit review, then part 20 (docs
+>   and the required lane).
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
