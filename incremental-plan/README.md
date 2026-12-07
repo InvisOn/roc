@@ -5,10 +5,13 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > **▶ In progress now: part 19, the switch** (marked ▶ in the table below).
 > - **Done:** parts 1 to 18 (18 is fork PR 30, `arm32/simd`, head
 >   `7e06de99fa`).
-> - **Now:** part 19's commit split is approved (2026-12-07). The probe
->   build of `roc` for arm32 is running in `.workspaces/arm32-p19-switch`
->   (branch `arm32/switch`, from `arm32/simd`), to find what the switch
->   breaks. Nothing is committed yet.
+> - **Now:** part 19's probe works end to end under qemu in
+>   `.workspaces/arm32-p19-switch` (branch `arm32/switch`): native
+>   compile-time evaluation, and `roc app.roc` with the dev backend
+>   (hello world; `abi_call_shapes` identical to x86_64). Two new
+>   decisions, D9 (the loader) and D10 (the run image and the shim), are
+>   accepted. The eval corpus under qemu is running. Nothing is committed
+>   yet.
 > - **Next:** the fixes for review, then the per-commit checks, then
 >   part 20 (docs and the required lane).
 
@@ -1279,3 +1282,10 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   (`UnsupportedDevRunRelocation`, also reported as an "unreported error").
   The reference does not have this either. Waiting for the owner's
   decision.
+- 2026-12-07: **part 19: `roc app.roc` works on an arm32 host** (under
+  qemu, dev backend). D10 (accepted): the run image gains arm32 call and
+  movw/movt records (format version 13), and the machine-code shim lists
+  arm and writes an 8-byte `ldr pc` jump stub; the shim already applied
+  arm32 fields through the shared relocation code and flushed the
+  instruction cache. Hello world prints, and `abi_call_shapes.roc` prints
+  exactly what x86_64 prints.
