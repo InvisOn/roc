@@ -141,3 +141,14 @@ How to look:
 - Commits, in part 20, before the commit that makes the lane required:
   1. one fix commit per older arm32 bug the rewrite uncovers
   2. Run the arm32 linked tests' module cases as expressions
+
+## Outcome (2026-12-08)
+
+- Both cases are expressions, and the `kind` field is gone.
+- The tail-call case keeps only `count_down`: local definitions are
+  sequential, so `is_even` and `is_odd` cannot call each other inside an
+  expression. The owner chose to drop that half. The eval corpus's "issue
+  12029" test covers tail calls between functions, more widely, and runs
+  natively on an arm32 host since part 19.
+- `objdump`: the switch compares the low and then the high word; the tail
+  call loops with a back-branch; neither object holds an answer.
