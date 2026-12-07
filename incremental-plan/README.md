@@ -6,20 +6,16 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > - **Done:** parts 1 to 18 (18 is fork PR 30, `arm32/simd`, head
 >   `7e06de99fa`).
 > - **Now:** part 19 in `.workspaces/arm32-p19-switch` (branch
->   `arm32/switch`, nothing committed yet). Native compile-time evaluation
->   and `roc app.roc` work under qemu; D9 and D10 are accepted; the 8
->   review points are decided (as recommended). The arm32 eval corpus
->   found two older arm32 codegen bugs, now fixed as commits 8 and 9
->   (first in history): a string match ran out of arm32's 11 general
->   registers, and a vector entrypoint result was stored as an i128.
->   x86_64: all 10,128 Zig tests pass with every change. The arm32 corpus
->   rerun is running. Found on the way: 2 of the 33 arm32 linked tests are
->   module cases whose constant `main` is computed on the x86_64 host, so
->   they never run their code on arm32 (fixed in part 20; the 31
->   expression cases do run).
-> - **Next:** the corpus result, the per-commit checks
->   (`p19-handoff/percommit.sh`), the commit review, then part 20 (docs
->   and the required lane).
+>   `arm32/switch`), **committed**: 9 signed commits, head `76fa8b345d`,
+>   +718/−144. Code review done. Every commit passes its own checks. The
+>   arm32 eval corpus with native compile-time evaluation: 2,681 pass, 0
+>   fail, 1 crash (issue 11698, there before), 56 skip. The new string
+>   capture fx test runs correctly on arm32 under qemu. Found on the way:
+>   2 of the 33 arm32 linked tests are module cases computed on the host
+>   (fixed in part 20; the 31 expression cases run on arm32).
+> - **Next:** push `arm32/switch` and open its fork PR (needs OK), add it
+>   to stack 18, then part 20 (docs, the linked-test fix and the required
+>   lane).
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
