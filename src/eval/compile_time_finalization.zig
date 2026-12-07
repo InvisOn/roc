@@ -1974,6 +1974,8 @@ const BoxyLinkedImages = struct {
             .capture_code_locations = true,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
+            // Only arm32 reports it (design.md "arm32 Limits").
+            error.CodeTooLarge => return error.CodeTooLarge,
             else => finalizationInvariantFmt("a cached Boxy module's pieces would not compose: {s}", .{@errorName(err)}),
         };
         defer composed.deinit();
@@ -6983,7 +6985,7 @@ const DevProgram = struct {
         };
     }
 
-    fn compileProcedures(allocator: Allocator, codegen: *backend.HostLirCodeGen, demand: []const lir.LIR.LirProcSpecId, static_helpers: []const @import("layout").RcHelperKey, options: Options) Allocator.Error!NativeProcCompiler.Retained {
+    fn compileProcedures(allocator: Allocator, codegen: *backend.HostLirCodeGen, demand: []const lir.LIR.LirProcSpecId, static_helpers: []const @import("layout").RcHelperKey, options: Options) (Allocator.Error || error{CodeTooLarge})!NativeProcCompiler.Retained {
         var metrics: NativeProcCompiler.Metrics = .{};
         const artifacts = try NativeProcCompiler.run(backend.HostLirCodeGen, allocator, codegen, demand, .{
             .target = backend.dev.LirCodeGenMod.host_lir_codegen_target,

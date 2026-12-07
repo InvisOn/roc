@@ -31243,6 +31243,14 @@ included, is more than the limit. Calls to the host and to linked
 builtins go through the linker, which can add range thunks, so they set
 no limit.
 
+On an arm32 compiler the same limit applies to the code it runs itself:
+compile-time evaluation composes each cached module's pieces, and the
+REPL, `roc test`, glue and dev runs compile programs. Too much code is a
+property of the user's program, not a compiler bug, so each of them
+carries `error.CodeTooLarge` to the user as a report
+(`CompileTimeFinalizer.Error`, the inspected evaluator's errors, glue's
+errors and the CLI's process errors), never as an invariant.
+
 A unit's own compile patches calls too, before any program keeps it: its
 procedures are placed in one buffer, then the calls between them are
 patched (`NativeProcCompiler.run`). So the unit's compile checks that
@@ -31721,9 +31729,11 @@ logical Lambda Mono expressions, or any source-level IR.
 
 The only interpreter path is for compiler hosts that cannot run generated native
 code: freestanding compiler builds, and every host the dev backend has no code
-generator for (`host_lir_codegen_available`), currently wasm32 and 32-bit ARM
-and x86. This decision is made from the compiler's own build target, under
-either strategy. The Roc program target selected by `roc --target` does not
+generator for (`host_lir_codegen_available`), currently wasm32 and 32-bit x86.
+A 32-bit ARM compiler runs its generated arm32 code natively, at its own
+pointer width, like any native host. This decision is made from the
+compiler's own build target, under either strategy. The Roc program target
+selected by `roc --target` does not
 affect it. The interpreter evaluates at the compiler host's pointer
 width, and a program target of another width receives the completed values
 re-encoded at its own layouts, exactly as a 64-bit host's values reach a
@@ -33436,14 +33446,20 @@ has no debug info, so a link keeps only the routines it references.
 
 An object the compiler loads into its own process has no link at all: an
 optimized `roc test`, REPL evaluation or glue run compiles through LLVM and
-hands the object to the relocatable loader. There the compiler is what
-completes the program, so the loader binds the same routines itself, the
+hands the object to the relocatable loader, and so does compile-time
+evaluation on a host without unit images, such as arm32, for each cached
+module's composed pieces. There the compiler is what completes the program,
+so the loader binds the same routines itself, the
 compiler-rt arithmetic helpers to the decomposed implementations the builtins
 already carry and the C routines to the definitions in the compiler binary. The
 C routines are named in one place, `shim_symbols.c_memory_set` and
 `shim_symbols.c_math_set`. The loader's resolver and the machine-code shim's
 permitted imports are both derived from those sets, so a routine code
-generation starts calling is declared once for every provider.
+generation starts calling is declared once for every provider. On an arm32
+host the resolver also binds the `__aeabi_*` routines arm32 code divides and
+converts 64-bit integers with (`native_runtime_libcalls.arm_eabi_routines`)
+to the compiler binary's own compiler-rt, which implements them for the same
+ABI; a test keeps that list equal to the code generator's `AeabiFunction`.
 
 Windows C runtime ABI is part of target identity. `x64win` and `arm64win`
 (plus their `v1` twins) retain the existing MSVC meaning. `x64mingw` and
