@@ -63,3 +63,38 @@ and each test app for expects in separate tests.
 - `roc-mcp-sdk`'s end-to-end suite and `roc-redis` may need a server or
   network; run what needs no outside service, and record what was
   skipped.
+
+## Platforms on the Pis, with the new backend
+
+From a survey of the platforms on
+[roc-awesome](https://github.com/lukewilliamboswell/roc-awesome)
+(2026-12-08). None of the 20 ships an arm32 host yet. Most hosts use `roc
+glue` output, which does not compile for 32-bit Arm until part 21 (the glue
+fix) lands. Run each platform's own checks with the arm32 `roc`, on the
+desktop first and then on both Pis, as for the packages above.
+
+1. [roc-platform-template-zig](https://github.com/lukewilliamboswell/roc-platform-template-zig)
+   - What: its 12 example apps, each checked by `tests/spec.json` (stdout,
+     stdin, exit code): stdin, args, exit codes, `dbg` and expects.
+   - Needs: part 21; then an `arm32musl` entry in `targets:` and in
+     `build.zig`, the arm32 musl runtime files, compiler-rt, and two small
+     host fixes for a 4-byte word (the result payload write and an
+     `@alignCast`).
+   - Effort: about 3 to 5 hours, low risk.
+2. [rocboy](https://github.com/D35P4C1T0/rocboy), a Game Boy emulator
+   - What: 212 KB of Roc, heavy on `U64` and bit operations; `roc test` on
+     `src/Bits.roc` and `src/Timers.roc`; headless test ROMs with serial
+     output (downloaded separately).
+   - Needs: no glue, so it can start before part 21. An `arm32linux`
+     Archive target, the Makefile's target changed, and its C host linked
+     with SDL2 on the Pi (`libsdl2-dev:armhf`).
+   - Effort: about 2 to 4 hours, medium risk (the SDL2 link, and speed on
+     the Pi 3).
+3. [basic-cli](https://github.com/roc-lang/basic-cli)
+   - What: 38 examples and a test suite: files, directories, stdin,
+     processes, TCP, TLS, HTTP, SQLite, tty, time, random, threads.
+   - Needs: part 21; then the `armv7-unknown-linux-musleabihf` Rust
+     target in its build script, arm32 linker inputs, and its glue file
+     regenerated.
+   - Effort: about 8 to 16 hours, medium-high risk.
+
