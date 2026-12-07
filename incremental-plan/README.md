@@ -15,8 +15,8 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 >   x86_64: all 10,128 Zig tests pass with every change. The arm32 corpus
 >   rerun is running. Found on the way: 2 of the 33 arm32 linked tests are
 >   module cases whose constant `main` is computed on the x86_64 host, so
->   they never run their code on arm32 (part 21; the 31 expression cases
->   do run).
+>   they never run their code on arm32 (fixed in part 20; the 31
+>   expression cases do run).
 > - **Next:** the corpus result, the per-commit checks
 >   (`p19-handoff/percommit.sh`), the commit review, then part 20 (docs
 >   and the required lane).
