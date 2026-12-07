@@ -455,6 +455,66 @@ values, so `roc check` evaluates them at compile time.
     `usize` mix in `src/cli/run_image_link.zig`, and compile-time
     evaluation paths that do not handle a `CodeTooLarge` error.
 
+### D9. Loading cached modules on an arm32 host
+
+- **Status:** Accepted (alternative 1, 2026-12-07; found by part 19's probe build)
+- **Context:**
+  - Compile-time evaluation loads each cached module into the
+    compiler's own process before it runs the module's code.
+  - A host with unit images loads the module's image. Every other host
+    combines the module's pieces into a relocatable object and loads it
+    with the vendored loader (`vendor/relocatable_loader`,
+    `boxy_object_code == .pieces`). Linux aarch64 hosts take this path
+    today.
+  - arm32 has no unit images (D6), so it takes the pieces path.
+  - The loader reads only ELF64 objects for x86_64 and aarch64. With the
+    switch on, `roc test` on a small module stops at once: "a cached
+    Boxy module object would not load: UnsupportedObject".
+  - The reference does not have this: its upstream predates the path.
+  - What arm32 objects hold (part 5's ELF32 writer): `.rel` sections
+    (the addend is in the instruction, not in the relocation), and five
+    relocation kinds: `R_ARM_ABS32`, `R_ARM_CALL`, `R_ARM_JUMP24`,
+    `R_ARM_MOVW_PREL_NC` and `R_ARM_MOVT_PREL`. No `.ARM.exidx` unwind
+    tables.
+- **Alternatives:**
+  1. **Teach the loader 32-bit Arm ELF objects.**
+     - What: ELF32 headers, sections and symbols; `.rel` sections with
+       the addend read from the instruction; the five relocations; and a
+       jump stub for a `bl` or `b` that cannot reach its target (32 MiB),
+       the same `ldr pc, [pc, #-4]` stub as D6's. Unit tests for each
+       relocation and for a call through a stub, run under qemu.
+     - Cost: about 300 to 450 lines in vendored code, which upstream
+       keeps working. Part 19 grows from about 200 to about 600 lines.
+     - Benefit: arm32 uses the path upstream designed for every host
+       without unit images; no arm32 special case.
+  2. **Build unit images for arm32** (D6's alternative 2).
+     - What: arm32 takes the image path, like Linux x86_64.
+     - Cost: a new variant of the image format, its arm32 patch-site
+       kinds, and the fast dev link for ELF32. Much larger than
+       alternative 1.
+     - Benefit: faster dev builds for arm32 targets (see "Later").
+  3. **Keep `isa.host` null; part 19 lands only the stub and the build
+     fixes.**
+     - Cost: arm32 hosts stay on the interpreter; the switch does not
+       happen.
+     - Benefit: a small PR now.
+- **Recommendation:** Alternative 1.
+- **Consequences:**
+  - A new part 19 commit before the switch: the loader learns 32-bit Arm
+    ELF objects, with its tests.
+  - The loader's other users, which load objects the LLVM backend
+    compiled (`inspected.zig`, `inspected_run.zig`), are not reached on
+    arm32: the LLVM backend refuses 32-bit targets.
+  - Open, to settle while implementing: what the loader's unwind
+    registration does for an arm32 object, which has no unwind tables.
+  - The same probe found that the pieces path treats a failed
+    composition as a compiler bug. On arm32, composition returns
+    `CodeTooLarge` for a program that is too big; that is reported, in
+    the switch commit.
+- **Later:** alternative 2 would make dev builds for arm32 targets
+  faster (README, "After 20: possible later items"). Alternative 1 does
+  not block it.
+
 ## Found while implementing part 17 (2026-12-06)
 
 - **The tests run under qemu without a new build step.** Zig's build
