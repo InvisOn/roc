@@ -526,8 +526,24 @@ upstream wants to keep, and the CI lane made required.
 
 Not planned; noted so they are not lost.
 
-- **Unit images for arm32** (noted 2026-12-06, part 16's D6): faster dev
-  links on a Pi.
+- **Unit images for arm32** (noted 2026-12-06, part 16's D6; expanded
+  2026-12-07, host RFC D9): faster dev builds for arm32 targets.
+  - Today an arm32 dev build combines the pieces of every module into
+    one object each build, then links it with LLD (part 15). With unit
+    images it would place each module's cached image and fill in its
+    patch sites instead: no composition and no LLD (design.md "Fast Dev
+    Link").
+  - After an edit, the work would then grow with the edited module and
+    the output's size, not with the program's module count.
+  - It depends on the target, not the host: cross builds from x86_64
+    gain as much as builds on a Pi.
+  - It matters most in the edit, build, run loop of programs with many
+    modules; for small programs the difference is likely small. Not
+    measured.
+  - Compile-time evaluation on an arm32 host would also place images
+    instead of composing and loading objects; a smaller gain.
+  - Cost: a new image-format variant, arm32 patch-site kinds, and the
+    fast dev link for ELF32.
 - **`--opt=speed` for arm32** (noted 2026-12-06): the LLVM backend
   refuses 32-bit targets today. Part 16's D8 gives the LLVM run shim
   arm32's data layout and C ABI, which this would reuse. Start with a
