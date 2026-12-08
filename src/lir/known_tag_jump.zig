@@ -81,7 +81,7 @@ pub fn runProc(store: *LirStore, proc: LIR.LirProcSpecId, allocator: Allocator, 
     defer arena.deinit();
     while (true) {
         _ = arena.reset(.retain_capacity);
-        var analysis = try Analysis.init(store, body, arena.allocator());
+        var analysis = try Analysis.init(store, body, &arena);
         const candidate = try analysis.findCandidate() orelse return;
         try analysis.apply(candidate, joins);
     }
@@ -90,6 +90,7 @@ pub fn runProc(store: *LirStore, proc: LIR.LirProcSpecId, allocator: Allocator, 
 const Analysis = struct {
     store: *LirStore,
     body: CFStmtId,
+    arena: *collections.SingleThreadArena,
     allocator: Allocator,
     joins: collections.DenseMap(LIR.JoinPointId, CFStmtId),
     /// The unique structural predecessor of every statement that has one.
@@ -100,10 +101,12 @@ const Analysis = struct {
     tag_defs: collections.DenseMap(LocalId, u32),
     reads: body_clone.ReadCounts,
 
-    fn init(store: *LirStore, body: CFStmtId, allocator: Allocator) ResourceError!Analysis {
+    fn init(store: *LirStore, body: CFStmtId, arena: *collections.SingleThreadArena) ResourceError!Analysis {
+        const allocator = arena.allocator();
         var self: Analysis = .{
             .store = store,
             .body = body,
+            .arena = arena,
             .allocator = allocator,
             .joins = collections.DenseMap(LIR.JoinPointId, CFStmtId).init(allocator),
             .single_pred = collections.DenseMap(CFStmtId, CFStmtId).init(allocator),
@@ -148,7 +151,14 @@ const Analysis = struct {
         while (try walk.next()) |stmt_id| {
             const stmt = self.store.getCFStmtImmediate(stmt_id);
             if (stmt.* != .jump) continue;
+            // A rejected candidate's allocations are released before the
+            // next, so the search holds one candidate's memory at a time.
+            // This is sound because a candidate only reads what the analysis
+            // allocated before the mark, and the walk grows only between
+            // candidates.
+            const mark = self.arena.mark();
             if (try self.candidateAt(stmt_id)) |candidate| return candidate;
+            self.arena.restore(mark);
         }
         return null;
     }
