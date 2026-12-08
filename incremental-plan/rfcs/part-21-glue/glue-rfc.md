@@ -1,6 +1,6 @@
 # Part 21: `roc glue` output for 32-bit Arm
 
-- **Status:** Draft (2026-12-08), for review
+- **Status:** Implemented, uncommitted, for review (2026-12-08)
 - **Scope:** Branch
 - **Plan row:** 21
 - **Branch:** `arm32/glue` (not yet made)
@@ -49,7 +49,7 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 
 ### D1. How the Zig and C glue state 16-byte alignment
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-08)
 - **Context:** Zig and C can mark a field's or a type's alignment. On every target the glue supports today the mark changes nothing; on 32-bit Arm it raises 8 to 16.
 - **Alternatives:**
   1. **Mark it on every target.** Zig: `num: i128 align(16)` in `RocDec`, and `align(16)` on every I128 and U128 field. C: `ROC_ALIGNAS(16)` on the same fields, and `__attribute__((aligned(16)))` on the vector typedefs.
@@ -62,7 +62,7 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 
 ### D2. What the C glue uses for I128, U128 and Dec without `__int128`
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-08)
 - **Context:** C has no 128-bit integer on 32-bit Arm. The type must be 16 bytes, 16-aligned, little-endian, and pass as a composite (part 7 D2).
 - **Alternatives:**
   1. **A two-word struct where `__int128` is missing:** `typedef struct { uint64_t lo; int64_t hi; } ROC_ALIGNAS(16) RocI128;` (and `uint64_t hi` for `RocU128`), chosen with `#if defined(__SIZEOF_INT128__)`. `RocDec` holds a `RocI128`.
@@ -75,7 +75,7 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 
 ### D3. How the Rust glue gets 16-byte alignment
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-08)
 - **Context:** Rust cannot mark a field's alignment, only a type's (`#[repr(C, align(16))]`). `i128` and `u128` are 16-aligned on x86_64 and aarch64 and 8-aligned on `armv7`.
 - **Alternatives:**
   1. **`#[repr(C, align(16))]` on `RocDec` and the vector types, and on 32-bit Arm only, aligned newtypes for I128 and U128:** `pub type RocI128 = i128;` elsewhere, and a `#[repr(C, align(16))]` struct with `From`/`Into` on `target_arch = "arm"`.
@@ -88,7 +88,7 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 
 ### D4. Whether the Zig glue's vector check stays exact
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-08)
 - **Context:** Zig cannot raise a `@Vector` type's alignment, only a field's or a variable's. Zig 0.17 also rejects vectors in `extern struct`, so the Zig glue never puts a vector inside an aggregate (the existing layout-probe skip). A Zig host meets vectors only as arguments, results, and through pointers into Roc memory, which is 16-aligned.
 - **Alternatives:**
   1. **Check that 16 is a multiple of the vector's alignment** (it is 16 or 8), and keep the exact size check.
@@ -101,7 +101,7 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 
 ### D5. How the glue is tested on arm32
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-08)
 - **Alternatives:**
   1. **The lock checks only:** arm32 in the Zig and C lock lists in `build.zig`, and a Rust lock for `armv7-unknown-linux-musleabihf`.
      - Cost: about 10 lines; CI installs one more Rust target.
@@ -114,10 +114,23 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
      - Benefit: less runner code.
 - **Recommendation:** Alternative 2.
 
+### D6. What the Rust glue does with SIMD vectors on 32-bit Arm
+
+- **Status:** Accepted (2026-12-08; found while implementing D3)
+- **Context:** stable Rust cannot name a NEON vector on 32-bit Arm: `core::arch::arm`'s types are behind the unstable `stdarch_arm_neon_intrinsics` feature (rustc 1.100.1). The Rust glue defines its vector types from `core::arch` types, so on arm32 every generated file fails to compile, even for a platform that uses no vectors. A `[u8; 16]` stand-in would pass in core registers instead of q registers, so it would disagree with Roc at every call.
+- **Alternatives:**
+  1. **On arm32, define the vector types only if the platform uses them, and then stop with a `compile_error!`** that says stable Rust has no NEON vector types on 32-bit Arm.
+     - Cost: a Rust host on arm32 cannot exchange vectors with Roc until Rust stabilizes the types.
+     - Benefit: every platform without vectors works on arm32, and one with vectors fails with a clear message at compile time instead of a wrong call at run time.
+  2. **Emit `#![feature(stdarch_arm_neon_intrinsics)]` guidance and use the unstable types on arm32.**
+     - Cost: arm32 Rust hosts need nightly Rust; the glue is a module and cannot set the feature itself.
+     - Benefit: vectors work on arm32 for hosts that accept nightly.
+- **Recommendation:** Alternative 1. The Rust arm32 lock and runtime cases use the platforms without vectors; layout-probe's Rust case is skipped on arm32 with the reason, like its Zig case everywhere.
+
 ## Risks
 
 - **Zig's arm32 C ABI.** Zig 0.17 mislowers one aggregate argument on arm64 (the existing skip, upstream issue 10392). If it mislowers one on arm32, the runtime test will show it. A skip like arm64's is the precedent; the alternative is reporting it to Zig and waiting.
-- **Rust's `improper_ctypes` lint** may warn about `i128` in `extern` signatures on arm32. The lock compiles with `-D warnings`, so it would fail. Check this first.
+- **Rust's `improper_ctypes` lint:** checked 2026-12-08; it does not fire for `i128` on `armv7` (rustc 1.100.1).
 
 ## Checks
 
@@ -126,3 +139,17 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 - The glue runtime tests: native and wasm32 as today, and arm32 under qemu (D5).
 - The expected C header, regenerated and reviewed as a diff.
 - Format, tidy, and the label scan.
+
+## Results (2026-12-08)
+
+- **Locks** (`run-check-glue-abi`): pass, with arm32 added to the Zig and C locks and a Rust lock for `armv7-unknown-linux-musleabihf` on Linux hosts.
+- **Glue suite, native and wasm32:** 76 pass, 2 skipped (the existing skips), with CI's pinned Rust 1.99.0. With Rust 1.100.1 the RustGlue wasm32 layout-probe case traps: the regression `setup-rust` documents.
+- **Glue runtime cases on arm32** (`--glue-target arm32`, under qemu on a Cortex-A9): 13 pass, 2 skipped (Zig layout-probe, skipped on every target; Rust layout-probe, D6).
+- **arm32 linked tests:** pass. Tidy and `zig fmt` pass.
+
+### Found while implementing
+
+- **The builtins' `RocDec` was 8-aligned on arm32.** The Zig lock checks the glue's `RocDec` against it. It is now `align(16)` too; Zig, clang and Rust pass a 16-aligned Dec exactly like an 8-aligned one.
+- **Rust has no stable NEON types on arm32** (D6).
+- **The fx platform's expected C header was stale** since part 15 changed the fx platform; regenerated as this part's first commit.
+- **Test hosts:** the C and Rust hosts used `__int128`, `i128` and `u128` directly; the C cli-main host returned a 14-byte small string, which fits only on 64-bit targets; the arm32 C hosts need compiler_rt for musl's `__aeabi_*` division calls.
