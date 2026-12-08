@@ -1,12 +1,12 @@
-# Part 21: `roc glue` output for 32-bit Arm
+# Part 22: `roc glue` output for 32-bit Arm
 
 - **Status:** Implemented, uncommitted, for review (2026-12-08)
 - **Scope:** Branch
-- **Plan row:** 21
+- **Plan row:** 22
 - **Branch:** `arm32/glue` (not yet made)
 - **Fork PR:** not yet
 - **Parent:** none
-- **Base:** `arm32/docs` (`05951a6a30`, fork PR 34)
+- **Base:** `arm32/docs` (`05951a6a30`, fork PR 34); to be rebased onto part 21, `arm32/frame-align`
 - **Head:** not yet
 
 ## Abstract
@@ -153,3 +153,22 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 - **Rust has no stable NEON types on arm32** (D6).
 - **The fx platform's expected C header was stale** since part 15 changed the fx platform; regenerated as this part's first commit.
 - **Test hosts:** the C and Rust hosts used `__int128`, `i128` and `u128` directly; the C cli-main host returned a 14-byte small string, which fits only on 64-bit targets; the arm32 C hosts need compiler_rt for musl's `__aeabi_*` division calls.
+
+## Review (2026-12-09)
+
+A review of the uncommitted diff found these. All fixed except the frame alignment, which became part 21.
+
+- **Zig list and box helpers used `@alignOf`.** On arm32 that is 8 for `i128`, `u128` and vectors, so a host freeing a `List(I128)` or `Box(I128)` freed the wrong address.
+  - Fix: a generated `rocAlignOf` gives Roc's alignment, and the helpers use it.
+  - Test: type-catalog returns an allocated `List(I128)` and `Box(I128)`. Its Zig host now records each live allocation and fails on a free at the wrong address or alignment. With the old code the arm32 case fails ("freed an address that was never allocated").
+- **Zig `align(16)` missed single-variant wrappers** around I128 and U128, which the glue renders as their payload.
+  - Fix: `zig_field_align` looks through them.
+  - Test: the tag-union-layouts lock fixture gains records with 128-bit fields, one wrapped as the only 16-aligned field. Without the fix the arm32 Zig lock fails.
+- **The C two-word struct would have miscompiled on MSVC.** Win64 returns an I128 in XMM0, a struct through memory. The struct is now used only on 32-bit Arm, and other compilers without `__int128` get an `#error`.
+- **arm32 frames are not 16-aligned.** Slots are 16-aligned only relative to fp, which AAPCS32 leaves 8-aligned. With 16-aligned types, host and builtin code can fault on them. This is now part 21, which lands first.
+- **Smaller fixes:**
+  - CONTRIBUTING names the armv7 Rust target.
+  - The Zig vector check is exact off 32-bit Arm.
+  - `--glue-target arm32` refuses non-Linux hosts, and the usage text names both values.
+  - 32-bit Arm C without NEON gets an `#error`.
+- **Checks after the fixes:** the locks pass; type-catalog passes on native, wasm32 and arm32; tidy passes.
