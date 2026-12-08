@@ -2,13 +2,14 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Now: part 20, docs and the required lane** (marked ▶ in the table below).
-> - **Done:** parts 1 to 19 (19 is fork PR 31, `arm32/switch`, head
->   `76fa8b345d`).
-> - **Now:** part 20 in `.workspaces/arm32-p20-docs` (branch `arm32/docs`),
->   3 commits written and reviewed, not yet committed there. GitHub can't
->   run its CI (the account's billing lock), so its CI steps run on the
->   laptop instead: the Linux steps of the 7 arm32 jobs.
+> **▶ Now: the testing plan** ([`testing-plan.md`](testing-plan.md)).
+> - **Done:** parts 1 to 20. Part 20 is fork PR 34 (`arm32/docs`, head
+>   `05951a6a30`), on the known-tag-jump fix, fork PR 33
+>   (`lir/known-tag-jump-scratch`, `fbc4b44fde`), which sits on part 19.
+> - **CI:** GitHub can't run the fork's CI (the account's billing lock),
+>   so part 20's arm32 steps ran on the laptop: every Linux step passes.
+> - **Next:** part 21 (glue, needs its plan doc), then the Pi runs, only
+>   with the owner's OK.
 > - **Stack:** the fork PRs are stack 32
 >   (https://github.com/InvisOn/roc/stack/32), based on the integration
 >   branch `arm32-dev-backend`. It was stack 18 until 2026-12-08.
@@ -101,12 +102,12 @@ stay out of upstream. They will change as upstream moves.
 | 17 | arm32 host runtime: setjmp/longjmp, the evaluation stack, the interpreter's trampoline, wasm off on 32-bit hosts, the eval corpus on arm32 in CI | eval: host runtime | 591, about 180 of them tests | no | [16–19](rfcs/part-16-host/host-rfc.md) (D2 to D5, D7) | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` |
 | 18 | NEON SIMD: every SIMD operation lowered on arm32, the NEON encoder families it uses, two driver fixes for a 4-byte word, the N-112 fix, the SIMD corpus on arm32 in CI | dev backend: shared driver and arm32 encoder | 1,781 added, 582 removed | no | [18](rfcs/part-18-simd/simd-rfc.md) | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` |
 | 19 | Switch arm32 hosts to native in-process evaluation: the splice stub, the loader learning 32-bit Arm ELF, the run image and shim on arm32, the `__aeabi` bindings, two arm32 codegen fixes the corpus found | eval: host code generation, relocatable loader | 718 added, 144 removed | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6, D9, D10) | [#31](https://github.com/InvisOn/roc/pull/31) | `arm32/switch` |
-| **▶ 20** | **▶ NEXT.** Docs, the 2 arm32 linked-test module cases as expressions, and turning the CI lane from optional to required | none | about 1,400 | no | [20](rfcs/part-20-linked-runtime/arm32-linked-runtime-rfc.md) (linked tests) | not yet | `arm32/docs` |
+| 20 | Docs, the 2 arm32 linked-test module cases as expressions, and turning the CI lane from optional to required. Stacked on a fix PR (#33) for the known-tag-jump pass's memory, which crashed the eval corpus on arm32 | LIR (the fix); none (part 20) | 100 added, 30 removed; the fix 12 added, 2 removed | no | [20](rfcs/part-20-linked-runtime/arm32-linked-runtime-rfc.md) (linked tests) | [#34](https://github.com/InvisOn/roc/pull/34); fix [#33](https://github.com/InvisOn/roc/pull/33) | `arm32/docs`; fix `lir/known-tag-jump-scratch` |
 | 21 | `roc glue` output for 32-bit Arm: Dec and SIMD values 16-aligned in the Zig, C and Rust glue, and an arm32 target in the glue ABI lock lane | glue | not yet known | no | not yet | not yet | not yet |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
-work.** Part 16 is fork PR 28; part 17 is in progress; parts 18 to 20 are not started. Part 18
+work.** Parts 16 to 19 are fork PRs 28 to 31, and part 20 is fork PR 34. Part 18
 (SIMD) may need several PRs. If it does, each one gets its own plain
 number. The last Progress entry maps
 the old numbers to these. Entries above it use the numbers of their time.
@@ -1310,3 +1311,14 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   `isa-word-size` is in upstream `main`. GitHub marks PR 12
   (`isa-word-size`) as merged into `arm32-dev-backend`. No stack branch was
   rebased; they still sit on `isa-word-size`'s head `7a684b27af`.
+- 2026-12-08: **part 20 is fork PR 34, on a fix PR.** The laptop ran
+  every Linux step of the arm32 CI jobs. All passed except the eval
+  corpus: one crash, "issue 11698: nested stateful ifs (specialize=no)",
+  an integer overflow in `SingleThreadArena` reached from the
+  known-tag-jump pass. The pass kept every rejected candidate's
+  allocations, so its memory grew with the square of the jumps (3 GB on
+  arm32). The fix (fork PR 33, `fbc4b44fde`, its own PR so it can go
+  upstream as a cherry-pick) marks the arena before each candidate and
+  restores it after a rejection: the case peaks at 346 MB, and the corpus
+  is 2,681 pass, 0 fail, 0 crash, 57 skip. Part 20's 3 commits sit on it
+  (`05951a6a30`); both PRs are in stack 32.

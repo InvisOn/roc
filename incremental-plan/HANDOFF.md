@@ -140,7 +140,7 @@ The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 ## Where things stand (2026-12-08)
 
 Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
-merged 2026-12-04 as `698526b43b`). Parts 4 to 19 are a stack of fork PRs,
+merged 2026-12-04 as `698526b43b`). Parts 4 to 20, and one fix PR between 19 and 20, are a stack of fork PRs,
 stack 32 (https://github.com/InvisOn/roc/stack/32; stack 18 until
 2026-12-08), each based on the one before. Part 4's base is the
 integration branch `arm32-dev-backend`, cut from upstream `main` at
@@ -167,6 +167,8 @@ integration branch `arm32-dev-backend`, cut from upstream `main` at
 | 17 | [#29](https://github.com/InvisOn/roc/pull/29) | `arm32/host-runtime` | `12ae3ae10c` |
 | 18 | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` | `7e06de99fa` |
 | 19 | [#31](https://github.com/InvisOn/roc/pull/31) | `arm32/switch` | `76fa8b345d` |
+| fix | [#33](https://github.com/InvisOn/roc/pull/33) | `lir/known-tag-jump-scratch` | `fbc4b44fde` |
+| 20 | [#34](https://github.com/InvisOn/roc/pull/34) | `arm32/docs` | `05951a6a30` |
 
 Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
