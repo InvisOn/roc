@@ -359,10 +359,11 @@ One file per commit (section 3.5). Its content:
 ### 3.6 Batches
 
 - One batch per part, bottom to top: 20 batches.
-- Up to 4 reviewers at a time inside a batch.
-  - Parts with more than 4 commits run in 2 or 3 waves (parts 4, 5, 6,
-    8, 15, 17, 18, 19, 22).
-  - That makes 30 waves in all.
+- Up to 8 reviewers at a time inside a batch (decision 3.8.2).
+  - Only part 19 (9 commits) runs in 2 waves.
+  - That makes 21 waves in all.
+  - Parts 4 to 7 (the sample stop) take 4 waves: about 40 to 80
+    minutes.
 - Before a batch: one detached worktree per commit:
   `git -C <repo> worktree add --detach <repo>/.workspaces/review-c<##>
   <sha>`.
@@ -425,10 +426,10 @@ One file per commit (section 3.5). Its content:
   file most.
 - On a subscription plan this is usage, not a bill. It is a large
   share of a usage window: spread the batches over more than one window.
-- **Time (estimate):** 30 waves of 10 to 20 minutes each, waiting at
-  the end of each part: **about 5 to 10 hours** of wall time.
+- **Time (estimate):** 21 waves of 10 to 20 minutes each, waiting at
+  the end of each part: **about 3.5 to 7 hours** of wall time.
   - Dropping the per-part wait (start the next part's reviewers as
-    slots free) cuts it to about 4 to 8 hours. The plan keeps the wait:
+    slots free) cuts it to about 3 to 6 hours. The plan keeps the wait:
     it gives a clean stop point after every part.
 
 ### 3.8 Decisions
@@ -451,7 +452,7 @@ One file per commit (section 3.5). Its content:
   - Cost: hours of CPU, about 4× the RAM of one build, the shared Zig
     cache filling the disk; duplicates the testing plan.
   - Benefit: each finding file states build status by itself.
-- **Recommendation: option 1.**
+- **Decided 2026-12-09 by the owner: option 1.**
 
 #### 3.8.2 Batch size
 
@@ -463,7 +464,7 @@ One file per commit (section 3.5). Its content:
   - What: 8 in flight.
   - Cost: faster usage-window burn; more worktrees on disk at once.
   - Benefit: about half the wall time.
-- **Recommendation: option 1.**
+- **Decided 2026-12-09 by the owner: option 2, 8 at a time.**
 
 ### 3.9 Triage
 
@@ -478,9 +479,13 @@ One file per commit (section 3.5). Its content:
 3. **Re-check.** Each blocker or major that is PLAUSIBLE gets one fresh
    re-check agent (section 3.7), which returns CONFIRMED or DROPPED.
 4. **Rank.** Blockers, then majors, then minors, then nits.
-5. **Owner decides.** One finding at a time, in plain chat, never
-   multiple choice. Each gets: fix, no fix (with a reason), or
-   question. No fix is applied before its OK.
+5. **Owner decides.** In plain chat, never multiple choice. Each
+   finding gets: fix, no fix (with a reason), or question. No fix is
+   applied before its OK.
+   - Blockers, majors and minors: one finding at a time.
+   - Nits (decided 2026-12-09 by the owner): one numbered list per
+     commit; the owner replies with the numbers to apply. Each nit is
+     still its own yes or no; unlisted numbers are not applied.
    - An approved fix is written and staged by a fresh fixer subagent
      (section 3.11), never by the reviewer that found it. The owner
      code-reviews the staged diff; it is committed only after the
@@ -675,7 +680,7 @@ Then the owner code-reviews the staged diff (section 3.10, step 2).
     conflict when carried over, and a reapplied patch must be checked
     against the reviewed one.
   - Benefit: fixers run ahead of the owner's review, in parallel.
-- **Recommendation: option 1.** The owner reviews one diff at a time
+- **Decided 2026-12-09 by the owner: option 1.** The owner reviews one diff at a time
   anyway, and the shared build cache keeps each fixer's build short.
 
 ## 4. Ultrareviews on copies
@@ -899,7 +904,7 @@ under 7,500 GitHub lines (rule 4.3.3).
     fallback (current branch only, then a squashed snapshot) may lose
     the base, so the review may cover the wrong diff or be refused.
   - Benefit: nothing on GitHub.
-- **Recommendation: option 1.**
+- **Decided 2026-12-09 by the owner: option 1.**
 
 #### 4.6.3 Copy every branch, or only the group tops
 
@@ -922,7 +927,7 @@ under 7,500 GitHub lines (rule 4.3.3).
   - What: every copy on the fork.
   - Cost: 22 remote refs to delete later.
   - Benefit: any regrouping later needs no new push.
-- **Recommendation: option 1.**
+- **Decided 2026-12-09 by the owner: option 1.**
 
 #### 4.6.4 Why copies at all
 
@@ -941,7 +946,7 @@ under 7,500 GitHub lines (rule 4.3.3).
     the review PR under a running or finished review; findings no
     longer match the code shown.
   - Benefit: nothing to copy or clean up.
-- **Recommendation: option 1.**
+- **Decided 2026-12-09 by the owner: option 1.**
 
 #### 4.6.5 `gh repo set-default InvisOn/roc`
 
@@ -962,7 +967,7 @@ under 7,500 GitHub lines (rule 4.3.3).
     resolved repository ("must point to the repository in your current
     directory"), it may refuse; then fall back to option 1.
   - Benefit: no shared config change.
-- **Recommendation: option 2 first.** The launch dialog shows the PR it
+- **Decided 2026-12-09 by the owner: option 2 first.** The launch dialog shows the PR it
   will review before anything is spent; if it refuses or names the
   wrong PR, cancel and use option 1.
 
@@ -1155,7 +1160,7 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
   - What: one run on the whole collapsed branch.
   - Cost: refused for size (48,808 lines); the run may still count.
   - Benefit: none.
-- **Recommendation: option 1.** The owner's choice of N = 5 review PRs
+- **Decided 2026-12-09 by the owner: option 1.** The owner's choice of N = 5 review PRs
   (4.6.1) follows it: this plan overrides the README's use of the free
   runs, and the README gets a matching edit (5.2, step 5).
 
