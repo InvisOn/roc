@@ -1203,12 +1203,63 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
 
 ## 7. Extra review rules
 
-- **Status: empty.** The owner will supply these rules later.
+- **Status: added by the owner on 2026-12-09.**
 - Every per-commit reviewer (section 3.3, item 10) and every triage of
   per-commit and ultrareview findings (section 3.9, step 6; section
   4.7, step 8) applies every rule listed here.
-- Until rules are added, this section adds nothing to a review.
+- The rules are the owner's, kept in the owner's words.
 
 Rules:
 
-- (none yet)
+- **Nitpick everything.** No issue is too small: typos, whitespace,
+  naming, comment/docstring wording, import order, dead code,
+  formatting, style, trivia. Report every single one.
+- Check accuracy of all affected comments, doc comments, and
+  docstrings.
+- Flag side effects (I/O, shared-state mutation, clock/randomness/env
+  access) leaking into core logic.
+- **Review for consistency with established patterns:**
+  - Search the codebase for how similar problems are already solved
+    (naming, structure, error handling, base classes, helpers, test
+    style) and flag code that departs from them without a clear
+    reason.
+  - Flag new code that re-implements something an existing utility,
+    helper, or base class already provides; point to the existing one
+    with its path and line number.
+  - Cite at least one existing example (path and line number) for
+    every consistency finding. If the codebase has no clear pattern,
+    say so instead of inventing one.
+- **Review for placement (is the code in the right place?):**
+  - Check each new or moved function, class, and file sits in the
+    module, package, or layer that owns that responsibility.
+  - Flag code that creates an unwanted dependency direction (e.g. core
+    importing shell, lower layer importing higher layer) or a circular
+    import.
+  - Flag logic that belongs next to related existing code but was
+    placed elsewhere; suggest the target path, citing the neighbouring
+    code.
+- **Review whether every test is needed:**
+  - Flag tests that duplicate another test's coverage (same code path,
+    same assertion) without adding a new case; suggest merging or
+    deleting.
+  - Flag tests that only exercise third-party/framework behaviour,
+    trivial getters, or implementation details instead of observable
+    behaviour.
+  - Flag near-identical tests that should be one parametrised test.
+  - Also flag missing tests for new behaviour, edge cases, and error
+    returns.
+- **CONCERN GATING:** Never list a "concern", "issue", or "problem"
+  until verified actually wrong. Investigate first, then classify.
+
+How the rules fit the rest of the plan:
+
+- **Paths and lines** in consistency and placement findings are given
+  at the reviewed commit, so the owner can open them in the commit's
+  worktree.
+- **Concern gating** applies to every finding, nits included: each one
+  names the line and says what is wrong there, checked, not guessed.
+- **Nits still go to the owner one by one** (section 3.9, step 5). No
+  nit is applied without its OK.
+- **Zig and Roc terms:** "class" and "base class" mean the codebase's
+  structs, namespaces and shared helpers; "parametrised test" means one
+  test looping over a table of cases, as existing table tests do.
