@@ -2,14 +2,13 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Now: the testing plan** ([`testing-plan.md`](testing-plan.md)).
+> **▶ Now: part 21, the glue** ([plan doc](rfcs/part-21-glue/glue-rfc.md), draft for review).
 > - **Done:** parts 1 to 20. Part 20 is fork PR 34 (`arm32/docs`, head
 >   `05951a6a30`), on the known-tag-jump fix, fork PR 33
 >   (`lir/known-tag-jump-scratch`, `fbc4b44fde`), which sits on part 19.
 > - **CI:** GitHub can't run the fork's CI (the account's billing lock),
 >   so part 20's arm32 steps ran on the laptop: every Linux step passes.
-> - **Next:** part 21 (glue, needs its plan doc), then the Pi runs, only
->   with the owner's OK.
+> - **Next:** the testing plan's runs; the Pi runs only with the owner's OK.
 > - **Stack:** the fork PRs are stack 32
 >   (https://github.com/InvisOn/roc/stack/32), based on the integration
 >   branch `arm32-dev-backend`. It was stack 18 until 2026-12-08.
@@ -103,7 +102,7 @@ stay out of upstream. They will change as upstream moves.
 | 18 | NEON SIMD: every SIMD operation lowered on arm32, the NEON encoder families it uses, two driver fixes for a 4-byte word, the N-112 fix, the SIMD corpus on arm32 in CI | dev backend: shared driver and arm32 encoder | 1,781 added, 582 removed | no | [18](rfcs/part-18-simd/simd-rfc.md) | [#30](https://github.com/InvisOn/roc/pull/30) | `arm32/simd` |
 | 19 | Switch arm32 hosts to native in-process evaluation: the splice stub, the loader learning 32-bit Arm ELF, the run image and shim on arm32, the `__aeabi` bindings, two arm32 codegen fixes the corpus found | eval: host code generation, relocatable loader | 718 added, 144 removed | no | [16–19](rfcs/part-16-host/host-rfc.md) (D1, D6, D9, D10) | [#31](https://github.com/InvisOn/roc/pull/31) | `arm32/switch` |
 | 20 | Docs, the 2 arm32 linked-test module cases as expressions, and turning the CI lane from optional to required. Stacked on a fix PR (#33) for the known-tag-jump pass's memory, which crashed the eval corpus on arm32 | LIR (the fix); none (part 20) | 100 added, 30 removed; the fix 12 added, 2 removed | no | [20](rfcs/part-20-linked-runtime/arm32-linked-runtime-rfc.md) (linked tests) | [#34](https://github.com/InvisOn/roc/pull/34); fix [#33](https://github.com/InvisOn/roc/pull/33) | `arm32/docs`; fix `lir/known-tag-jump-scratch` |
-| 21 | `roc glue` output for 32-bit Arm: Dec and SIMD values 16-aligned in the Zig, C and Rust glue, and an arm32 target in the glue ABI lock lane | glue | not yet known | no | not yet | not yet | not yet |
+| **▶ 21** | **▶ NEXT.** `roc glue` output for 32-bit Arm: Dec, I128, U128 and SIMD values 16-aligned in the Zig, C and Rust glue, a C 128-bit type where `__int128` is missing, and arm32 in the glue locks and runtime tests | glue | about 300 to 450 (estimate) | no | [21](rfcs/part-21-glue/glue-rfc.md) (draft) | not yet | `arm32/glue` |
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
