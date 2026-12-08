@@ -1,9 +1,9 @@
 # Part 21: 16-aligned stack frames on 32-bit Arm
 
-- **Status:** Draft (2026-12-09)
+- **Status:** Implemented, uncommitted, for review (2026-12-09)
 - **Scope:** Branch
 - **Plan row:** 21
-- **Branch:** `arm32/frame-align` (not yet made)
+- **Branch:** `arm32/frame-align`
 - **Fork PR:** not yet
 - **Parent:** none
 - **Base:** `arm32/docs` (`05951a6a30`, fork PR 34)
@@ -77,7 +77,7 @@ Commit `05951a6a30` plus part 22's diff. Run from the part 22 worktree.
 
 ### D1. How to make the frames 16-aligned
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-09)
 - **Context:**
   - fp is 8 below the entry sp, and the entry sp is only 8-aligned.
   - Locals are addressed from fp, so fp has to be 16-aligned, or the locals need another base.
@@ -103,7 +103,7 @@ Commit `05951a6a30` plus part 22's diff. Run from the part 22 worktree.
 
 ### D2. Which frames realign
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-09)
 - **Context:**
   - Only frames with a slot larger than 8 bytes need it.
   - The set is known when the prologue is emitted, because the prologue is emitted after the body.
@@ -159,3 +159,31 @@ Commit `05951a6a30` plus part 22's diff. Run from the part 22 worktree.
   1. Read incoming stack arguments on arm32 through a base register. Output unchanged except for the register used.
   2. Realign every arm32 frame to 16 bytes, with the test that 16-aligned slots are 16-aligned at both stack parities, and the regenerated arm32 snapshots.
 - Then part 22 (the glue) rebases onto this branch, and its review fixes go in as planned.
+
+## Found while implementing (2026-12-09)
+
+- **No base register for the incoming arguments.** Each read loads the saved entry sp from `[fp, #8]` into the register it reads into, then reads through it.
+  - Why: aarch64's base register is claimed the first time it is used, which can be after the allocator has handed it out. A load per read avoids that, and no register is taken from allocation.
+  - Cost: one more load per stack-argument read. Only procedures with more arguments than registers have any.
+- **The frame-replacing call's exit** reads the saved fp, lr and entry sp before the argument block can move over them. It pushes r0 with fp and lr, and uses r0 for the block's base.
+- **The prologue** is `mov ip, sp; bic sp, ip, #15; sub sp, sp, #8; str ip, [sp]; push {fp, lr}; mov fp, sp`. `[fp]` is still the standard `{fp, lr}` frame record.
+- **The epilogue** is `mov sp, fp; pop {fp, lr}; ldr sp, [sp]; bx lr`, plus the argument-block pop where there is one.
+- **The reproducer,** a hosted function in the fx platform:
+  - It returns a Dec record. On arm32 the host takes the hidden result pointer as an argument and reports whether it is 16-aligned.
+  - `test/fx/stack_alignment.roc` calls it at several depths. With the old frames, 3 of the 6 calls report a misaligned slot. With the new ones, none do.
+  - The fx tests are only cross-built for arm32 in CI, so the arm32 lane gets a step that runs this one under qemu.
+- **Two commits instead of the planned split.** The incoming-argument reads need the saved entry sp, so they cannot land before the prologue change.
+  1. The frame change, with its unit tests and the one changed snapshot hash.
+  2. The test, the fx host function and the CI step.
+
+## Results (2026-12-09)
+
+- **Backend unit tests:** 1024 pass, 2 skipped.
+- **Stack alignment test under qemu:** all 6 calls aligned. With the old backend, 3 of 6 were misaligned.
+- **fx call-shape battery on arm32:** correct, including stack arguments.
+- **arm32 linked tests:** 66 pass.
+- **arm32 eval corpus under qemu:** 2681 pass, 0 fail, 0 crash, 57 skipped.
+- **Snapshots:** only the arm32 code hash of `dev_object_float_math` changed. Every other target's hash is unchanged.
+- **Native run of the new fx test:** passes with the interpreter and the dev backend.
+- **Tidy, `zig fmt`, label scan:** clean.
+
