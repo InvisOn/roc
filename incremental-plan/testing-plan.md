@@ -30,6 +30,30 @@ What a difference at each step means:
 - The Pi 3 differs but the Pi 5 matches: Pi 3 kernel, memory, power or
   speed (timeouts). Check throttling first (see "Pass rule").
 
+## Every commit, every check
+
+Each part was checked with a chosen subset of checks. That subset missed
+real failures (the glue part shipped a stale C header snapshot and a
+stale ZigGlue test needle), so the plan reruns everything, on every commit.
+
+- **What:** every check and test the repo has, not a chosen subset:
+  - every `zig build minici` section, including fmt, tidy and the lints
+  - every `run-test-cli` suite, including all glue cases and targets
+  - the snapshot tests
+  - the backend unit tests and the arm32 linked tests
+  - the fx tests and the eval corpus, native and arm32 under qemu
+  - the cross-compile workflow's arm32 steps
+- **Which commits:** every commit of every part, 1 to 22, in stack
+  order, not only each part's head. A commit that fails alone is a bug,
+  even when a later commit fixes it.
+- **Where:** every machine available, sharing one queue:
+  - the desktop (builds once, shares the build)
+  - the second x86_64 machine
+  - qemu-arm on both
+  - the Raspberry Pi 5 and Pi 3 for the arm32 suites, with the owner's OK
+- **Record:** pass or fail per commit and check, with the time each took.
+  A failure names the first commit it appears at.
+
 ## Build
 
 - **Where:** cross-build everything on the desktop. Neither Pi builds.
