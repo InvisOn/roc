@@ -622,7 +622,13 @@ relative oracle pass, and it is about to be filed upstream. Run it from the
 PR's worktree (`/code-review ultra` reviews the local branch), or name the
 fork PR (`/code-review ultra <number>`).
 
-**Changed 2026-11-22:** the two runs left go on the final collapsed
+**Changed 2026-12-09:** 3 free runs are left (the owner checked). They
+go on 5 review PRs over copies of the stack, before the collapse, plus 2
+paid runs; see [review-plan.md](review-plan.md) (sections 4.4.1 and 5.3).
+The final collapsed branch is about 24,000 lines, over ultrareview's
+8,000-line limit, so it can't be reviewed whole.
+
+**Changed 2026-11-22 (replaced 2026-12-09):** the two runs left go on the final collapsed
 branch, just before it is opened upstream, since that is the diff upstream
 sees. The list below is why those parts matter most; read it as where to
 point the reviews.
@@ -770,7 +776,7 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
   their tests and reviews, they are collapsed into one branch from
   upstream `main` that keeps every part's commits, and opened as one
   upstream PR (estimated about 15,000 lines). Both ultrareviews left go on
-  that final branch.
+  that final branch (replaced 2026-12-09: see review-plan.md).
 - 2026-11-23: PR 12983 pushed at `719cc5019a`. Commit 10 reads the last
   role registers from `CC` (X-9) and `design.md` states the rule (E-17
   1); N-34 to N-36 fix the width paragraph (commit 7) and N-37 a stale

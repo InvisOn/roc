@@ -596,10 +596,8 @@ old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
 - **Free runs: 3 per account, one time, never refreshed.** After those,
   each run bills as usage credits, typically **$5 to $25**, and needs
   usage credits turned on.
-  - The README (section "Ultrareviews") says the account had 3, and
-    that parts 1 and 3 each had a run. That leaves 1, though the README
-    says 2. So: **likely 1 or 2 free runs left; the launch dialog shows
-    the real number.**
+  - **The owner has 3 free runs left** (confirmed by the owner,
+    2026-12-09). The README's older counts were wrong.
 - A run counts once its cloud session starts, even if stopped or failed.
   The size check runs before any review work.
 - **Diff limit: 500 changed files and 8,000 changed lines by default.**
@@ -697,6 +695,48 @@ R4 ends in the middle of part 11. Its head is not a part's head, so an
 R4 finding can be fixed or changed by #36 or #37. Recheck every R4
 finding at part 11's tip (`arm32/wide128`) before it goes to triage.
 
+### 4.4.1 The chosen groups: N = 5 (decided 2026-12-09)
+
+The owner chose N = 5 (decision 4.6.1): 3 free runs and 2 paid.
+
+| PR | Parts | Commits | Lines | GitHub | Files |
+|---|---|---|---|---|---|
+| Q1 | 4 | #1–7 (7) | 2,896 | 2,896 | 10 |
+| Q2 | 5–7 | #8–23 (16) | 4,662 | 4,662 | 31 |
+| Q3 | 8–10, 11 (first) | #24–35 (12) | 6,440 | 6,850 | 5 |
+| Q4 | 11 (rest), 12–14 | #36–44 (9) | 5,974 | 6,268 | 23 |
+| Q5 | 15–19, fix, 20–22 | #45–89 (45) | 6,502 | 6,504 | 103 |
+
+Themes:
+
+- Q1: the A32/VFP encoder and its assembler oracle.
+- Q2: ELF32 objects, the code generator and the AAPCS32 C ABI.
+- Q3: the driver's helpers, 64-bit arithmetic, unary operations, floats
+  and the core of 128-bit values.
+- Q4: 128-bit multiply, division, shifts and conversions; hashing; entry
+  points; collections; turning arm32 on.
+- Q5: targets, the run shim, the host runtime, NEON SIMD, in-process
+  evaluation, the known-tag-jump fix, docs, 16-aligned frames, glue.
+
+Bases and heads (tags locally, branches on the fork, section 4.7):
+
+- Q1: base `review/base` (`7a684b27af`), head `review/arm32/encoder`
+- Q2: base `review/arm32/encoder`, head `review/arm32/aapcs32`
+- Q3: base `review/arm32/aapcs32`, head `review/arm32/wide128-1`
+  (`809e4359ec`)
+- Q4: base `review/arm32/wide128-1`, head `review/arm32/turn-on`
+- Q5: base `review/arm32/turn-on`, head `review/arm32/glue`
+
+Notes:
+
+- Q3 ends in the middle of part 11, like R4: recheck every Q3 finding at
+  part 11's tip (`arm32/wide128`) before triage.
+- Order of runs: Q2 first, then Q5 and Q4 (this plan's priority in 4.5);
+  Q1 and Q3 last. The 4th and 5th runs are paid: turn on usage credits
+  before them (**needs the owner's OK**).
+- Counts measured 2026-12-09 on the current stack; remeasure after any
+  restack (section 3.10).
+
 ### 4.5 Other N (allowed: N = 5 and up)
 
 Largest group for each N (real lines). "Allowed" means every group is
@@ -727,7 +767,7 @@ under 7,500 GitHub lines (rule 4.3.3).
 
 #### 4.6.1 How many runs
 
-- **Option 1: the free runs only (likely 1 or 2).**
+- **Option 1: the free runs only (3).**
   - What: run R2, then R7 if a second run is left.
   - Cost: these get no ultrareview:
     - parts 4, 5, 8 to 10
@@ -745,10 +785,11 @@ under 7,500 GitHub lines (rule 4.3.3).
   - Cost: 5 or 6 paid runs, about $25 to $150.
   - Benefit: whole stack, groups of at most 4,707 lines, coherent
     themes.
-- **Recommendation: option 3 if usage credits can be turned on;
-  otherwise option 1.** The per-commit review already covers every
-  commit, so option 1 is not a gap in coverage, only in depth. Where the
-  free runs go relative to the upstream collapse: decision 5.3.
+- **Decided 2026-12-09 by the owner: option 2, N = 5.** With 3 free
+  runs, that is 2 paid runs (about $10 to $50); usage credits must be
+  turned on before the 4th run. The whole stack is covered; the
+  per-commit review gives the depth. Where the free runs go relative to
+  the upstream collapse: decision 5.3.
 
 #### 4.6.2 PR mode or branch mode
 
@@ -855,7 +896,7 @@ under 7,500 GitHub lines (rule 4.3.3).
    **Needs the owner's OK.**
    - Never `git push --tags`: it would push every local tag.
 4. **Open the N draft review PRs** on InvisOn/roc, one per chosen group,
-   with the bases and heads pushed in step 3 (4.4 for N = 7).
+   with the bases and heads pushed in step 3 (4.4.1 for the chosen N = 5).
    **Needs the owner's OK.**
    - Title: `review: parts <a>–<b> (do not merge)`.
    - Body: the parts, the commit range, "made for one ultrareview, will
@@ -1018,9 +1059,9 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
   - What: one run on the whole collapsed branch.
   - Cost: refused for size (48,808 lines); the run may still count.
   - Benefit: none.
-- **Recommendation: option 1.** If the owner agrees, this plan
-  overrides the README's use of the free runs, and the README gets a
-  matching edit (5.2, step 4).
+- **Recommendation: option 1.** The owner's choice of N = 5 review PRs
+  (4.6.1) follows it: this plan overrides the README's use of the free
+  runs, and the README gets a matching edit (5.2, step 4).
 
 ### 5.4 Where this plan sits relative to the collapse
 
@@ -1043,9 +1084,9 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
 
 ## 6. Facts not verified
 
-1. **How many free ultrareviews are left.** The owner thinks 7. The docs
-   say 3 per account, one time. The README's own counts leave 1 (it says
-   2). Only the launch dialog knows.
+1. **How many free ultrareviews are left.** Settled: the owner has 3
+   (confirmed 2026-12-09). The launch dialog still shows the number
+   before each run.
 2. **How PR mode counts lines.** The docs say a too-large PR is refused
    with its file and line counts, but not whether they are GitHub's
    counts (git's default diff) or a smarter diff. This plan assumes
