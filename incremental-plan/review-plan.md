@@ -1,0 +1,1080 @@
+# Review plan: the arm32 fork stack, commit by commit and by ultrareview
+
+- **Written:** 2026-12-09. Revised the same day after a critical review.
+  Nothing in it has run yet.
+- **Scope:** fork stack 32, parts 4 to 22 and fix PR 33: 20 fork PRs,
+  89 commits.
+- **Two reviews:**
+  1. One fresh subagent per commit (section 3).
+  2. Ultrareviews on copies of the branches (section 4).
+- **Order, the testing plan and the upstream collapse:** section 5.
+- **Extra review rules from the owner:** section 7. Every reviewer and
+  every ultrareview triage applies them.
+- **Paths:** `<repo>` is the main checkout of the fork. Every path is
+  written relative to it, for example `<repo>/.workspaces/arm32-p21-glue`.
+  Reviewer prompts get the absolute paths filled in at run time.
+- **Rule for the whole plan:** every step that pushes, opens a PR, posts
+  or deletes, or changes `gh` or git config for GitHub, is marked
+  **needs the owner's OK**. Nothing else in this plan writes to GitHub.
+
+## 1. What the stack is (checked 2026-12-09)
+
+### 1.1 Sources
+
+- Open fork PRs: `gh pr list --repo InvisOn/roc --state open`.
+- Branch heads: `git ls-remote origin`. Every local head matches its
+  `origin` head.
+- `gh stack view 32` could not be read: `gh stack` has no local stack in
+  any checkout ("current branch is not part of a stack"). The order below
+  comes from each PR's base and head instead.
+
+### 1.2 The base of the stack
+
+- The stack's first PR (13) targets `arm32-dev-backend`.
+- `arm32-dev-backend` on the fork has moved on since: it is now 227
+  commits ahead of where part 4 starts (it took an upstream merge).
+- Part 4 sits on `7a684b27af` ("Read the remaining role registers from
+  each architecture's CC"), the merge base of `arm32/encoder` and
+  `arm32-dev-backend`.
+- So every diff and every count in this plan starts at `7a684b27af`, not
+  at `arm32-dev-backend`.
+  - A two-point `git diff arm32-dev-backend arm32/encoder` shows 439
+    files and about 49,000 lines, almost all of them upstream's.
+  - GitHub diffs PR 13 from the merge base, so it shows what this plan
+    shows: 10 files, +2,896, 7 commits.
+
+### 1.3 Not in scope
+
+- Parts 1 to 3 are merged upstream (PR 12983).
+- These open fork PRs target `main` and are not in the stack:
+  - PR 5, `fix/stale-check-exclusions`
+  - PR 7, `fix/snapshot-dev-object-errors`
+  - PR 10, `fix/runtime-page-size`
+  - PR 2, `claude/arm32-dev-backend-reference` (the reference)
+- `dispatch/isa` has no open PR. Its work is in parts 1 to 3.
+- The only fix branch inside the stack is `lir/known-tag-jump-scratch`
+  (PR 33).
+
+### 1.4 Parts, bottom to top
+
+Lines are added plus removed, `git diff --shortstat
+--diff-algorithm=histogram` between a part's base and head. "GitHub" is
+the same diff with git's default algorithm, which is what GitHub shows
+(checked: PR 22 shows +4,896 / -3,115 on GitHub, the same as git's
+default).
+
+| Part | PR | Branch | Commits | # | Lines | GitHub |
+|---|---|---|---|---|---|---|
+| 4 | 13 | `arm32/encoder` | 7 | 1–7 | 2,896 | 2,896 |
+| 5 | 14 | `arm32/elf32-objects` | 5 | 8–12 | 1,550 | 1,550 |
+| 6 | 16 | `arm32/codegen` | 7 | 13–19 | 1,750 | 1,750 |
+| 7 | 17 | `arm32/aapcs32` | 4 | 20–23 | 1,404 | 1,404 |
+| 8 | 19 | `arm32/driver-plumbing` | 6 | 24–29 | 2,268 | 2,268 |
+| 9 | 20 | `arm32/wide64` | 3 | 30–32 | 1,864 | 1,948 |
+| 10 | 21 | `arm32/unary-and-float-ops` | 2 | 33–34 | 1,625 | 1,627 |
+| 11 | 22 | `arm32/wide128` | 3 | 35–37 | 2,435 | **8,011** |
+| 12 | 24 | `arm32/hashing-and-entry-points` | 2 | 38–39 | 1,155 | 1,155 |
+| 13 | 25 | `arm32/collections` | 2 | 40–41 | 1,285 | 1,283 |
+| 14 | 26 | `arm32/turn-on` | 3 | 42–44 | 1,776 | 1,776 |
+| 15 | 27 | `arm32/targets` | 6 | 45–50 | 900 | 900 |
+| 16 | 28 | `arm32/run-shim` | 2 | 51–52 | 270 | 270 |
+| 17 | 29 | `arm32/host-runtime` | 8 | 53–60 | 649 | 649 |
+| 18 | 30 | `arm32/simd` | 8 | 61–68 | 2,363 | 2,363 |
+| 19 | 31 | `arm32/switch` | 9 | 69–77 | 864 | 862 |
+| fix | 33 | `lir/known-tag-jump-scratch` | 1 | 78 | 14 | 14 |
+| 20 | 34 | `arm32/docs` | 3 | 79–81 | 130 | 130 |
+| 21 | 35 | `arm32/frame-align` | 2 | 82–83 | 324 | 324 |
+| 22 | 36 | `arm32/glue` | 6 | 84–89 | 1,014 | 1,018 |
+| **whole range** | | | **89** | | **24,448** | **48,808** |
+
+Notes:
+
+- The "whole range" row is one diff from `7a684b27af` to `arm32/glue`,
+  not a column sum. The columns sum to 26,536 (Lines) and 32,198
+  (GitHub): later parts rewrite lines earlier parts added.
+- "#" is the commit's place in the stack, bottom first. Sections 3 and 4
+  use these numbers. The list:
+  `git rev-list --reverse 7a684b27af..arm32/glue`.
+- Part 11's GitHub count is not a typo. Git's default diff misaligns
+  `LirCodeGen.zig` across its 3 commits; each commit alone is small
+  (689, 605 and 1,181 lines). This matters for section 4.
+- No merge commits anywhere in the stack.
+- All 89 commits have good signatures (`%G?` is `G`).
+
+### 1.5 Local refs and worktrees the stack touches
+
+- One other local branch points into the stack:
+  `backup/p15-before-commits` at `160d3be284` (part 14's head).
+  `--update-refs` would move it (section 3.10, step 1).
+- Worktrees holding a stack branch (from `git worktree list`), all under
+  `<repo>/.workspaces/`:
+  - `arm32-encoder` (`arm32/encoder`)
+  - `arm32-elf32-objects` (`arm32/elf32-objects`)
+  - `arm32-codegen` (`arm32/codegen`)
+  - `arm32-aapcs32` (`arm32/aapcs32`)
+  - `arm32-driver-plumbing` (`arm32/driver-plumbing`)
+  - `arm32-wide64` (`arm32/wide64`)
+  - `arm32-unary-and-float-ops` (`arm32/unary-and-float-ops`)
+  - `arm32-wide128` (`arm32/wide128`)
+  - `arm32-hashing-and-entry-points` (`arm32/hashing-and-entry-points`)
+  - `arm32-collections` (`arm32/collections`)
+  - `arm32-turn-on` (`arm32/turn-on`)
+  - `arm32-targets` (`arm32/targets`)
+  - `arm32-p16-spike` (`arm32/run-shim`)
+  - `arm32-p17-host-runtime` (`arm32/host-runtime`)
+  - `arm32-p18-n112` (`arm32/simd`)
+  - `arm32-p19-switch` (`arm32/switch`)
+  - `ktj-scratch` (`lir/known-tag-jump-scratch`)
+  - `arm32-p20-docs` (`arm32/docs`)
+  - `arm32-p21-frame` (`arm32/frame-align`)
+  - `arm32-p21-glue` (`arm32/glue`, the tip)
+- On 2026-12-09 all 20 were clean.
+- `arm32-p20-split` holds `arm32/docs-ci-trial`, which is off the stack,
+  and has 4 uncommitted changes. A restack doesn't touch it.
+- Detached worktrees at stack commits (`arm32-collections-2`,
+  `arm32-p14-probe`, `arm32-p18-split`, `arm32-p19-split`) don't move in
+  a restack.
+
+## 2. Inputs every reviewer can use
+
+### 2.1 The design doc per part
+
+All under `<repo>/.workspaces/notes/incremental-plan/rfcs/`. Reviewer
+prompts get the full absolute path, filled in at run time.
+
+- Part 4: `part-04-encoder/encoder-rfc.md`
+- Part 5: `part-05-objects/objects-rfc.md`
+- Part 6: `part-06-codegen/codegen-rfc.md`
+- Part 7: `part-07-aapcs32/aapcs32-rfc.md`
+- Parts 8 to 14: `part-08-14-wide-values/wide-values-rfc.md`, plus:
+  - part 8: `part-08-14-wide-values/part-08-plumbing-rfc.md`
+  - parts 9, 10: `part-08-14-wide-values/part-09-10-wide64-rfc.md`
+  - parts 11, 12: `part-08-14-wide-values/part-11-12-wide128-rfc.md`
+  - part 13: `part-08-14-wide-values/part-13-collections-rfc.md`
+  - part 14: `part-08-14-wide-values/part-14-turn-on-rfc.md`
+- Part 15: `part-15-targets/targets-rfc.md`
+- Parts 16, 17, 19: `part-16-host/host-rfc.md`
+- Part 18: `part-18-simd/simd-rfc.md`
+- Fix PR 33: no RFC; its PR description is the design.
+- Part 20: `part-20-docs/docs-lane-rfc.md` and
+  `part-20-linked-runtime/arm32-linked-runtime-rfc.md`
+- Part 21: `part-21-frame-align/frame-align-rfc.md`
+- Part 22: `part-22-glue/glue-rfc.md`
+
+The RFCs total about 350 KB. A reviewer gets its own part's RFC only,
+not all of them.
+
+### 2.2 design.md sections
+
+Read from the commit's own tree (`git show <sha>:design.md`), since the
+stack edits design.md. Every reviewer gets:
+
+- "Core Principles"
+- "Debug Invariants" and "Developer Diagnostics"
+- "arm32 Code Generation", "arm32 Testing", "arm32 Limits" (present from
+  the part that adds them; earlier commits read them at the stack tip as
+  the target)
+
+Then by part:
+
+- Parts 4, 6: "Dev Backend Instruction Sets", "Dev Backend Register
+  Lifetimes"
+- Part 5: "Native relocation identity", "Object Symbol Names",
+  "Deterministic Dev Images"
+- Part 7: "Internal Calling Convention", "Host ABI", "Host Symbol ABI"
+- Parts 8 to 14: "Internal Calling Convention", "Dynamic Values In LIR",
+  "Ownership", "Frame Callables", "Frame-Replacing Calls", "Backend
+  Builtins", "Stack Safety"
+- Part 15: "Build Outputs And The Targets Header", "Fast Dev Link",
+  "Target floors"
+- Parts 16, 17, 19: "LirImage And Hosted Functions", "Host ABI",
+  "Compile-Time Evaluation Strategy", "Hot Loading For Default Dev-Shim
+  Runs"
+- Part 18: "Integer SIMD Builtins" with its "Invariants", "Target
+  floors" and "Host ABI"
+- Fix PR 33: "Procedure-Local LIR Rewrites"
+- Part 21: "arm32 Code Generation", "Internal Calling Convention"
+- Part 22: "Unit-Image Glue Execution", "Host ABI"
+
+## 3. Per-commit review: one fresh subagent per commit
+
+### 3.1 Shape
+
+- 89 reviewers, one per commit.
+- Each starts cold: no shared context, no other commit's findings.
+- Each is read-only. It writes exactly one file: its findings.
+- Each sees its commit on top of its parent, so it judges the commit as
+  it stands alone.
+
+### 3.2 What each reviewer gets
+
+Given in the prompt:
+
+1. The commit's number (#), SHA, parent SHA, part, branch and fork PR.
+2. Its message: `git log -1 --format=%B <sha>`.
+3. Its diff: `git show --stat --patch --diff-algorithm=histogram <sha>`.
+4. Its part's RFC, as an absolute path (section 2.1).
+5. `<repo>/AGENTS.md`, in full (17 lines).
+6. The design.md section names for its part (section 2.2).
+7. A worktree path at the commit, detached, for reading code around the
+   diff. Made before the batch, removed after it (section 3.6).
+8. The stack tip worktree, `<repo>/.workspaces/arm32-p21-glue`,
+   read-only, for
+   the tip check (section 3.3, item 9).
+9. Section 7 of this plan, "Extra review rules", in full.
+10. A size warning: `src/backend/dev/LirCodeGen.zig` is about 35,700
+    lines (1.9 MB) at the tip. Read line ranges around the diff only,
+    never the whole file.
+
+### 3.3 What each reviewer checks
+
+1. **Correctness.** Does the code do what the message says, for every
+   input it can get? Off-by-one, wrong register, wrong width, wrong sign
+   or zero extension, wrong condition code, missed overflow.
+2. **ABI conformance**, where the commit touches calls, frames, objects
+   or glue:
+   - **Arguments (AAPCS32 VFP, hard-float):**
+     - core registers r0–r3; VFP s/d registers with back-filling; then
+       stack slots
+     - 64-bit values in even-odd register pairs (r0:r1 or r2:r3) and
+       8-aligned stack slots
+     - a composite that doesn't fit in the core registers left is split
+       between the last core registers (up to r3) and the stack (rule
+       C.5), but only if no argument has gone on the stack yet
+     - once one argument goes on the stack, no later argument uses a
+       core register
+     - once a VFP argument goes on the stack, no later argument uses a
+       VFP register, and back-filling stops
+   - **Results:**
+     - 32-bit and smaller integers in r0; 64-bit integers in r0:r1
+     - float in s0, double in d0; NEON vectors in d0 (64-bit) or q0
+       (128-bit)
+     - homogeneous float aggregates (up to 4 members) in s0–s3 or d0–d3
+     - any other composite larger than 4 bytes is returned in memory,
+       through the address the caller passes in r0
+   - **Registers:**
+     - callee-saved r4–r11 and d8–d15; d16–d31 are caller-saved
+     - r12 (ip) can be clobbered by linker veneers between call and
+       callee
+     - r9's role (platform register or callee-saved) matches what
+       `arm32/Call.zig` and design.md say
+     - lr and the frame pointer saved and restored
+   - **Stack:** sp 8-aligned at every public call; 16-aligned inside
+     Roc frames after part 21.
+   - **Ranges and alignment:**
+     - LDRD/STRD: even first register, and a 4-byte-aligned address.
+       On ARMv7 a misaligned LDRD/STRD faults even with unaligned access
+       enabled.
+     - BL and B reach ±32 MB; anything farther needs another form
+   - **Objects:** ELF32 ARM relocations with REL addends in the
+     instruction: `R_ARM_CALL`, `R_ARM_JUMP24`, `R_ARM_MOVW_ABS_NC`,
+     `R_ARM_MOVT_ABS`.
+3. **CPU floor** (ARMv7-A, VFPv3-D32, NEON, no integer divide). The
+   same list as testing-plan.md, "The CPU floor":
+   - no `sdiv`, `udiv`
+   - no VFPv4: `vfma`, `vfms`, `vfnma`, `vfnms`
+   - no ARMv8: `vrint*`, `vsel*`, `vmaxnm`, `vminnm`,
+     `vcvta`/`n`/`p`/`m`, `lda*`, `stl*`, crypto and CRC instructions
+   - no half-float conversions: `vcvtb`, `vcvtt`
+   - no Thumb code from the dev backend
+   - none of the ARMv7 instructions ARMv8 deprecates: `swp`, `swpb`,
+     CP15 barriers, `setend`
+   - NEON `:128` (or `:64`) alignment qualifiers only on addresses the
+     frame or object really aligns that much
+4. **Builds and passes alone.** Every name the commit uses exists at
+   this commit, every test it adds is wired, and nothing waits on a
+   later commit. The reviewer argues this from the code. It does not
+   build (decision 3.8.1). The testing plan's per-commit record is the
+   proof.
+5. **Test coverage.** Is each new path exercised? Name the untested
+   path and the test that would catch it.
+6. **Project rules.**
+   - From AGENTS.md:
+     - no workaround, fallback or heuristic in any stage past parsing
+       and error reporting
+     - compiler invariants: debug assertion in Debug, `unreachable` in
+       release, never a release-build check, panic or error return
+     - user-facing failures are reported, not asserted
+     - environment variables only through `base.dev_diagnostics`
+     - backends only follow LIR `incref`/`decref`. The one allowed
+       exception: for a `.boxy` dynamic local, the native dev backend
+       may read the descriptor's `contains_refcounted` flag inline and
+       skip the helper call. Don't flag that.
+     - no JSON
+   - From design.md, enforced by `run-check-unreachable-rationale`:
+     every `unreachable` carries a same-line reason.
+7. **Message accuracy.** Does the message describe what the diff does,
+   all of it, and nothing it doesn't?
+8. **Leftover internal labels**, in added lines and in the message:
+   - decision and item labels: `D1`–`D10`, `N-82`, `X-10`, `R-3`
+   - "part N", "step N", "upstream issue", fork PR numbers
+   - Arm register names are not labels: `d8`–`d15`, `D16`–`D31`,
+     `VFPv3-D32`. A scan on 2026-12-09 found only these (11 lines), so
+     the reviewer reports a label only with its line.
+9. **Stack tip.** For each finding, check the same code at `arm32/glue`
+   and say whether the issue is still live there, fixed by a later
+   commit (name it), or moved.
+10. **Extra review rules.** Apply every rule in section 7.
+
+### 3.4 What each reviewer returns
+
+One file per commit (section 3.5). Its content:
+
+- A header: #, SHA, part, branch, subject.
+- A one-line overall verdict: clean, or the worst severity found.
+- Findings, worst first. Each finding:
+  - **ID:** `C<#>-<n>`, for example `C31-2`.
+  - **Severity:**
+    - blocker: wrong output, crash, ABI break, or a broken project rule
+    - major: wrong in a case the tests miss, or a commit that cannot
+      build alone
+    - minor: misleading message, missing test, unclear code
+    - nit: style
+  - **Place:** `file:line` at this commit.
+  - **Failure scenario:** a concrete input or call and what goes wrong.
+    "Could be wrong" is not a scenario.
+  - **Verdict:**
+    - CONFIRMED: shown by a direct trace through the code, an
+      encoding checked against the Arm ARM, or a command the reviewer
+      ran (read-only, no build).
+    - PLAUSIBLE: the reasoning holds but was not shown.
+  - **At the tip:** live, fixed by `<sha>`, or moved to `file:line`.
+  - **Fix idea:** one line, optional.
+- A short "checked and fine" list, so triage can tell a clean area from
+  an unread one.
+
+### 3.5 Where findings go
+
+- Folder: `<repo>/.workspaces/notes/incremental-plan/reviews/commits/`.
+- One file per commit: `<##>-<short sha>.md`, for example
+  `31-bbf935fed1.md`. The SHA is the one reviewed; after a restack the
+  SHA map (section 3.10, step 5) links it to the new commit.
+- Triage file: `<repo>/.workspaces/notes/incremental-plan/reviews/triage.md`.
+- Nothing in `reviews/` is committed until the owner says so.
+
+### 3.6 Batches
+
+- One batch per part, bottom to top: 20 batches.
+- Up to 4 reviewers at a time inside a batch.
+  - Parts with more than 4 commits run in 2 or 3 waves (parts 4, 5, 6,
+    8, 15, 17, 18, 19, 22).
+  - That makes 30 waves in all.
+- Before a batch: one detached worktree per commit:
+  `git -C <repo> worktree add --detach <repo>/.workspaces/review-c<##>
+  <sha>`.
+  - A worktree is about the size of a checkout; check `df` before each
+    batch.
+- After a batch: remove its worktrees
+  (`git -C <repo> worktree remove <repo>/.workspaces/review-c<##>`),
+  check every
+  reviewer wrote its file, then start the next batch.
+- Stop after parts 4 to 7 (batches 1 to 4, 23 commits) for the owner to
+  read a sample. Adjust the prompt if needed, then run the rest.
+- Project rules for the run:
+  - Give an ETA for each batch in NZ time (NZDT), with minutes left and
+    minutes elapsed.
+  - Record each batch's time, RAM, CPU and swap in
+    `<repo>/.workspaces/timings/timings.csv` (sampler
+    in the same folder).
+  - Send a push notification when each batch finishes, and when the
+    whole run finishes.
+
+### 3.7 Agent count and cost
+
+- **Reviewers:** 89 agents.
+- **Optional re-check agents:** one per blocker or major finding that is
+  PLAUSIBLE, to confirm or drop it. Guess: 10 to 25.
+- **Re-review agents after fixes:** one per amended commit (section
+  3.10, step 7). Unknown until triage; guess 10 to 30.
+- **Total:** about 110 to 145 agents.
+- **Tokens per reviewer (estimate):**
+  - fresh input: about 100k to 200k (diff, RFC, design sections,
+    surrounding code)
+  - cached re-reads across turns: about 1M to 2M
+  - output with thinking: about 20k to 50k
+- **Prices (Claude Opus 5.5, API list price):** input $4 / 1M; cache
+  writes $5 / 1M; cache reads $0.20 / 1M; output $20 / 1M.
+- **Cost per reviewer (estimate):**
+  - floor, at the low end with no cache writes: about $1.00
+    (100k × $4 + 1M × $0.20 + 20k × $20)
+  - with fresh input written to cache at $5: about $1.10 to $2.40
+- **Totals (estimate):**
+  - 89 reviewers: about $100 to $215
+  - with re-checks, re-reviews and margin: **about $150 to $350**
+- **Risk:** a reviewer that reads `LirCodeGen.zig` whole (about 500k
+  tokens) costs several dollars more and may run out of context. The
+  prompt forbids it (section 3.2, item 10). Parts 8 to 14 change that
+  file most.
+- On a subscription plan this is usage, not a bill. It is a large
+  share of a usage window: spread the batches over more than one window.
+- **Time (estimate):** 30 waves of 10 to 20 minutes each, waiting at
+  the end of each part: **about 5 to 10 hours** of wall time.
+  - Dropping the per-part wait (start the next part's reviewers as
+    slots free) cuts it to about 4 to 8 hours. The plan keeps the wait:
+    it gives a clean stop point after every part.
+
+### 3.8 Decisions
+
+#### 3.8.1 Does each reviewer build its commit?
+
+- **Option 1: no; the testing plan builds every commit.**
+  - What: reviewers read and reason. "Builds alone" comes from the
+    testing plan's per-commit record (testing-plan.md, "Every commit,
+    every check").
+  - Cost: a reviewer can miss a build break the code reading misses,
+    until the testing plan runs.
+  - Benefit: no 89 builds, no RAM or disk spikes (the arm32 build has
+    run out of memory before), and the testing plan does the builds
+    once anyway.
+- **Option 2: each reviewer runs `zig build` at its commit.**
+  - What: 89 builds, 4 at a time.
+  - Cost: hours of CPU, about 4× the RAM of one build, the shared Zig
+    cache filling the disk; duplicates the testing plan.
+  - Benefit: each finding file states build status by itself.
+- **Recommendation: option 1.**
+
+#### 3.8.2 Batch size
+
+- **Option 1: 4 at a time.**
+  - What: 4 reviewers in flight.
+  - Cost: about 5 to 10 hours total.
+  - Benefit: easy to watch; leaves room for other work on the machine.
+- **Option 2: 8 at a time.**
+  - What: 8 in flight.
+  - Cost: faster usage-window burn; more worktrees on disk at once.
+  - Benefit: about half the wall time.
+- **Recommendation: option 1.**
+
+### 3.9 Triage
+
+1. **Collect.** Read every file in `reviews/commits/` into
+   `reviews/triage.md`, one row per finding:
+   ID, #, part, severity, verdict, place, at the tip.
+2. **Deduplicate.**
+   - Same root cause at the same place in later commits: keep the
+     earliest commit that introduced it, list the others under it.
+   - Same root cause at different places: one entry, every place
+     listed.
+3. **Re-check.** Each blocker or major that is PLAUSIBLE gets one fresh
+   re-check agent (section 3.7), which returns CONFIRMED or DROPPED.
+4. **Rank.** Blockers, then majors, then minors, then nits.
+5. **Owner decides.** One finding at a time, in plain chat, never
+   multiple choice. Each gets: fix, no fix (with a reason), or
+   question. No fix is applied before its OK.
+   - An approved fix is then written and staged, and its diff shown to
+     the owner. It is committed only after the owner has reviewed that
+     diff (section 3.10, step 2).
+6. **Extra review rules.** Every finding is also checked against
+   section 7 before it goes to the owner.
+
+### 3.10 How fixes flow back into the stack
+
+Renumbered from the first version: old step 1 is now 2, old 2 is 4,
+old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
+
+1. **Before any restack: protect the other refs that point into the
+   stack.** `--update-refs` moves every local branch that points at a
+   rewritten commit, not only the 20 stack branches.
+   - `backup/p15-before-commits` (at `160d3be284`): turn it into a tag.
+     It is local only; no remote change.
+     1. `git tag --no-sign backup/p15-before-commits 160d3be284`.
+        `tag.gpgsign` is `true` here, so a plain `git tag` stops for a
+        tag message; `--no-sign` makes a lightweight tag.
+     2. Check it exists: `git rev-parse
+        refs/tags/backup/p15-before-commits` prints `160d3be284...`.
+     3. Only then `git branch -D backup/p15-before-commits`. This also
+        deletes the branch's reflog.
+     - For a moment the name is both a branch and a tag; git warns
+       about an ambiguous name if it is used then. Don't use it then.
+   - The `review/*` copies are tags, not branches (section 4.7, step 2),
+     so a restack can't move them.
+   - Check: `git for-each-ref refs/heads` shows no branch other than
+     the 20 stack branches at a commit in `7a684b27af..arm32/glue`.
+2. **Make each fixup on the stack tip.**
+   - Every fixup is made on `arm32/glue`, in
+     `<repo>/.workspaces/arm32-p21-glue`.
+   - Write and stage the fix, then show the staged diff
+     (`git diff --cached`) to the owner, one fix or one batch at a time.
+   - Only after the owner's OK on that diff:
+     `git commit -S --fixup=<sha of the bad commit>`.
+   - No commit is made before the owner has reviewed it.
+   - Not on the part's own branch: a fixup there is not in the tip's
+     range, so the rebase drops it and that branch forks off the stack.
+     A scratch-repo test confirmed this.
+   - A fix to a later part's code that the bad commit enabled goes in
+     the later part only if the bad commit is right on its own.
+3. **Free the stack branches.** For each of the 19 worktrees in section
+   1.5 other than `arm32-p21-glue`:
+   - check it is clean: `git -C <worktree> status --porcelain` prints
+     nothing. If not, stop and ask the owner.
+   - detach it: `git -C <worktree> switch --detach`.
+   - `--update-refs` skips a branch checked out in another worktree, so
+     this step is required.
+4. **Restack once per batch of approved fixes.**
+   - Record two tips, in `reviews/restack-<n>-tips.txt`:
+     - **pre-fixup tip:** `arm32/glue` before the first fixup of this
+       batch. Used for the range-diff and the 89-entry SHA map (step 5).
+     - **post-fixup tip:** `arm32/glue` after the last fixup, just before
+       the rebase. Used for the tree check below.
+   - Record the 89 old SHAs: `git rev-list --reverse
+     7a684b27af..<pre-fixup tip> > reviews/restack-<n>-old-shas.txt`.
+   - In `<repo>/.workspaces/arm32-p21-glue`, run
+     `git rebase --autosquash --update-refs 7a684b27af`. Git 2.56 runs
+     `--autosquash` without `-i`.
+   - **On a conflict.** Expect them in `src/backend/dev/LirCodeGen.zig`,
+     which parts 8 to 14 change heavily. At the stop, HEAD is the commit
+     before the one being applied.
+     - **Rule:** resolve a conflict only if it replays the fix (or the
+       original commit) into changed context. If resolving needs new
+       logic, `git rebase --abort` and bring the case to the owner (for
+       example, split the fix across the commits that need it).
+     - Never resolve by dropping a later commit's change.
+     - **Check, after `git add` and before `git rebase --continue`:**
+       - replaying a normal commit: `git diff --cached REBASE_HEAD`
+         shows only the fix's lines (none if this commit wasn't fixed).
+       - applying a fixup: REBASE_HEAD is the fixup commit itself, so
+         compare with the commit it fixes instead:
+         `git diff --cached <old sha of the target>`, the SHA taken from
+         `restack-<n>-old-shas.txt`. It shows only the fix's lines.
+   - **Tree check, after the rebase:**
+     `git diff <post-fixup tip> arm32/glue` prints nothing. The restack
+     must not change the final code; it only moves the fixes into their
+     commits.
+5. **Record what changed.**
+   - Range-diff:
+     `git range-diff 7a684b27af..<pre-fixup tip> 7a684b27af..arm32/glue
+     > <repo>/.workspaces/notes/incremental-plan/reviews/restack-<n>-range-diff.txt`.
+   - Range-diff rule: every `!` entry is either a fixed commit or a
+     context-only change (the same change applied to moved lines). Any
+     other `!`, for example a conflict resolution, counts as an amended
+     commit and gets its own fresh reviewer in step 7.
+   - SHA map: old SHA (from the pre-fixup tip) and new SHA for all 89
+     commits, matched by position and subject, in
+     `<repo>/.workspaces/notes/incremental-plan/reviews/restack-<n>-sha-map.tsv`.
+     Findings stay keyed by the old SHA; the map links them.
+6. **Check the rewritten commits.**
+   - Signing: `commit.gpgsign` is already `true`.
+     `git log --format='%h %G?' 7a684b27af..arm32/glue` shows `G` for
+     all.
+   - Messages keep the fork's rule: no Co-Authored-By or Claude-Session
+     line.
+   - Internal-label scan (section 3.3, item 8) on every fixup diff.
+   - Before tidy: `git add -N` any new file a fixup added, or tidy
+     skips it unchecked.
+   - On each rewritten commit: a build plus the fast tests (the fast
+     check list in the README's "How each PR is made", step 4), and the
+     snapshot tests at each commit that changes output. Not the full
+     every-commit run: that runs on the collapsed branch, section 5.2,
+     step 7.
+   - For these builds (and the test runs in section 5.2): check `df`
+     before and after, give an ETA in NZDT with minutes left and
+     elapsed, record timings, and send a push notification when each
+     finishes.
+7. **Re-review each amended commit.** One fresh reviewer per commit the
+   fixups changed, and per other `!` entry in the range-diff (step 5),
+   with the same brief (section 3.2), plus the old
+   commit's findings file and its range-diff entry. Findings go to
+   `reviews/commits/<##>-<new short sha>.md`.
+8. **Force-push**, only after steps 5 to 7 pass:
+   `git push --force-with-lease --atomic origin arm32/encoder
+   arm32/elf32-objects arm32/codegen arm32/aapcs32 arm32/driver-plumbing
+   arm32/wide64 arm32/unary-and-float-ops arm32/wide128
+   arm32/hashing-and-entry-points arm32/collections arm32/turn-on
+   arm32/targets arm32/run-shim arm32/host-runtime arm32/simd
+   arm32/switch lir/known-tag-jump-scratch arm32/docs arm32/frame-align
+   arm32/glue`. **Needs the owner's OK.** Stack 32's PRs then show the
+   new commits.
+9. **Reattach the worktrees** from step 3: `git -C <worktree> switch
+   <its branch>`.
+
+## 4. Ultrareviews on copies
+
+### 4.1 Facts (from the Claude Code docs, read 2026-12-09)
+
+- Started only by the user: `/code-review ultra <PR#>`, or with no
+  argument on the current branch. Claude can't start one.
+- **Free runs: 3 per account, one time, never refreshed.** After those,
+  each run bills as usage credits, typically **$5 to $25**, and needs
+  usage credits turned on.
+  - The README (section "Ultrareviews") says the account had 3, and
+    that parts 1 and 3 each had a run. That leaves 1, though the README
+    says 2. So: **likely 1 or 2 free runs left; the launch dialog shows
+    the real number.**
+- A run counts once its cloud session starts, even if stopped or failed.
+  The size check runs before any review work.
+- **Diff limit: 500 changed files and 8,000 changed lines by default.**
+  A larger diff is refused before it runs.
+- Takes about 5 to 15 minutes. Findings arrive in the session.
+- **PR mode** (`/code-review ultra <PR#>`):
+  - needs the PR on github.com
+  - accepts a pasted PR URL, which must point to the repository of the
+    current directory
+  - the cloud clones the PR; nothing is uploaded from this machine
+  - the GitHub account connected to Claude needs read access; `/web-setup`
+    connects the GitHub CLI login to the Claude account
+  - posts nothing unless chosen (`--no-post` is the default)
+  - the launch dialog shows the scope and the free runs left; the docs
+    promise a file and line count only for branch reviews
+- **Branch mode** (`/code-review ultra <base>`):
+  - reviews the current branch against `<base>` (a branch, tag or
+    commit id)
+  - uploads a bundle of the repository, limit 100 MB; larger ones fall
+    back to the current branch only, then to a squashed snapshot
+  - this repository's pack is 527 MB, so a bundle won't fit
+  - the docs say a too-large repository is pointed to PR mode
+
+### 4.2 What "merging the copies" means
+
+- The stack is linear: each part's branch contains every part below it.
+- So a review PR over parts a to b needs no merge at all:
+  - base: the copy of the top of the group below (or the stack base)
+  - head: the copy of part b's branch
+  - its diff is exactly parts a to b
+- Literally merging the copies of parts a to b into one branch would be
+  a chain of fast-forwards that ends at part b's head: the same commit.
+  It adds nothing.
+- The copies are only new names for the same commits. They create no new
+  commits, so every SHA an ultrareview names is the real commit's SHA
+  (until a restack; then the SHA map in section 3.10, step 5 applies).
+
+### 4.3 Grouping rule (any N)
+
+1. Units: the 20 parts in order, with fix PR 33 kept with part 20.
+2. Every group is a run of neighbouring units.
+3. Hard limit: each group's **GitHub** line count (git's default diff)
+   stays under 7,500, a margin under the 8,000 limit. Files stay under
+   500.
+4. Part 11 alone is 8,011 GitHub lines, so it can't be one group's
+   whole content. Groups split it after its first commit, `809e4359ec`
+   (#35). Measured:
+   - parts 10 + #35: 2,574 GitHub lines
+   - #36 to the end of part 13: 4,294
+5. Inside the limit, make the largest group as small as possible
+   (computed for every N; table 4.5), then move a cut by one part if it
+   keeps a theme whole without raising the largest group much.
+6. Theme cuts kept when possible: after part 7 (C ABI done), after part
+   13 (driver done), after part 17 (host runtime done).
+
+### 4.4 The groups for N = 7
+
+| PR | Parts | Commits | Lines | GitHub | Files |
+|---|---|---|---|---|---|
+| R1 | 4–5 | #1–12 (12) | 4,444 | 4,444 | 18 |
+| R2 | 6–7 | #13–23 (11) | 3,114 | 3,114 | 23 |
+| R3 | 8–9 | #24–32 (9) | 4,132 | 4,192 | 5 |
+| R4 | 10, 11 (first) | #33–35 (3) | 2,314 | 2,574 | 1 |
+| R5 | 11 (rest), 12–13 | #36–41 (6) | 4,206 | 4,294 | 5 |
+| R6 | 14–17 | #42–60 (19) | 3,537 | 3,537 | 60 |
+| R7 | 18–20, 21, 22, fix | #61–89 (29) | 4,707 | 4,709 | 71 |
+
+Themes:
+
+- R1: machine code and object files (encoder, assembler oracle, ELF32).
+- R2: the code generator and the AAPCS32 C ABI.
+- R3: the driver's basic helpers and 64-bit integer arithmetic.
+- R4: unary operations, conversions, floats, and the core of 128-bit
+  values.
+- R5: 128-bit multiply, division, shifts and conversions; hashing; entry
+  points; collections.
+- R6: turning arm32 on, targets and platforms, the LLVM run shim, the
+  host runtime.
+- R7: NEON SIMD, in-process evaluation, the known-tag-jump fix, docs,
+  16-aligned frames, glue.
+
+Bases and heads (all `review/*` names are tags locally and branches on
+the fork, section 4.7):
+
+- R1: base `review/base` (`7a684b27af`), head `review/arm32/elf32-objects`
+- R2: base `review/arm32/elf32-objects`, head `review/arm32/aapcs32`
+- R3: base `review/arm32/aapcs32`, head `review/arm32/wide64`
+- R4: base `review/arm32/wide64`, head `review/arm32/wide128-1`
+  (`809e4359ec`)
+- R5: base `review/arm32/wide128-1`, head `review/arm32/collections`
+- R6: base `review/arm32/collections`, head `review/arm32/host-runtime`
+- R7: base `review/arm32/host-runtime`, head `review/arm32/glue`
+
+R4 ends in the middle of part 11. Its head is not a part's head, so an
+R4 finding can be fixed or changed by #36 or #37. Recheck every R4
+finding at part 11's tip (`arm32/wide128`) before it goes to triage.
+
+### 4.5 Other N (allowed: N = 5 and up)
+
+Largest group for each N (real lines). "Allowed" means every group is
+under 7,500 GitHub lines (rule 4.3.3).
+
+| N | Largest | Allowed | Groups (parts) |
+|---|---|---|---|
+| 1–3 | none | no | can't cover the stack |
+| 4 | 7,502 | no | 4–7, 8–11a, 11b–14, 15–22 |
+| 5 | 6,502 | yes | 4, 5–7, 8–11a, 11b–14, 15–22 |
+| 6 | 5,166 | yes | 4–5, 6–8, 9–11a, 11b–13, 14–17, 18–22 |
+| 7 | 4,707 | yes | table 4.4 |
+| 8 | 4,172 | yes | 4, 5–6, 7–8, 9–11a, 11b–12, 13–15, 16–18, 19–22 |
+
+- "11a" is part 11's first commit (#35); "11b" is its other two.
+- N = 4's first group is 7,502 GitHub lines: over this plan's 7,500
+  limit, and only 498 under the 8,000 refusal. Not allowed.
+- With N = 1 to 4, cover part of the stack only, using table 4.4's
+  groups. This plan's order (its own reasoning, not the README's list):
+  1. R2 (parts 6–7): the C ABI. Mistakes pass Roc-only tests and break
+     only when Roc and C call each other.
+  2. R7 (parts 18–22): NEON encodings, frame realignment and glue
+     layout, where the tests are thinnest.
+  3. R5 (rest of 11, 12–13): 128-bit arithmetic and collections, the
+     subtlest word-by-word code.
+
+### 4.6 Decisions
+
+#### 4.6.1 How many runs
+
+- **Option 1: the free runs only (likely 1 or 2).**
+  - What: run R2, then R7 if a second run is left.
+  - Cost: these get no ultrareview:
+    - parts 4, 5, 8 to 10
+    - #35 (part 11's first commit, "11a")
+    - the rest of part 11, parts 12 to 17, unless a run is left for R5
+    They rely on the per-commit review.
+  - Benefit: free.
+- **Option 2: N = 5, free runs plus paid.**
+  - What: table 4.5's N = 5 groups.
+  - Cost: 3 or 4 paid runs, about $15 to $100; groups of up to 6,500
+    lines get a thinner look per line.
+  - Benefit: the whole stack is covered.
+- **Option 3: N = 7, free runs plus paid.**
+  - What: table 4.4.
+  - Cost: 5 or 6 paid runs, about $25 to $150.
+  - Benefit: whole stack, groups of at most 4,707 lines, coherent
+    themes.
+- **Recommendation: option 3 if usage credits can be turned on;
+  otherwise option 1.** The per-commit review already covers every
+  commit, so option 1 is not a gap in coverage, only in depth. Where the
+  free runs go relative to the upstream collapse: decision 5.3.
+
+#### 4.6.2 PR mode or branch mode
+
+- **Option 1: PR mode on fork review PRs.**
+  - What: push the copies to InvisOn/roc and open N draft PRs, each with
+    the bases in 4.4. Run `/code-review ultra` with the PR's full URL.
+  - Cost: pushes and PRs on the fork (**needs the owner's OK**); cleanup
+    afterwards.
+  - Benefit: no upload limit; the documented path for a large
+    repository.
+- **Option 2: branch mode, no PRs.**
+  - What: check out a copy locally and run
+    `/code-review ultra <base sha>`.
+  - Cost: the 527 MB repository is over the 100 MB bundle limit. The
+    fallback (current branch only, then a squashed snapshot) may lose
+    the base, so the review may cover the wrong diff or be refused.
+  - Benefit: nothing on GitHub.
+- **Recommendation: option 1.**
+
+#### 4.6.3 Copy every branch, or only the group tops
+
+- **Option 1: copy all 20 branches plus the 2 extra refs locally; push
+  only what the PRs need.**
+  - What: 22 local `review/*` tags (20 branches, `review/base`, and R4's
+    head `review/arm32/wide128-1`); push only the bases and heads of the
+    chosen groups:
+    - N = 7: 8 refs (`review/base` and the 7 heads)
+    - R2 and R7 only: 4 refs (`review/arm32/elf32-objects`,
+      `review/arm32/aapcs32`, `review/arm32/host-runtime`,
+      `review/arm32/glue`)
+    - N = 5: 6 refs (`review/base`, `review/arm32/encoder`,
+      `review/arm32/aapcs32`, `review/arm32/wide128-1`,
+      `review/arm32/turn-on`, `review/arm32/glue`)
+  - Cost: 22 local tags.
+  - Benefit: every part has a named copy for mapping; few refs on
+    GitHub.
+- **Option 2: push all 22.**
+  - What: every copy on the fork.
+  - Cost: 22 remote refs to delete later.
+  - Benefit: any regrouping later needs no new push.
+- **Recommendation: option 1.**
+
+#### 4.6.4 Why copies at all
+
+- **Option 1: copies (`review/*`), as tags locally and branches on the
+  fork.**
+  - What: the review PRs use the copies as bases and heads.
+  - Cost: 22 local tags and 8 fork branches to make and delete.
+  - Benefit:
+    - the copies pin the reviewed SHAs: a force-push of the real
+      branches after a restack doesn't change what a review PR shows
+    - the real fork PRs and stack 32 are never touched
+    - findings stay mappable to the exact reviewed code
+- **Option 2: review PRs on the real branches.**
+  - What: open the N PRs with the real part branches as bases and heads.
+  - Cost: a force-push to a real branch (section 3.10, step 8) changes
+    the review PR under a running or finished review; findings no
+    longer match the code shown.
+  - Benefit: nothing to copy or clean up.
+- **Recommendation: option 1.**
+
+#### 4.6.5 `gh repo set-default InvisOn/roc`
+
+- Today no default is set, and `gh` in this checkout resolves to the
+  upstream remote, roc-lang/roc.
+- The setting is stored in the shared `.git/config`, so it changes `gh`
+  in every worktree of this repository, not only one.
+- **Option 1: set it for the ultrareview runs, then put it back.**
+  - What: `gh repo set-default InvisOn/roc` before step 4.7.6;
+    `gh repo set-default --unset` in cleanup (4.9).
+  - Cost: while set, every `gh` command in every worktree targets the
+    fork; a `gh pr` command meant for upstream goes to the fork instead.
+    **Needs the owner's OK.**
+  - Benefit: the PR lookup can't land on upstream by mistake.
+- **Option 2: don't set it; rely on the full PR URL.**
+  - What: always pass `https://github.com/InvisOn/roc/pull/<n>`.
+  - Cost: if `/code-review ultra` checks the URL against `gh`'s
+    resolved repository ("must point to the repository in your current
+    directory"), it may refuse; then fall back to option 1.
+  - Benefit: no shared config change.
+- **Recommendation: option 2 first.** The launch dialog shows the PR it
+  will review before anything is spent; if it refuses or names the
+  wrong PR, cancel and use option 1.
+
+### 4.7 Steps
+
+1. **Freeze.** The ultrareviews run on the stack as it stands. Don't
+   restack (section 3.10) between making the copies and the last run.
+2. **Make the local copies, as tags.** Tags, so a restack's
+   `--update-refs` can't move them (section 3.10, step 1).
+   - `tag.gpgsign` is `true` here, so every tag uses `--no-sign` (a
+     plain `git tag` stops for a message).
+   - `git tag --no-sign review/base 7a684b27af`
+   - `git tag --no-sign review/<branch> <branch>` for each of the 20
+     branches (for example `review/arm32/encoder`,
+     `review/lir/known-tag-jump-scratch`)
+   - `git tag --no-sign review/arm32/wide128-1 809e4359ec`
+   - Check: `git rev-parse review/<b>^{commit}` equals `<b>` for every
+     branch.
+3. **Push the copies the PRs need, as branches.** For each base and head
+   of the chosen groups (section 4.6.3: 8 refs for N = 7, 4 for R2 and
+   R7, 6 for N = 5):
+   `git push origin refs/tags/review/<b>^{commit}:refs/heads/review/<b>`.
+   **Needs the owner's OK.**
+   - Never `git push --tags`: it would push every local tag.
+4. **Open the N draft review PRs** on InvisOn/roc, one per chosen group,
+   with the bases and heads pushed in step 3 (4.4 for N = 7).
+   **Needs the owner's OK.**
+   - Title: `review: parts <a>–<b> (do not merge)`.
+   - Body: the parts, the commit range, "made for one ultrareview, will
+     be closed and deleted", and no `@` mention.
+   - Don't add them to stack 32.
+   - The fork has no CI (billing lock), so no CI runs start.
+5. **Before the first run** (each step once):
+   - The owner runs `/web-setup`, if the GitHub CLI login isn't yet
+     connected to the Claude account. It links the owner's GitHub
+     account to the Claude account. **Needs the owner's OK.**
+   - Decide on `gh repo set-default` (decision 4.6.5).
+6. **Owner runs** `/code-review ultra https://github.com/InvisOn/roc/pull/<n>`
+   per review PR, from `<repo>`. Always the full URL,
+   never a bare number. Leave `--no-post` (the default). Runs can go in
+   parallel.
+   - Before confirming, check the launch dialog:
+     - it names the right PR number and title
+     - the free runs left and the cost
+     - if it shows a line count, that it matches table 4.4 (the docs
+       promise a count only for branch reviews)
+   - Posting findings to a review PR **needs the owner's OK**, and is
+     not needed: findings come back in the session.
+7. **Save each run's findings** to
+   `<repo>/.workspaces/notes/incremental-plan/reviews/ultra/R<k>.md`,
+   as returned.
+8. **Map each finding to its commit** (4.8) and add it to
+   `reviews/triage.md` with ID `U<k>-<n>`. Apply section 7 in triage.
+   R4 findings are rechecked at part 11's tip first (section 4.4).
+9. **Clean up** (4.9).
+
+Step 5 is new; steps 5 to 8 of the first version are now 6 to 9.
+
+### 4.8 Mapping findings back to the real part and commit
+
+- An ultrareview names `file:line` at the review PR's head.
+- The head is a real part's commit (4.2), so:
+  - `git blame <base>..<head> -L <line>,<line> -- <file>` gives the
+    commit in the group's range that last wrote the line. A line marked
+    as from the boundary (`^`) predates the group: note it as context
+    and map it to an earlier group.
+  - The line's last writer may not be the commit that introduced the
+    bug. Follow it with `git log -L <line>,<line>:<file> <base>..<head>`
+    to the commit that introduced it.
+  - Deleted lines or a missing check:
+    `git log -S<text> <base>..<head> -- <file>` finds the commit.
+- The commit's # gives its part (table 1.4).
+- After a restack, translate with the SHA map (section 3.10, step 5).
+- A finding that matches a per-commit finding is merged into it, keeping
+  both IDs.
+- Fixes then follow section 3.10.
+
+### 4.9 Cleanup
+
+All of these **need the owner's OK**:
+
+1. Close the N review PRs without merging.
+2. Delete the pushed copies on the fork:
+   `git push origin --delete review/base review/...`.
+3. If decision 4.6.5 set it: `gh repo set-default --unset`, so `gh`
+   resolves as before in every worktree.
+
+Local only, no OK needed beyond the plan:
+
+4. Delete the local copies: `git tag -d` on each `review/*` tag.
+   (The `backup/p15-before-commits` tag from section 3.10 stays.)
+5. Check nothing named `review/` is left:
+   `git ls-remote origin 'refs/heads/review/*'` and `git tag --list
+   'review/*'` both print nothing.
+
+## 5. Order, the testing plan and the upstream collapse
+
+### 5.1 Options
+
+- **Option 1: per-commit reviews first, then ultrareviews, then the
+  testing plan.**
+  - What: run section 3, fix and restack, then section 4 on the fixed
+    stack, then testing-plan.md once.
+  - Cost: slowest; the ultrareviews wait for triage and fixes.
+  - Benefit: the paid runs see a cleaner diff and spend their depth on
+    what the cheap pass missed; the testing plan runs once on the final
+    commits.
+- **Option 2: both reviews in parallel, then fix, then the testing
+  plan.**
+  - What: make the copies and start the ultrareviews while section 3
+    runs. Freeze the stack until both are done; triage together.
+  - Cost: the ultrareviews spend depth on bugs the per-commit pass would
+    have found; more duplicates to merge.
+  - Benefit: one triage round and one restack; fastest to a fixed stack.
+- **Option 3: testing plan first, then reviews.**
+  - What: run testing-plan.md now, then section 3 and 4.
+  - Cost: every review fix rewrites commits, so the every-commit,
+    every-machine run has to happen again; the Pi runs twice.
+  - Benefit: reviewers get real per-commit build and test results.
+- **Option 4: section 3 and the desktop part of the testing plan in
+  parallel, then ultrareviews, then the full testing plan.**
+  - What: the per-commit review runs while the desktop and qemu run
+    every check on every current commit (no Pi). Both feed one triage.
+    Fix, restack, then ultrareview the fixed stack, then run the full
+    testing plan, Pis included, once.
+  - Cost: the full desktop and qemu pass runs twice: once before the
+    fixes, and once on the collapsed branch (5.2, step 7). After each
+    restack only a build and the fast tests run on the rewritten commits
+    (section 3.10, step 6). The machine is loaded while reviewers run.
+  - Benefit: "builds and passes alone" gets a real answer during triage
+    (decision 3.8.1); the paid runs see the fixed stack; the Pi run
+    happens once.
+
+### 5.2 Recommendation: option 4
+
+1. Section 3 (per-commit reviews) and testing-plan.md's desktop and qemu
+   every-commit run, at the same time. No Pi.
+2. One triage over both (section 3.9). Owner decides each finding.
+3. Fix and restack (section 3.10). Force-push **needs the owner's OK**.
+4. Once the owner approves decision 5.3: edit the README's
+   "Ultrareviews" section, steps 7 and 8 of "How each PR is made", and
+   add a progress entry, so they say where the free ultrareviews go.
+   The edit is shown to the owner before it is committed.
+5. Section 4 on the fixed stack: copies, review PRs, ultrareviews.
+   Pushes, PRs, `/web-setup` and `gh repo set-default` **need the
+   owner's OK**.
+6. Triage the ultrareview findings, fix and restack again if needed.
+7. The collapse onto upstream `main` (README, "How each PR is made",
+   step 7), then the full testing plan on the collapsed branch, every
+   machine. The Pis only with the owner's OK. See 5.4.
+8. Cleanup (section 4.9), **needs the owner's OK**.
+
+Steps 4 and up were renumbered from the first version to add step 4.
+
+Why not option 2: the ultrareviews cost real money after the free runs,
+and the per-commit pass is cheap per bug. Spending a paid run on a bug
+a $2 reviewer would have found is the waste the README warns about
+("a run spent on a PR that still changes is mostly wasted").
+
+### 5.3 Decision: where the free runs go
+
+The README (steps 7 and 8 of "How each PR is made", the 2026-11-22
+change under "Ultrareviews", and the 2026-11-22 progress entry) puts
+"both ultrareviews left" on the final collapsed branch. That branch is
+the whole stack: about 24,448 lines (histogram) and 48,808 (GitHub),
+far over the 8,000-line limit. It can't be ultrareviewed whole.
+
+- **Option 1: free runs on this plan's review PRs, before the
+  collapse.**
+  - What: spend the free runs (and any paid ones) on R2, R7, ... as in
+    decision 4.6.1.
+  - Cost: the collapse rewrites every SHA; the reviewed commits are
+    not byte-for-byte the ones upstream sees. Needs a check that the
+    collapse changed no code (5.4).
+  - Benefit: each run sees a diff it can take; findings are fixed
+    while the stack is still easy to change.
+- **Option 2: free runs after the collapse, on slices of the collapsed
+  branch.**
+  - What: after the collapse, make review PRs over ranges of the
+    collapsed branch (the same grouping) and run them there.
+  - Cost: the collapse itself still needs its own review PRs and
+    pushes; any finding means rewriting the collapsed branch and
+    rerunning its checks; findings come late, just before upstream.
+  - Benefit: the reviewed SHAs are exactly the ones upstream gets.
+- **Option 3: keep the README as written.**
+  - What: one run on the whole collapsed branch.
+  - Cost: refused for size (48,808 lines); the run may still count.
+  - Benefit: none.
+- **Recommendation: option 1.** If the owner agrees, this plan
+  overrides the README's use of the free runs, and the README gets a
+  matching edit (5.2, step 4).
+
+### 5.4 Where this plan sits relative to the collapse
+
+- This plan runs on the fork stack, **before** the collapse (README,
+  "How each PR is made", step 7).
+- The collapse rewrites every SHA. So after it:
+  - Run `git range-diff 7a684b27af..arm32/glue <upstream main>..<collapsed
+    branch>` and record it under `reviews/`. It must show every commit
+    with no code change (only the base moves). Any code change, from a
+    conflict or from new upstream code, gets its own per-commit review
+    (section 3) before upstream.
+  - Extend the SHA map (section 3.10, step 5) to the collapsed SHAs.
+- **The full testing plan, Pis included, runs once, on the collapsed
+  branch** (5.2, step 7), because that is the code upstream gets. The
+  desktop pass in 5.2, step 1 runs on the fork stack only to feed
+  triage.
+  - If the owner wants the Pi run before the collapse instead, it is
+    valid only if the range-diff above shows the collapse changed no
+    code.
+
+## 6. Facts not verified
+
+1. **How many free ultrareviews are left.** The owner thinks 7. The docs
+   say 3 per account, one time. The README's own counts leave 1 (it says
+   2). Only the launch dialog knows.
+2. **How PR mode counts lines.** The docs say a too-large PR is refused
+   with its file and line counts, but not whether they are GitHub's
+   counts (git's default diff) or a smarter diff. This plan assumes
+   GitHub's, the stricter one. If it uses a histogram-like diff, part 11
+   need not be split.
+3. **That PR mode reviews against the PR's own base branch**, not the
+   repository's default branch. Expected from "reviews the pull
+   request", but not stated in the docs.
+4. **That the launch dialog shows a PR's line count.** The docs promise
+   it only for branch reviews.
+5. **Branch mode on this repository.** The 100 MB bundle limit and the
+   fallbacks are documented; what they do to a review of a commit range
+   is not.
+6. **`gh stack view 32`.** Not readable here; the order comes from the
+   PRs' bases. Stack 32 may still list PRs differently.
+7. **Cost and time per reviewer** (section 3.7) are estimates, not
+   measurements. Measure the first batch and update them.
+8. **Whether `--update-refs` skips branches checked out in other
+   worktrees** in git 2.56 exactly as expected. Section 3.10, step 3
+   detaches them, so either way they move.
+
+## 7. Extra review rules
+
+- **Status: empty.** The owner will supply these rules later.
+- Every per-commit reviewer (section 3.3, item 10) and every triage of
+  per-commit and ultrareview findings (section 3.9, step 6; section
+  4.7, step 8) applies every rule listed here.
+- Until rules are added, this section adds nothing to a review.
+
+Rules:
+
+- (none yet)
