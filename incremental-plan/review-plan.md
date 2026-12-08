@@ -7,7 +7,10 @@
 - **Two reviews:**
   1. One fresh subagent per commit (section 3).
   2. Ultrareviews on copies of the branches (section 4).
-- **Order, the testing plan and the upstream collapse:** section 5.
+- **Reviewers never fix; fixers never review.** Fixes are written by
+  separate fixer subagents (section 3.11).
+- **Order (decided 2026-12-09):** reviews and their fixes first, the
+  testing after; the upstream collapse in between. Section 5.
 - **Extra review rules from the owner:** section 7. Every reviewer and
   every ultrareview triage applies them.
 - **Paths:** `<repo>` is the main checkout of the fork. Every path is
@@ -132,8 +135,9 @@ Notes:
 - `arm32-p20-split` holds `arm32/docs-ci-trial`, which is off the stack,
   and has 4 uncommitted changes. A restack doesn't touch it.
 - Detached worktrees at stack commits (`arm32-collections-2`,
-  `arm32-p14-probe`, `arm32-p18-split`, `arm32-p19-split`) don't move in
-  a restack.
+  `arm32-p14-probe`, `arm32-p18-split`, `arm32-p19-split`, and
+  `relative-oracle/upstream` at `a1b932e888`) are harmless: a detached
+  worktree doesn't move in a restack.
 
 ## 2. Inputs every reviewer can use
 
@@ -284,8 +288,8 @@ Given in the prompt:
 4. **Builds and passes alone.** Every name the commit uses exists at
    this commit, every test it adds is wired, and nothing waits on a
    later commit. The reviewer argues this from the code. It does not
-   build (decision 3.8.1). The testing plan's per-commit record is the
-   proof.
+   build (decision 3.8.1). The testing plan's per-commit record, made
+   after all fixes (5.2, step 7), is the proof.
 5. **Test coverage.** Is each new path exercised? Name the untested
    path and the test that would catch it.
 6. **Project rules.**
@@ -384,9 +388,16 @@ One file per commit (section 3.5). Its content:
 - **Reviewers:** 89 agents.
 - **Optional re-check agents:** one per blocker or major finding that is
   PLAUSIBLE, to confirm or drop it. Guess: 10 to 25.
+- **Fixer agents:** one per commit's batch of approved findings
+  (section 3.11).
+  - Assumption: the 89 reviews return about 150 to 300 findings; after
+    dedup, re-checks and the owner's decisions, about 1 in 4 is approved
+    for a fix, spread over about 25 to 50 commits.
+  - Plus about 5 to 15 for approved ultrareview findings (section 4).
+  - Guess: 30 to 65 fixers.
 - **Re-review agents after fixes:** one per amended commit (section
-  3.10, step 7). Unknown until triage; guess 10 to 30.
-- **Total:** about 110 to 145 agents.
+  3.10, step 7), so about as many as fixed commits. Guess: 30 to 65.
+- **Total:** about 160 to 245 agents.
 - **Tokens per reviewer (estimate):**
   - fresh input: about 100k to 200k (diff, RFC, design sections,
     surrounding code)
@@ -398,9 +409,16 @@ One file per commit (section 3.5). Its content:
   - floor, at the low end with no cache writes: about $1.00
     (100k × $4 + 1M × $0.20 + 20k × $20)
   - with fresh input written to cache at $5: about $1.10 to $2.40
+- **Cost per fixer (estimate):** about $1.50 to $3.00: like a reviewer,
+  plus more output (the fix) and the checks it runs.
 - **Totals (estimate):**
   - 89 reviewers: about $100 to $215
-  - with re-checks, re-reviews and margin: **about $150 to $350**
+  - 10 to 25 re-checks: about $15 to $60
+  - 30 to 65 fixers: about $45 to $195
+  - 30 to 65 re-reviewers: about $35 to $155
+  - all, with margin: **about $200 to $650**
+- The fixer and re-reviewer counts are the least certain part. Update
+  them after triage, when the number of approved findings is known.
 - **Risk:** a reviewer that reads `LirCodeGen.zig` whole (about 500k
   tokens) costs several dollars more and may run out of context. The
   prompt forbids it (section 3.2, item 10). Parts 8 to 14 change that
@@ -421,8 +439,10 @@ One file per commit (section 3.5). Its content:
   - What: reviewers read and reason. "Builds alone" comes from the
     testing plan's per-commit record (testing-plan.md, "Every commit,
     every check").
-  - Cost: a reviewer can miss a build break the code reading misses,
-    until the testing plan runs.
+  - Cost: a build break the code reading misses shows up only in the
+    testing plan, which runs after all fixes (5.2, step 7). Until then
+    the only builds are the post-restack guard on rewritten commits
+    (section 3.10, step 6).
   - Benefit: no 89 builds, no RAM or disk spikes (the arm32 build has
     run out of memory before), and the testing plan does the builds
     once anyway.
@@ -461,16 +481,14 @@ One file per commit (section 3.5). Its content:
 5. **Owner decides.** One finding at a time, in plain chat, never
    multiple choice. Each gets: fix, no fix (with a reason), or
    question. No fix is applied before its OK.
-   - An approved fix is then written and staged, and its diff shown to
-     the owner. It is committed only after the owner has reviewed that
-     diff (section 3.10, step 2).
+   - An approved fix is written and staged by a fresh fixer subagent
+     (section 3.11), never by the reviewer that found it. The owner
+     code-reviews the staged diff; it is committed only after the
+     owner's OK (section 3.10, step 2).
 6. **Extra review rules.** Every finding is also checked against
    section 7 before it goes to the owner.
 
 ### 3.10 How fixes flow back into the stack
-
-Renumbered from the first version: old step 1 is now 2, old 2 is 4,
-old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
 
 1. **Before any restack: protect the other refs that point into the
    stack.** `--update-refs` moves every local branch that points at a
@@ -493,11 +511,14 @@ old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
 2. **Make each fixup on the stack tip.**
    - Every fixup is made on `arm32/glue`, in
      `<repo>/.workspaces/arm32-p21-glue`.
-   - Write and stage the fix, then show the staged diff
-     (`git diff --cached`) to the owner, one fix or one batch at a time.
+   - A fresh fixer subagent (section 3.11) writes and stages the fix and
+     returns the staged diff and the checks it ran. It doesn't commit.
+   - The owner code-reviews the staged diff (`git diff --cached`), one
+     commit's batch at a time.
    - Only after the owner's OK on that diff:
      `git commit -S --fixup=<sha of the bad commit>`.
    - No commit is made before the owner has reviewed it.
+   - Fixers run one at a time on the tip worktree (decision 3.11.3).
    - Not on the part's own branch: a fixup there is not in the tip's
      range, so the rebase drops it and that branch forks off the stack.
      A scratch-repo test confirmed this.
@@ -508,8 +529,8 @@ old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
    - check it is clean: `git -C <worktree> status --porcelain` prints
      nothing. If not, stop and ask the owner.
    - detach it: `git -C <worktree> switch --detach`.
-   - `--update-refs` skips a branch checked out in another worktree, so
-     this step is required.
+   - `--update-refs` skips a branch checked out in another worktree
+     (verified on git 2.56.0), so this step is required.
 4. **Restack once per batch of approved fixes.**
    - Record two tips, in `reviews/restack-<n>-tips.txt`:
      - **pre-fixup tip:** `arm32/glue` before the first fixup of this
@@ -561,8 +582,9 @@ old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
    - Internal-label scan (section 3.3, item 8) on every fixup diff.
    - Before tidy: `git add -N` any new file a fixup added, or tidy
      skips it unchecked.
-   - On each rewritten commit: a build plus the fast tests (the fast
-     check list in the README's "How each PR is made", step 4), and the
+   - The quick guard, on each rewritten commit: a build plus the fast
+     tests (the fast check list in the README's "How each PR is made",
+     step 4), and the
      snapshot tests at each commit that changes output. Not the full
      every-commit run: that runs on the collapsed branch, section 5.2,
      step 7.
@@ -573,7 +595,9 @@ old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
 7. **Re-review each amended commit.** One fresh reviewer per commit the
    fixups changed, and per other `!` entry in the range-diff (step 5),
    with the same brief (section 3.2), plus the old
-   commit's findings file and its range-diff entry. Findings go to
+   commit's findings file and its range-diff entry. The re-reviewer is a
+   new agent: never the fixer of that commit, never its original
+   reviewer. Findings go to
    `reviews/commits/<##>-<new short sha>.md`.
 8. **Force-push**, only after steps 5 to 7 pass:
    `git push --force-with-lease --atomic origin arm32/encoder
@@ -587,12 +611,80 @@ old 3 to 5 are now 6, old 6 is 8. Steps 1, 3, 5, 7 and 9 are new.
 9. **Reattach the worktrees** from step 3: `git -C <worktree> switch
    <its branch>`.
 
+### 3.11 Fixers
+
+#### 3.11.1 Role
+
+- One fresh fixer subagent per commit's batch of approved findings
+  (one per finding if the owner wants them apart).
+- A fixer writes and stages a fix. It never reviews: it doesn't judge
+  whether the finding is right (the owner already decided) or whether
+  its own fix is good (the owner and a re-reviewer do).
+- A reviewer never writes a fix.
+- The same applies to approved ultrareview findings (section 4.8).
+
+#### 3.11.2 What a fixer gets, and returns
+
+Gets:
+
+1. The approved findings, with their IDs, places, failure scenarios and
+   the owner's decision notes.
+2. The bad commit: SHA, message, diff, and its part's RFC (section 2.1).
+3. The stack tip worktree, `<repo>/.workspaces/arm32-p21-glue`, on
+   `arm32/glue`, clean.
+4. The rules:
+   - `<repo>/AGENTS.md` in full, and the design.md sections for the part
+     (section 2.2)
+   - section 7, "Extra review rules"
+   - the internal-label scan (section 3.3, item 8) on its own diff
+   - `git add -N` on any new file before tidy
+5. The instruction: make the change on top of `arm32/glue`, stage it
+   with `git add`, and **don't commit**. Change only what the findings
+   need. Don't touch other commits' code.
+
+Returns:
+
+- the staged diff (`git diff --cached`)
+- the checks it ran and their results: format check on changed files,
+  the label scan, tidy with `git add -N`, and a build plus the narrowest
+  test that covers the fix (one build at a time on the machine)
+- anything it could not fix, and why
+
+Then the owner code-reviews the staged diff (section 3.10, step 2).
+
+#### 3.11.3 Decision: how fixers share the tip
+
+- **Option 1: one fixer at a time on the tip worktree.**
+  - What: each fixer works in `<repo>/.workspaces/arm32-p21-glue`. The
+    next one starts after the owner's OK and the commit of the previous
+    fix (or after it is unstaged on a "no").
+  - Cost: serial; the owner waits for each fixer (about 10 to 30
+    minutes) before the next diff is ready.
+  - Benefit: one build cache, so builds are incremental; no patch
+    carry-over; each staged diff is exactly what gets committed; fits
+    the owner's one-by-one review.
+- **Option 2: each fixer in its own worktree, detached at the tip, with
+  the patch carried over.**
+  - What: `git worktree add --detach <repo>/.workspaces/fix-c<##>
+    arm32/glue`; the fixer stages there and returns
+    `git diff --cached > fix-c<##>.patch`. After the owner's OK, the
+    patch is applied on the tip with `git apply --index --3way` and
+    committed.
+  - Cost: a separate `.zig-cache` and build per worktree (disk, RAM,
+    time); patches touching the same file (often `LirCodeGen.zig`) can
+    conflict when carried over, and a reapplied patch must be checked
+    against the reviewed one.
+  - Benefit: fixers run ahead of the owner's review, in parallel.
+- **Recommendation: option 1.** The owner reviews one diff at a time
+  anyway, and the shared build cache keeps each fixer's build short.
+
 ## 4. Ultrareviews on copies
 
 ### 4.1 Facts (from the Claude Code docs, read 2026-12-09)
 
 - Started only by the user: `/code-review ultra <PR#>`, or with no
-  argument on the current branch. Claude can't start one.
+  argument on the current branch. The owner starts each run; the docs say
+  Claude doesn't start one on its own.
 - **Free runs: 3 per account, one time, never refreshed.** After those,
   each run bills as usage credits, typically **$5 to $25**, and needs
   usage credits turned on.
@@ -927,8 +1019,6 @@ under 7,500 GitHub lines (rule 4.3.3).
    R4 findings are rechecked at part 11's tip first (section 4.4).
 9. **Clean up** (4.9).
 
-Step 5 is new; steps 5 to 8 of the first version are now 6 to 9.
-
 ### 4.8 Mapping findings back to the real part and commit
 
 - An ultrareview names `file:line` at the review PR's head.
@@ -946,7 +1036,7 @@ Step 5 is new; steps 5 to 8 of the first version are now 6 to 9.
 - After a restack, translate with the SHA map (section 3.10, step 5).
 - A finding that matches a per-commit finding is merged into it, keeping
   both IDs.
-- Fixes then follow section 3.10.
+- Fixes then follow section 3.11 (a fresh fixer) and section 3.10.
 
 ### 4.9 Cleanup
 
@@ -954,7 +1044,12 @@ All of these **need the owner's OK**:
 
 1. Close the N review PRs without merging.
 2. Delete the pushed copies on the fork:
-   `git push origin --delete review/base review/...`.
+   `git push origin --delete refs/heads/review/<b> ...`, with the full
+   name of every pushed copy. For the chosen N = 5:
+   `git push origin --delete refs/heads/review/base
+   refs/heads/review/arm32/encoder refs/heads/review/arm32/aapcs32
+   refs/heads/review/arm32/wide128-1 refs/heads/review/arm32/turn-on
+   refs/heads/review/arm32/glue`.
 3. If decision 4.6.5 set it: `gh repo set-default --unset`, so `gh`
    resolves as before in every worktree.
 
@@ -970,8 +1065,8 @@ Local only, no OK needed beyond the plan:
 
 ### 5.1 Options
 
-- **Option 1: per-commit reviews first, then ultrareviews, then the
-  testing plan.**
+- **Option 1: per-commit reviews and fixes first, then ultrareviews and
+  their fixes, then the testing plan.**
   - What: run section 3, fix and restack, then section 4 on the fixed
     stack, then testing-plan.md once.
   - Cost: slowest; the ultrareviews wait for triage and fixes.
@@ -994,41 +1089,42 @@ Local only, no OK needed beyond the plan:
   parallel, then ultrareviews, then the full testing plan.**
   - What: the per-commit review runs while the desktop and qemu run
     every check on every current commit (no Pi). Both feed one triage.
-    Fix, restack, then ultrareview the fixed stack, then run the full
-    testing plan, Pis included, once.
-  - Cost: the full desktop and qemu pass runs twice: once before the
-    fixes, and once on the collapsed branch (5.2, step 7). After each
-    restack only a build and the fast tests run on the rewritten commits
-    (section 3.10, step 6). The machine is loaded while reviewers run.
-  - Benefit: "builds and passes alone" gets a real answer during triage
-    (decision 3.8.1); the paid runs see the fixed stack; the Pi run
-    happens once.
+  - Cost: an extra desktop and qemu pass on commits the fixes then
+    rewrite; the machine is loaded while reviewers run.
+  - Benefit: "builds and passes alone" gets a real answer during triage.
+- **Decided 2026-12-09 by the owner: option 1.** The reviews and their
+  fixes come first, the testing after; they don't run at the same time.
+  Section 5.2 lists the steps.
 
-### 5.2 Recommendation: option 4
+### 5.2 Steps (decided: option 1)
 
-1. Section 3 (per-commit reviews) and testing-plan.md's desktop and qemu
-   every-commit run, at the same time. No Pi.
-2. One triage over both (section 3.9). Owner decides each finding.
-3. Fix and restack (section 3.10). Force-push **needs the owner's OK**.
-4. Once the owner approves decision 5.3: edit the README's
-   "Ultrareviews" section, steps 7 and 8 of "How each PR is made", and
-   add a progress entry, so they say where the free ultrareviews go.
-   The edit is shown to the owner before it is committed.
-5. Section 4 on the fixed stack: copies, review PRs, ultrareviews.
-   Pushes, PRs, `/web-setup` and `gh repo set-default` **need the
-   owner's OK**.
-6. Triage the ultrareview findings, fix and restack again if needed.
-7. The collapse onto upstream `main` (README, "How each PR is made",
-   step 7), then the full testing plan on the collapsed branch, every
-   machine. The Pis only with the owner's OK. See 5.4.
-8. Cleanup (section 4.9), **needs the owner's OK**.
+1. **Per-commit reviews** (section 3.1 to 3.8).
+2. **Triage with the owner** (section 3.9).
+3. **Fixes:** fresh fixers (section 3.11), the owner's review of each
+   staged diff, fixup commits, restack, the quick guard and the
+   re-reviews (section 3.10). Force-push **needs the owner's OK**.
+4. **Ultrareviews on the fixed stack** (section 4, groups Q1 to Q5 in
+   4.4.1), then their triage and fixes, the same way as steps 2 and 3.
+   Pushes, PRs, `/web-setup`, usage credits and `gh repo set-default`
+   **need the owner's OK**. This is still review, so it comes before
+   testing.
+5. **README edit, if still needed:** decision 5.3 is settled, so edit
+   the README's "Ultrareviews" section and steps 7 and 8 of "How each
+   PR is made", and add a progress entry, so they say where the free
+   ultrareviews went. The edit is shown to the owner before it is
+   committed.
+6. **The collapse** onto upstream `main` (README, "How each PR is made",
+   step 7), with the range-diff check in 5.4.
+7. **The full testing plan** on the collapsed branch: desktop and qemu
+   first, then the Pis with the owner's OK. Timings, `df`, NZDT ETAs and
+   push notifications as in section 3.10, step 6.
+8. **Cleanup** (section 4.9), **needs the owner's OK**.
 
-Steps 4 and up were renumbered from the first version to add step 4.
-
-Why not option 2: the ultrareviews cost real money after the free runs,
-and the per-commit pass is cheap per bug. Spending a paid run on a bug
-a $2 reviewer would have found is the waste the README warns about
-("a run spent on a PR that still changes is mostly wasted").
+Why the ultrareviews come after the per-commit fixes: they cost real
+money after the free runs, and the per-commit pass is cheap per bug.
+Spending a paid run on a bug a $2 reviewer would have found is the waste
+the README warns about ("a run spent on a PR that still changes is
+mostly wasted").
 
 ### 5.3 Decision: where the free runs go
 
@@ -1061,7 +1157,7 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
   - Benefit: none.
 - **Recommendation: option 1.** The owner's choice of N = 5 review PRs
   (4.6.1) follows it: this plan overrides the README's use of the free
-  runs, and the README gets a matching edit (5.2, step 4).
+  runs, and the README gets a matching edit (5.2, step 5).
 
 ### 5.4 Where this plan sits relative to the collapse
 
@@ -1075,9 +1171,9 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
     (section 3) before upstream.
   - Extend the SHA map (section 3.10, step 5) to the collapsed SHAs.
 - **The full testing plan, Pis included, runs once, on the collapsed
-  branch** (5.2, step 7), because that is the code upstream gets. The
-  desktop pass in 5.2, step 1 runs on the fork stack only to feed
-  triage.
+  branch** (5.2, step 7), because that is the code upstream gets. Before
+  it, the only builds are the quick guard after each restack (section
+  3.10, step 6).
   - If the owner wants the Pi run before the collapse instead, it is
     valid only if the range-diff above shows the collapse changed no
     code.
@@ -1104,9 +1200,6 @@ far over the 8,000-line limit. It can't be ultrareviewed whole.
    PRs' bases. Stack 32 may still list PRs differently.
 7. **Cost and time per reviewer** (section 3.7) are estimates, not
    measurements. Measure the first batch and update them.
-8. **Whether `--update-refs` skips branches checked out in other
-   worktrees** in git 2.56 exactly as expected. Section 3.10, step 3
-   detaches them, so either way they move.
 
 ## 7. Extra review rules
 
