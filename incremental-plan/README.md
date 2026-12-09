@@ -2,7 +2,7 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Now: the review plan** ([review-plan.md](review-plan.md)): one fresh reviewer per commit, then fixes, then 5 ultrareviews; all decisions made 2026-12-09, waiting for the owner's go. The testing plan ([testing-plan.md](testing-plan.md)) follows.
+> **▶ Now: the review plan, step 1** ([review-plan.md](review-plan.md)): per-commit reviews. Parts 4 to 7 (commits 1 to 23) reviewed 2026-12-09; stopped for the owner to read a sample before commits 24 to 89. The testing plan ([testing-plan.md](testing-plan.md)) follows.
 > - **Limitations:** what arm32 can't do yet, in [limitations.md](limitations.md).
 > - **Done:** parts 1 to 22. Part 21 (16-aligned arm32 frames) is fork PR 35
 >   (`arm32/frame-align`, head `0ef20ecc76`). Part 22 (the glue) is fork PR 36
