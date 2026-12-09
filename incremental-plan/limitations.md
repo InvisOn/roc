@@ -16,6 +16,8 @@ Each item says what the limit is, why, and where it is written down.
    - Integer division and 64-bit-integer-to-float conversion call
      compiler-rt's `__aeabi_*` routines.
    - Written down: `design.md`, "arm32 Code Generation"; part 15 RFC.
+   - Lowering it for the Pi 1, Zero and Zero W (ARMv6, VFPv2, no NEON) is
+     scoped in [rfcs/armv6-floor-scope.md](rfcs/armv6-floor-scope.md).
 2. **No `v1` twin of the floor**, unlike x64 and arm64. Left out in
    part 15.
 3. **Linux only, hard-float only, little-endian only.** The targets are
