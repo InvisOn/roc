@@ -22177,7 +22177,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Compile all procedures first, before generating any calls.
         /// This ensures all call targets are known before we need to patch calls.
-        pub fn compileAllProcSpecs(self: *Self, proc_specs: []const LirProcSpec) Allocator.Error!void {
+        pub fn compileAllProcSpecs(self: *Self, proc_specs: []const LirProcSpec) GenerateError!void {
             self.assertImageOpen();
             for (proc_specs, 0..) |proc, i| {
                 const proc_id: lir.LIR.LirProcSpecId = @fromBackingInt(@intCast(i));
@@ -22226,7 +22226,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         pub fn compileStaticDataRcHelpers(
             self: *Self,
             helpers: []const RcHelperKey,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             self.assertImageOpen();
             for (helpers) |helper_key| {
                 if (self.layout_store.rcHelperPlan(helper_key) == .noop) {
@@ -34051,6 +34051,24 @@ test "an arm32 entrypoint wrapper whose call would not reach its procedure retur
         const proc = try arm32WrapperAfter(&cg, &store, (32 << 20) - 1024);
         _ = try cg.generateEntrypointWrapper("reaches", proc, &.{}, .u32);
     }
+}
+
+test "an arm32 image compiles its procedures and static-data helpers through the image entry points" {
+    // Generating arm32 code can return CodeTooLarge (`GenerateError`), so
+    // the image-wide entry points pass it on.
+    const allocator = std.testing.allocator;
+    var store = LirStore.init(allocator);
+    defer store.deinit();
+    var layout_store = try layout.Store.init(allocator, .u32);
+    defer layout_store.deinit();
+    const proc = try addLiteralProc(&store, .{ .i64_literal = .{ .value = 7, .layout_idx = .u32 } }, .u32);
+    var cg = try Arm32CodeGen.init(allocator, &store, &layout_store, .{}, .default);
+    defer cg.deinit();
+    cg.generation_mode = .object_file;
+    try cg.compileAllProcSpecs(store.getProcSpecs());
+    try cg.compileStaticDataRcHelpers(&.{});
+    const entry = cg.proc_registry.get(@backingInt(proc)).?;
+    try std.testing.expect(entry.code_end > entry.code_start.get().?);
 }
 
 test "arm32 entry points save arguments from registers, the stack or both" {
