@@ -9563,13 +9563,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     builder.assertArgWidths(@tagName(function), function.paramWidths());
                     try self.spillAllVectorLocals();
                     switch (self.generation_mode) {
-                        // Only an arm32 host has these functions at addresses
-                        // arm32 code can call, and no arm32 host runs code
-                        // in its own process yet.
-                        .native_execution => base.invariant(
-                            "LIR/codegen invariant violated: arm32 native execution has no address for {t}",
-                            .{function},
-                        ),
+                        // Native execution runs on an arm32 host, whose own
+                        // compiler-rt has them.
+                        .native_execution => try builder.call(builtins.native_runtime_libcalls.resolve(@tagName(function)) orelse
+                            base.invariant("LIR/codegen invariant violated: this arm32 host binds no address for {t}", .{function})),
                         .shim_execution, .object_file => try builder.callRelocatable(try self.codegen.symbols.intern(self.allocator, @tagName(function), .shared), &self.codegen),
                     }
                     self.last_call_return_offset = builder.return_offset.?;
@@ -19505,7 +19502,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         },
                         .scalar => {
                             const sa = ls.layoutSizeAlign(layout_val);
-                            if (sa.size == roc_str_size) {
+                            if (layout_val.getScalar().tag == .vector) {
+                                // A SIMD vector is 16 bytes but no integer:
+                                // copy its bytes wherever it lives.
+                                try self.copyStackToPtr(loc, saved_ptr_reg, sa.size);
+                            } else if (sa.size == roc_str_size) {
                                 // Str: roc_str_size-byte RocStr struct
                                 try self.copyStackToPtr(loc, saved_ptr_reg, roc_str_size);
                             } else if (sa.size == 16) {
@@ -24044,11 +24045,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             on_miss: CFStmtId,
             end_patch: usize,
         };
+        /// A string match's source: its bytes and length in registers for the
+        /// whole match, and the stack slot of its RocStr, from which a capture
+        /// reads the rest of the shape only when it needs it.
         const StrMatchSourceRegs = struct {
             bytes: GeneralReg,
             len: GeneralReg,
-            is_small: GeneralReg,
-            allocation: GeneralReg,
+            offset: i32,
         };
         const StrMatchSetState = struct {
             owner: CFStmtId,
@@ -24852,7 +24855,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     const source = try self.emitStrMatchSourceRegs(state.source);
                     // The arm's miss jumps follow the end jumps of the arms before it.
                     try self.generateStrMatchWithSource(arm, source);
-                    self.freeGenerals(.{ source.allocation, source.is_small, source.len, source.bytes });
+                    self.freeGenerals(.{ source.len, source.bytes });
                     try work.append(wa, .{ .str_match_set_after_arm = state_index });
                     try work.append(wa, .{ .node = arm.on_match });
                 },
@@ -24919,8 +24922,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         fn generateStrMatch(self: *Self, source_local: LocalId, str_match: anytype) Allocator.Error!void {
             const source = try self.emitStrMatchSourceRegs(source_local);
-            defer self.codegen.freeGeneral(source.allocation);
-            defer self.codegen.freeGeneral(source.is_small);
             defer self.codegen.freeGeneral(source.len);
             defer self.codegen.freeGeneral(source.bytes);
 
@@ -24951,11 +24952,10 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const regs = StrMatchSourceRegs{
                 .bytes = try self.allocTempGeneral(),
                 .len = try self.allocTempGeneral(),
-                .is_small = try self.allocTempGeneral(),
-                .allocation = try self.allocTempGeneral(),
+                .offset = source_offset,
             };
 
-            try self.emitLoadStrSourceShape(source_offset, regs.bytes, regs.len, regs.is_small, regs.allocation);
+            try self.emitLoadStrSourceBytesAndLen(source_offset, regs.bytes, regs.len);
             return regs;
         }
 
@@ -25003,7 +25003,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
                 if (is_final_tail_capture) {
                     if (capture_offsets[step_i]) |capture_offset| {
-                        try self.emitStoreStrCapture(capture_offset, source.bytes, source.allocation, source.is_small, capture_start_reg, source.len);
+                        try self.emitStoreStrCapture(capture_offset, source, capture_start_reg, source.len);
                     }
                     try self.emitMovRegReg(widths.word_width, cursor_reg, source.len);
                     continue;
@@ -25012,7 +25012,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 if (delimiter.len > builtins.delimiter.max_inline_len) {
                     // The search is an ordinary C call. Preserve the source
                     // shape and original capture cursor across its clobbers.
-                    const live = [_]GeneralReg{ source.bytes, source.len, source.is_small, source.allocation, capture_start_reg };
+                    const live = [_]GeneralReg{ source.bytes, source.len, capture_start_reg };
                     const spill = self.codegen.allocStackSlot(live.len * target_ptr_size);
                     for (live, 0..) |reg, i| try self.emitStore(widths.word_width, frame_ptr, spill + @as(i32, @intCast(i * target_ptr_size)), reg);
                     const needle = try self.allocTempGeneral();
@@ -25042,7 +25042,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 } else try self.emitFindDelimiter(source.bytes, source.len, cursor_reg, delimiter, miss_patches);
 
                 if (capture_offsets[step_i]) |capture_offset| {
-                    try self.emitStoreStrCapture(capture_offset, source.bytes, source.allocation, source.is_small, capture_start_reg, cursor_reg);
+                    try self.emitStoreStrCapture(capture_offset, source, capture_start_reg, cursor_reg);
                 }
 
                 if (delimiter.len > 0) {
@@ -25067,51 +25067,60 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             };
         }
 
-        fn emitLoadStrSourceShape(
+        /// Load the bytes pointer and length of the RocStr at `source_offset`:
+        /// a small string's bytes are in its own slot.
+        fn emitLoadStrSourceBytesAndLen(
             self: *Self,
             source_offset: i32,
             bytes_reg: GeneralReg,
             len_reg: GeneralReg,
-            source_is_small_reg: GeneralReg,
-            source_alloc_reg: GeneralReg,
         ) Allocator.Error!void {
-            const tmp_reg = try self.allocTempGeneral();
-            defer self.codegen.freeGeneral(tmp_reg);
-
             try self.emitLoad(widths.word_width, len_reg, frame_ptr, source_offset + str_len_offset);
-            try self.emitLoadImm(widths.word_width, tmp_reg, str_small_bit);
-            try self.codegen.emitAnd(widths.word_width, tmp_reg, tmp_reg, len_reg);
-            try self.emitCmpImm(widths.word_width, tmp_reg, 0);
-            const small_patch = try self.codegen.emitCondJump(condCode(.not_equal));
+            const heap_patch = try self.emitJumpIfStrSourceHeap(source_offset);
 
-            try self.emitLoad(widths.word_width, bytes_reg, frame_ptr, source_offset + str_bytes_offset);
-            try self.emitLoadImm(widths.word_width, source_is_small_reg, 0);
-            try self.emitLoad(widths.word_width, source_alloc_reg, frame_ptr, source_offset + str_capacity_offset);
-            try self.emitLoadImm(widths.word_width, tmp_reg, seamless_slice_tag);
-            try self.codegen.emitAnd(widths.word_width, tmp_reg, tmp_reg, source_alloc_reg);
-            try self.emitCmpImm(widths.word_width, tmp_reg, 0);
-            const already_slice_patch = try self.codegen.emitCondJump(condCode(.not_equal));
-            try self.emitMovRegReg(widths.word_width, source_alloc_reg, bytes_reg);
-            try self.emitLoadImm(widths.word_width, tmp_reg, seamless_slice_tag);
-            try self.codegen.emitOr(widths.word_width, source_alloc_reg, source_alloc_reg, tmp_reg);
-            const alloc_done_patch = try self.codegen.emitJump();
-            const already_slice_offset = self.codegen.currentOffset();
-            try self.codegen.patchJump(already_slice_patch, already_slice_offset);
-            const alloc_done_offset = self.codegen.currentOffset();
-            try self.codegen.patchJump(alloc_done_patch, alloc_done_offset);
-            const shape_done_patch = try self.codegen.emitJump();
-
-            const small_offset = self.codegen.currentOffset();
-            try self.codegen.patchJump(small_patch, small_offset);
             try self.emitLeaStack(bytes_reg, source_offset);
-            try self.emitLoadImm(widths.word_width, source_is_small_reg, 1);
             try self.emitShiftImm(.shr, widths.word_width, len_reg, len_reg, str_flag_byte_shift);
+            const tmp_reg = try self.allocTempGeneral();
             try self.emitLoadImm(widths.word_width, tmp_reg, RocStr.small_str_len_mask);
             try self.codegen.emitAnd(widths.word_width, len_reg, len_reg, tmp_reg);
-            try self.emitLoadImm(widths.word_width, source_alloc_reg, 0);
+            self.codegen.freeGeneral(tmp_reg);
+            const done_patch = try self.codegen.emitJump();
 
-            const shape_done_offset = self.codegen.currentOffset();
-            try self.codegen.patchJump(shape_done_patch, shape_done_offset);
+            try self.codegen.patchJump(heap_patch, self.codegen.currentOffset());
+            try self.emitLoad(widths.word_width, bytes_reg, frame_ptr, source_offset + str_bytes_offset);
+
+            try self.codegen.patchJump(done_patch, self.codegen.currentOffset());
+        }
+
+        /// Test the small-string bit of the RocStr at `source_offset` and
+        /// return the patch of a jump taken when the string is on the heap.
+        fn emitJumpIfStrSourceHeap(self: *Self, source_offset: i32) Allocator.Error!usize {
+            const tmp_reg = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(tmp_reg);
+            const bit_reg = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(bit_reg);
+            try self.emitLoad(widths.word_width, tmp_reg, frame_ptr, source_offset + str_len_offset);
+            try self.emitLoadImm(widths.word_width, bit_reg, str_small_bit);
+            try self.codegen.emitAnd(widths.word_width, tmp_reg, tmp_reg, bit_reg);
+            try self.emitCmpImm(widths.word_width, tmp_reg, 0);
+            return self.codegen.emitCondJump(condCode(.equal));
+        }
+
+        /// Load the allocation a slice of the heap RocStr at `source_offset`
+        /// refers to: its capacity word when it is already a seamless slice,
+        /// otherwise its bytes pointer tagged as one.
+        fn emitLoadStrSourceAllocation(self: *Self, source_offset: i32, bytes_reg: GeneralReg, alloc_reg: GeneralReg) Allocator.Error!void {
+            const tmp_reg = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(tmp_reg);
+            try self.emitLoad(widths.word_width, alloc_reg, frame_ptr, source_offset + str_capacity_offset);
+            try self.emitLoadImm(widths.word_width, tmp_reg, seamless_slice_tag);
+            try self.codegen.emitAnd(widths.word_width, tmp_reg, tmp_reg, alloc_reg);
+            try self.emitCmpImm(widths.word_width, tmp_reg, 0);
+            const already_slice_patch = try self.codegen.emitCondJump(condCode(.not_equal));
+            try self.emitMovRegReg(widths.word_width, alloc_reg, bytes_reg);
+            try self.emitLoadImm(widths.word_width, tmp_reg, seamless_slice_tag);
+            try self.codegen.emitOr(widths.word_width, alloc_reg, alloc_reg, tmp_reg);
+            try self.codegen.patchJump(already_slice_patch, self.codegen.currentOffset());
         }
 
         fn emitCheckBytesAvailable(
@@ -25245,9 +25254,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn emitStoreStrCapture(
             self: *Self,
             dest_offset: i32,
-            source_bytes_reg: GeneralReg,
-            source_alloc_reg: GeneralReg,
-            source_is_small_reg: GeneralReg,
+            source: StrMatchSourceRegs,
             start_reg: GeneralReg,
             end_reg: GeneralReg,
         ) Allocator.Error!void {
@@ -25257,39 +25264,42 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitMovRegReg(widths.word_width, capture_len_reg, end_reg);
             try self.codegen.emitSub(widths.word_width, capture_len_reg, capture_len_reg, start_reg);
 
-            try self.emitCmpImm(widths.word_width, source_is_small_reg, 0);
-            const heap_patch = try self.codegen.emitCondJump(condCode(.equal));
+            const heap_patch = try self.emitJumpIfStrSourceHeap(source.offset);
 
-            try self.emitStoreSmallStrCapture(dest_offset, source_bytes_reg, start_reg, capture_len_reg);
+            try self.emitStoreSmallStrCapture(dest_offset, source.bytes, start_reg, capture_len_reg);
             const done_patch = try self.codegen.emitJump();
 
             const heap_offset = self.codegen.currentOffset();
             try self.codegen.patchJump(heap_patch, heap_offset);
-            try self.emitStoreHeapStrCapture(dest_offset, source_bytes_reg, source_alloc_reg, start_reg, capture_len_reg);
+            const alloc_reg = try self.allocTempGeneral();
+            defer self.codegen.freeGeneral(alloc_reg);
+            try self.emitLoadStrSourceAllocation(source.offset, source.bytes, alloc_reg);
+            try self.emitStoreHeapStrCapture(dest_offset, source.bytes, alloc_reg, start_reg, capture_len_reg);
 
             const done_offset = self.codegen.currentOffset();
             try self.codegen.patchJump(done_patch, done_offset);
         }
 
+        /// Copy a capture of a small source into a small RocStr at
+        /// `dest_offset`. `remaining_reg` holds the capture's length and is
+        /// counted down to zero.
         fn emitStoreSmallStrCapture(
             self: *Self,
             dest_offset: i32,
             source_bytes_reg: GeneralReg,
             start_reg: GeneralReg,
-            capture_len_reg: GeneralReg,
+            remaining_reg: GeneralReg,
         ) Allocator.Error!void {
             try self.zeroStackArea(dest_offset, roc_str_size);
 
-            const src_cur_reg, const dst_cur_reg, const remaining_reg, const byte_reg = try self.allocTempGenerals(4);
+            const src_cur_reg, const dst_cur_reg, const byte_reg = try self.allocTempGenerals(3);
             defer self.codegen.freeGeneral(byte_reg);
-            defer self.codegen.freeGeneral(remaining_reg);
             defer self.codegen.freeGeneral(dst_cur_reg);
             defer self.codegen.freeGeneral(src_cur_reg);
 
             try self.emitMovRegReg(widths.word_width, src_cur_reg, source_bytes_reg);
             try self.codegen.emitAdd(widths.word_width, src_cur_reg, src_cur_reg, start_reg);
             try self.emitLeaStack(dst_cur_reg, dest_offset);
-            try self.emitMovRegReg(widths.word_width, remaining_reg, capture_len_reg);
 
             const loop_start = self.codegen.currentOffset();
             try self.emitCmpImm(widths.word_width, remaining_reg, 0);
@@ -25305,9 +25315,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const done_offset = self.codegen.currentOffset();
             try self.codegen.patchJump(done_patch, done_offset);
 
-            try self.emitMovRegReg(widths.word_width, byte_reg, capture_len_reg);
-            try self.emitAddUsizeImm(byte_reg, byte_reg, RocStr.small_str_flag);
-            try self.emitStoreW8(frame_ptr, dest_offset + str_flag_byte_offset, byte_reg);
+            // The length is how far the destination cursor moved. The
+            // destination is the subtraction's left operand: a two-operand
+            // ISA writes it before reading the right one.
+            try self.emitLeaStack(byte_reg, dest_offset);
+            try self.codegen.emitSub(widths.word_width, dst_cur_reg, dst_cur_reg, byte_reg);
+            try self.emitAddUsizeImm(dst_cur_reg, dst_cur_reg, RocStr.small_str_flag);
+            try self.emitStoreW8(frame_ptr, dest_offset + str_flag_byte_offset, dst_cur_reg);
         }
 
         fn emitStoreHeapStrCapture(
@@ -26757,7 +26771,12 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.assertImageFinished();
             const emit = &self.codegen.emit;
             emit.buf.clearAndFree(emit.allocator);
-            emit.relocs.clearAndFree(emit.allocator);
+            switch (isa) {
+                .x86_64, .aarch64 => emit.relocs.clearAndFree(emit.allocator),
+                // arm32's emitter keeps no relocation list of its own; its
+                // relocations are in `codegen.relocations`.
+                .arm32 => {},
+            }
             self.codegen.relocations.clearAndFree(self.codegen.allocator);
             self.codegen.symbols.deinit(self.codegen.allocator);
             self.codegen.symbols = .{};
@@ -27318,9 +27337,9 @@ pub const host_lir_codegen_target = RocTarget.detectNative();
 /// Asks `isa.host`, not `host_lir_codegen_target`: `detectNative` maps an
 /// unknown architecture (riscv64, powerpc64le, ...) to an x64 target and
 /// big-endian aarch64 to a little-endian one, neither of which this host can
-/// execute. 32-bit ARM builds intentionally report false for now. The long-term
-/// fix is for dev builds on those targets to route through LLVM rather than
-/// trying to instantiate a nonexistent fast native backend.
+/// execute. The long-term fix is for dev builds on those targets to route
+/// through LLVM rather than trying to instantiate a nonexistent fast native
+/// backend.
 pub const host_lir_codegen_available = host_isa != null;
 
 /// Host LirCodeGen for the target this compiler build runs on.
@@ -28515,6 +28534,17 @@ fn expectArm32Code(
     defer want.deinit();
     try build(&want);
     try std.testing.expectEqualSlices(u8, want.buf.items, cg.codegen.getCode());
+}
+
+test "the __aeabi functions arm32 code calls are the ones an arm32 host binds" {
+    const Function = LirCodeGen(.arm32_aapcs_vfp).AeabiFunction;
+    const names = builtins.native_runtime_libcalls.arm_eabi_routines;
+    try std.testing.expectEqual(names.len, @typeInfo(Function).@"enum".field_names.len);
+    inline for (@typeInfo(Function).@"enum".field_names) |field| {
+        for (names) |name| {
+            if (std.mem.eql(u8, name, field)) break;
+        } else return error.TestUnexpectedResult;
+    }
 }
 
 test "arm32 load, store, compare, shift and address helpers emit A32 code" {
