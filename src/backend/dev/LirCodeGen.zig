@@ -1674,12 +1674,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                 .arm32 => {},
                 .aarch64, .x86_64 => @compileError("emitArm32Prologue emits arm32's prologue"),
             }
-            var frame_builder = CodeGen.DeferredFrameBuilder.init();
-            frame_builder.setCalleeSavedMask(self.codegen.callee_saved_used);
-            frame_builder.setStackSize(locals);
-            frame_builder.setStackProbeRequired(stack_probe_required);
-            _ = try frame_builder.emitPrologue(&self.codegen.emit);
-            return frame_builder.actual_stack_alloc;
+            return self.codegen.emitPrologueWithAllocAndStackProbe(locals, stack_probe_required);
         }
 
         fn clearFunctionControlFlowState(self: *Self) void {
@@ -1699,7 +1694,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self: *Self,
             root_proc_id: lir.LIR.LirProcSpecId,
             result_layout: layout.Idx,
-        ) Allocator.Error!CodeResult {
+        ) GenerateError!CodeResult {
             self.assertImageOpen();
             // Clear any leftover state from compileAllProcSpecs
             self.clearLocalLocationsRetainingCapacity();
@@ -1998,7 +1993,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for low-level operations
-        fn generateLowLevel(self: *Self, ll: anytype) Allocator.Error!ValueLocation {
+        fn generateLowLevel(self: *Self, ll: anytype) GenerateError!ValueLocation {
             const args = self.store.getLocalSpan(ll.args);
 
             switch (ll.op) {
@@ -5349,7 +5344,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .vector_reg = .{ .reg = result, .kind = .u8x16 } };
         }
 
-        fn generateSimdConcatShift(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateSimdConcatShift(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             const kind = self.requireSimdKind(ll.ret_layout);
             std.debug.assert(kind == .u8x16);
             const lhs = try self.acquireVectorLocal(GuardedList.at(args, 0), .u8x16, 0);
@@ -6259,7 +6254,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitX86PackedBinary(.map_0f, 0xEB, dst, dst, narrowed_high);
         }
 
-        fn generateSimdRoundedShift(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+        fn generateSimdRoundedShift(self: *Self, args: anytype) GenerateError!ValueLocation {
             if (comptime isa == .arm32) return self.generateSimdRoundedShiftNeon(args);
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
@@ -6557,7 +6552,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.codegen.emitLoadStackV128(dst, product);
         }
 
-        fn generateSimdClmul(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateSimdClmul(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             if (comptime isa == .arm32) return self.generateSimdClmulNeon(ll, args);
             const lhs = try self.acquireVectorLocal(GuardedList.at(args, 0), .u64x2, 0);
             defer self.releaseAcquiredVector(lhs);
@@ -7642,7 +7637,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .vector_reg = .{ .reg = result, .kind = kind } };
         }
 
-        fn generateSimdRoundedShiftNeon(self: *Self, args: anytype) Allocator.Error!ValueLocation {
+        fn generateSimdRoundedShiftNeon(self: *Self, args: anytype) GenerateError!ValueLocation {
             const e = &self.codegen.emit;
             const vector_local = GuardedList.at(args, 0);
             const kind = self.requireSimdKind(self.localLayout(vector_local));
@@ -7702,7 +7697,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .stack = .{ .offset = slot, .size = .qword, .layout_idx = if (signed) .i64 else .u64 } };
         }
 
-        fn generateSimdClmulNeon(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateSimdClmulNeon(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             const e = &self.codegen.emit;
             const lhs = try self.acquireVectorLocal(GuardedList.at(args, 0), .u64x2, 0);
             defer self.releaseAcquiredVector(lhs);
@@ -8494,7 +8489,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             elem_size: u32,
             elem_layout_idx: layout.Idx,
             elem_layout_val: layout.Layout,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const elem_slot = self.codegen.allocStackSlot(@intCast(elem_size));
             const temp_reg = try self.allocTempGeneral();
             if (elem_size <= target_ptr_size) {
@@ -8597,7 +8592,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return .{ .immediate_i128 = .of(val) };
         }
 
-        fn generateStaticDataLiteral(self: *Self, id: lir.LIR.StaticDataId, target_layout: layout.Idx) Allocator.Error!ValueLocation {
+        fn generateStaticDataLiteral(self: *Self, id: lir.LIR.StaticDataId, target_layout: layout.Idx) GenerateError!ValueLocation {
             const runtime_layout = self.runtimeRepresentationLayoutIdx(target_layout);
             const size = self.getLayoutSize(runtime_layout);
             if (size == 0) return .{ .immediate_i64 = 0 };
@@ -8652,11 +8647,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             );
         }
 
-        fn bindAssignedLocal(self: *Self, local: LocalId, value_loc: ValueLocation) Allocator.Error!void {
+        fn bindAssignedLocal(self: *Self, local: LocalId, value_loc: ValueLocation) GenerateError!void {
             try self.bindLocal(local, value_loc);
         }
 
-        fn bindLocal(self: *Self, local: LocalId, value_loc: ValueLocation) Allocator.Error!void {
+        fn bindLocal(self: *Self, local: LocalId, value_loc: ValueLocation) GenerateError!void {
             const key = localKey(local);
             const local_layout = self.localLayout(local);
             if (self.local_locations.get(key)) |stable_loc| {
@@ -8686,7 +8681,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Canonicalize a NaN observed through `to_bits`: Roc code never sees
         /// a NaN's sign or payload.
-        fn emitNormalizeNanBitsInReg(self: *Self, bits_reg: GeneralReg, width: FloatWidth) Allocator.Error!void {
+        fn emitNormalizeNanBitsInReg(self: *Self, bits_reg: GeneralReg, width: FloatWidth) GenerateError!void {
             const masked_reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(masked_reg);
             const infinity_reg = try self.allocTempGeneral();
@@ -8725,7 +8720,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             stable_loc: ValueLocation,
             value_loc: ValueLocation,
             layout_idx: layout.Idx,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             const normalized = self.coerceImmediateToLayout(value_loc, layout_idx);
             if (std.meta.eql(normalized, stable_loc)) return;
 
@@ -8799,7 +8794,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             dest_offset: i32,
             loc: ValueLocation,
             signedness: std.builtin.Signedness,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             switch (loc) {
                 .immediate_i128 => |imm| {
                     const val = imm.get();
@@ -8881,7 +8876,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             };
         }
 
-        fn poisonUninitializedLocal(self: *Self, local: LocalId) Allocator.Error!void {
+        fn poisonUninitializedLocal(self: *Self, local: LocalId) GenerateError!void {
             const layout_idx = self.localLayout(local);
             const size = self.getLayoutSize(layout_idx);
             if (size == 0) return;
@@ -9052,7 +9047,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
-        fn generateRefOp(self: *Self, op: lir.RefOp, target_layout: layout.Idx) Allocator.Error!ValueLocation {
+        fn generateRefOp(self: *Self, op: lir.RefOp, target_layout: layout.Idx) GenerateError!ValueLocation {
             return switch (op.kind) {
                 .local => blk: {
                     const raw_loc = try self.emitValueLocal(op.source);
@@ -9121,7 +9116,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return if (CheckedArithmetic.uncheckedOp(op) != null) op else null;
         }
 
-        fn bindPendingScalarOverflowResult(self: *Self, result_reg: GeneralReg) Allocator.Error!void {
+        fn bindPendingScalarOverflowResult(self: *Self, result_reg: GeneralReg) GenerateError!void {
             if (self.pending_overflow_result_target) |result_target| {
                 try self.bindAssignedLocal(result_target, .{ .general_reg = result_reg });
             } else {
@@ -9152,7 +9147,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (widths.word_bits == 32) {
                 if (operand_layout == .u64 or operand_layout == .i64)
                     return self.generateWide64IntBinop(op, lhs_loc, rhs_loc, operand_layout);
@@ -9497,7 +9492,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             return switch (narrowEnum(IntBinOp, plainBinaryOp(op))) {
                 .num_plus, .num_minus, .num_times => self.generateWide64Arithmetic(op, lhs_loc, rhs_loc, operand_layout),
                 .num_div_by, .num_div_trunc_by, .num_rem_by, .num_mod_by => self.generateWide64DivRem(op, lhs_loc, rhs_loc, operand_layout),
@@ -9516,7 +9511,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const signed = operand_layout == .i64;
             const entry = CheckedArithmetic.classify(op) orelse base.invariant(
                 "LIR/codegen invariant violated: {t} is not an integer arithmetic op",
@@ -9571,7 +9566,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             overflow: Condition,
             operand_layout: layout.Idx,
             entry: CheckedArithmetic.FamilyEntry,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             switch (entry.mode) {
                 .crash_on_overflow => {
                     try self.emitCrashOnCond(overflow, checkedOverflowMessage(entry.op));
@@ -9677,7 +9672,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             switch (isa) {
                 .arm32 => {
                     const emit = &self.codegen.emit;
@@ -10019,7 +10014,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             result_reg: GeneralReg,
             operand_layout: layout.Idx,
             is_unsigned: bool,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             const message = checkedOverflowMessage(op);
 
             switch (operand_layout) {
@@ -10042,7 +10037,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Crash with `message` when the word in `result_reg` lies outside the
         /// range of an integer layout narrower than a word.
-        fn emitNarrowIntRangeCheck(self: *Self, result_reg: GeneralReg, operand_layout: layout.Idx, message: []const u8) Allocator.Error!void {
+        fn emitNarrowIntRangeCheck(self: *Self, result_reg: GeneralReg, operand_layout: layout.Idx, message: []const u8) GenerateError!void {
             const range = narrowIntRange(operand_layout);
             if (range.min) |min_value| {
                 try self.emitCmpRegImm64(widths.word_width, result_reg, min_value);
@@ -10072,7 +10067,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.emitCmpReg(width, reg, temp);
         }
 
-        fn emitCrashOnCond(self: *Self, cond: Condition, message: []const u8) Allocator.Error!void {
+        fn emitCrashOnCond(self: *Self, cond: Condition, message: []const u8) GenerateError!void {
             // The crash call saves every vector local and records it as
             // saved. Saving them before the branch makes that record true on
             // the path that continues too, as `captureStmtEnv` does for
@@ -10086,13 +10081,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.codegen.patchJump(done_patch, self.codegen.currentOffset());
         }
 
-        fn emitCheckedZeroDenominator(self: *Self, op: lir.LowLevel, rhs_reg: GeneralReg, operand_layout: layout.Idx) Allocator.Error!void {
+        fn emitCheckedZeroDenominator(self: *Self, op: lir.LowLevel, rhs_reg: GeneralReg, operand_layout: layout.Idx) GenerateError!void {
             const message = checkedZeroDenominatorMessage(op, operand_layout);
             try self.emitCmpImm(widths.word_width, rhs_reg, 0);
             try self.emitCrashOnCond(condCode(.equal), message);
         }
 
-        fn emitCheckedSignedMinDivOverflow(self: *Self, op: lir.LowLevel, lhs_reg: GeneralReg, rhs_reg: GeneralReg, operand_layout: layout.Idx) Allocator.Error!void {
+        fn emitCheckedSignedMinDivOverflow(self: *Self, op: lir.LowLevel, lhs_reg: GeneralReg, rhs_reg: GeneralReg, operand_layout: layout.Idx) GenerateError!void {
             const lowest = signedLowestI64(operand_layout) orelse return;
             try self.emitCmpRegImm64(widths.word_width, lhs_reg, lowest);
             const lhs_not_lowest = try self.emitJumpIfNotEqual();
@@ -10107,7 +10102,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             rhs_reg: GeneralReg,
             result_reg: GeneralReg,
             operand_layout: layout.Idx,
-        ) Allocator.Error!?usize {
+        ) GenerateError!?usize {
             const lowest = signedLowestI64(operand_layout) orelse return null;
             try self.emitCmpRegImm64(widths.word_width, lhs_reg, lowest);
             const lhs_not_lowest = try self.emitJumpIfNotEqual();
@@ -10129,7 +10124,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             rhs_reg: GeneralReg,
             operand_layout: layout.Idx,
             is_unsigned: bool,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             const message = checkedOverflowMessage(op);
             switch (operand_layout) {
                 .u8,
@@ -10323,7 +10318,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (widths.word_bits == 32) return self.generateWide128Binop(op, lhs_loc, rhs_loc, operand_layout);
 
             // For 128-bit operations, we work with the values as pairs of 64-bit words
@@ -10783,7 +10778,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate a checked integer conversion returning Ok(value) | Err(OutOfRange).
-        fn generateIntTryConversion(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateIntTryConversion(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             expectArgCount(ll.op, args, 1);
             const src_loc = try self.emitValueLocal(GuardedList.at(args, 0));
 
@@ -10884,7 +10879,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Generate code for typed `*_from_str` low-levels:
         /// Str -> Result(Num, [InvalidNumStr])
-        fn generateNumFromStr(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateNumFromStr(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             expectArgCount(ll.op, args, 1);
             const str_loc = try self.emitValueLocal(GuardedList.at(args, 0));
             const str_off = try self.ensureOnStack(str_loc, roc_str_size);
@@ -10938,7 +10933,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Generate code for the prefix-parse low-levels:
         /// Str | List(U8) -> { err : U8, rest : Str | List(U8), value : T }
         /// The builtin writes all three fields; `rest` is returned owned.
-        fn generateNumFromStrPrefix(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateNumFromStrPrefix(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             expectArgCount(ll.op, args, 1);
             const spec = numeric_conversion.getNumericPrefixParseSpec(ll.op) orelse
                 base.invariant("generateNumFromStrPrefix: expected prefix parse op, got {s}", .{@tagName(ll.op)});
@@ -11022,7 +11017,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate a float/dec try_unsafe conversion returning a record.
-        fn generateFloatDecTryUnsafeConversion(self: *Self, ll: anytype, args: anytype) Allocator.Error!ValueLocation {
+        fn generateFloatDecTryUnsafeConversion(self: *Self, ll: anytype, args: anytype) GenerateError!ValueLocation {
             expectArgCount(ll.op, args, 1);
             const src_loc = try self.emitValueLocal(GuardedList.at(args, 0));
 
@@ -11771,7 +11766,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Crash if an I64 is the lowest value, at a 4-byte word.
-        fn emitCheckedWide64LowestValue(self: *Self, loc: ValueLocation, message: []const u8) Allocator.Error!void {
+        fn emitCheckedWide64LowestValue(self: *Self, loc: ValueLocation, message: []const u8) GenerateError!void {
             switch (isa) {
                 .arm32 => {
                     const value = try self.loadWide64Pair(loc, .i64);
@@ -12091,7 +12086,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             return switch (narrowEnum(IntBinOp, plainBinaryOp(op))) {
                 .num_plus, .num_minus => self.generateWide128AddSub(op, lhs_loc, rhs_loc, operand_layout),
                 .num_times => self.generateWide128Mul(op, lhs_loc, rhs_loc, operand_layout),
@@ -12109,7 +12104,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const entry = CheckedArithmetic.classify(op) orelse base.invariant(
                 "LIR/codegen invariant violated: {t} is not an integer arithmetic op",
                 .{op},
@@ -12133,7 +12128,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             slot: i32,
             overflow: Condition,
             entry: CheckedArithmetic.FamilyEntry,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const result: ValueLocation = .{ .stack_i128 = slot };
             switch (entry.mode) {
                 .wrap, .proven_cannot_overflow => return result,
@@ -12158,7 +12153,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const lhs = try self.wide128OnStack(lhs_loc);
             const rhs = try self.wide128OnStack(rhs_loc);
             const slot = self.codegen.allocStackSlot(16);
@@ -12237,7 +12232,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             lhs_loc: ValueLocation,
             rhs_loc: ValueLocation,
             operand_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const plain_op = plainBinaryOp(op);
             const unsigned = operand_layout == .u128;
             const quotient = plain_op == .num_div_by or plain_op == .num_div_trunc_by;
@@ -12570,7 +12565,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             signedness: std.builtin.Signedness,
             dst_bits: u8,
             ret_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (widths.word_bits == 32) {
                 const src = try self.wide128OnStack(src_loc);
                 if (dst_bits < 128) return self.narrowWide128(src, dst_bits, ret_layout);
@@ -13000,7 +12995,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// The bits of an F64, with every NaN as the same bits.
-        fn generateF64ToBits(self: *Self, src_loc: ValueLocation) Allocator.Error!ValueLocation {
+        fn generateF64ToBits(self: *Self, src_loc: ValueLocation) GenerateError!ValueLocation {
             switch (isa) {
                 .arm32 => {
                     const emit = &self.codegen.emit;
@@ -13247,7 +13242,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             };
         }
 
-        fn emitCheckedSignedLowestValue(self: *Self, loc: ValueLocation, operand_layout: layout.Idx, op: lir.LowLevel) Allocator.Error!void {
+        fn emitCheckedSignedLowestValue(self: *Self, loc: ValueLocation, operand_layout: layout.Idx, op: lir.LowLevel) GenerateError!void {
             const message = CheckedArithmetic.overflowMessageForLayout(op, operand_layout) orelse base.invariant("LIR/codegen invariant violated: {t} has no overflow message for layout {d}", .{ op, @backingInt(operand_layout) });
             if (operand_layout == .i128 or operand_layout == .dec) {
                 if (widths.word_bits == 32) {
@@ -13799,7 +13794,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             loc: ValueLocation,
             actual_layout: layout.Idx,
             expected_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (actual_layout == expected_layout) return loc;
 
             const ls = self.layout_store;
@@ -13896,7 +13891,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             actual_layout: layout.Idx,
             expected_layout: layout.Idx,
             comptime site: []const u8,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (actual_layout != expected_layout) {
                 const ls = self.layout_store;
                 const actual_val = ls.getLayout(actual_layout);
@@ -13949,7 +13944,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             actual_layout: layout.Idx,
             expected_layout: layout.Idx,
             comptime site: []const u8,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const expected_val = ls.getLayout(expected_layout);
             if (expected_val.tag == .box_of_zst) {
@@ -14029,7 +14024,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             actual_layout: layout.Idx,
             expected_layout: layout.Idx,
             comptime site: []const u8,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (builtin.mode == .debug) {
                 const actual_layout_val = self.layout_store.getLayout(actual_layout);
                 const expected_layout_val = self.layout_store.getLayout(expected_layout);
@@ -14079,7 +14074,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Copy `size` bytes between two frame-relative stack offsets using the
         /// widest aligned chunks that fit.
-        fn copyStackRange(self: *Self, dst_offset: i32, src_offset: i32, size: u32) Allocator.Error!void {
+        fn copyStackRange(self: *Self, dst_offset: i32, src_offset: i32, size: u32) GenerateError!void {
             const reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(reg);
 
@@ -14793,7 +14788,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// helper exactly once) and resolve every pending RC reference. Re-entrant
         /// calls (from within a helper body) only schedule; the outermost call
         /// drives the drain.
-        fn maybeDrainRcHelpers(self: *Self) Allocator.Error!void {
+        fn maybeDrainRcHelpers(self: *Self) GenerateError!void {
             if (self.compiling_rc_helpers or self.fragment_mode) return;
             self.compiling_rc_helpers = true;
             defer self.compiling_rc_helpers = false;
@@ -15017,7 +15012,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self: *Self,
             value_ptr_reg: GeneralReg,
             out_reg: GeneralReg,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             try self.emitLoad(widths.word_width, out_reg, value_ptr_reg, str_bytes_offset);
 
             const cap_reg = try self.allocTempGeneral();
@@ -15045,7 +15040,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             adapter_addr: usize,
             ptr_slot: i32,
             count_slot: ?i32,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             const value_ptr_reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(value_ptr_reg);
             try self.emitLoad(widths.word_width, value_ptr_reg, frame_ptr, ptr_slot);
@@ -15306,7 +15301,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             helper: RcHelperVariant,
             ptr_slot: i32,
             count_slot: ?i32,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             // The helper's own count updates use the runtime entry matching its
             // atomicity. `free` leaves deallocate without touching the count,
             // so they have no single-thread counterpart. Child helpers reached
@@ -15481,7 +15476,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
-        fn compileSingleRcHelper(self: *Self, helper: RcHelperVariant) Allocator.Error!usize {
+        fn compileSingleRcHelper(self: *Self, helper: RcHelperVariant) GenerateError!usize {
             return self.compileRcHelperCallable(helper);
         }
 
@@ -15489,7 +15484,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         fn compileRcHelperCallable(
             self: *Self,
             payload: RcHelperVariant,
-        ) Allocator.Error!usize {
+        ) GenerateError!usize {
             const cache_key = payload.encode();
             if (self.compiled_rc_helpers.get(cache_key)) |code_offset| {
                 return code_offset;
@@ -15681,7 +15676,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for struct field access (records and tuples).
-        fn generateStructAccess(self: *Self, access: anytype) Allocator.Error!ValueLocation {
+        fn generateStructAccess(self: *Self, access: anytype) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const raw_struct_loc = try self.emitValueLocal(access.source);
             const source_layout_idx = self.localLayout(access.source);
@@ -15759,7 +15754,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for tag payload access.
-        fn generateTagPayloadAccess(self: *Self, tpa: anytype) Allocator.Error!ValueLocation {
+        fn generateTagPayloadAccess(self: *Self, tpa: anytype) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const raw_value_loc = try self.emitValueLocal(tpa.source);
             const source_layout_idx = self.localLayout(tpa.source);
@@ -15877,7 +15872,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
-        fn generateTagPayloadStructAccess(self: *Self, tps: anytype) Allocator.Error!ValueLocation {
+        fn generateTagPayloadStructAccess(self: *Self, tps: anytype) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const raw_value_loc = try self.emitValueLocal(tps.source);
             const source_layout_idx = self.localLayout(tps.source);
@@ -15966,7 +15961,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for explicit tag-discriminant access.
-        fn generateDiscriminantAccess(self: *Self, disc: anytype) Allocator.Error!ValueLocation {
+        fn generateDiscriminantAccess(self: *Self, disc: anytype) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const raw_value_loc = try self.emitValueLocal(disc.source);
             const source_layout_idx = self.localLayout(disc.source);
@@ -16024,7 +16019,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return raw_value_loc;
         }
 
-        fn generateList(self: *Self, list: anytype) Allocator.Error!ValueLocation {
+        fn generateList(self: *Self, list: anytype) GenerateError!ValueLocation {
             const elems = self.store.getLocalSpan(list.elems);
             if (elems.len == 0) {
                 const list_struct_offset: i32 = self.codegen.allocStackSlot(roc_list_size);
@@ -16114,7 +16109,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             };
         }
 
-        fn generateStruct(self: *Self, s: anytype) Allocator.Error!ValueLocation {
+        fn generateStruct(self: *Self, s: anytype) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const target_layout = ls.getLayout(s.target_layout);
             switch (target_layout.tag) {
@@ -16220,7 +16215,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
-        fn generateTag(self: *Self, tag: anytype) Allocator.Error!ValueLocation {
+        fn generateTag(self: *Self, tag: anytype) GenerateError!ValueLocation {
             const ls = self.layout_store;
             const union_layout = ls.getLayout(tag.target_layout);
             if (union_layout.tag == .zst) {
@@ -16372,7 +16367,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for a direct proc call.
-        fn generateCall(self: *Self, call: anytype) Allocator.Error!ValueLocation {
+        fn generateCall(self: *Self, call: anytype) GenerateError!ValueLocation {
             try self.spillAllVectorLocals();
             const proc_spec = self.store.getProcSpec(call.proc);
             const arg_refs = self.store.getLocalSpan(call.args);
@@ -16437,7 +16432,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// argument's storage, or a closed argument's slot); a dynamic result
         /// is written to the target's storage, whose address follows the
         /// explicit arguments.
-        fn generateDynCall(self: *Self, proc_id: lir.LIR.LirProcSpecId, args: LocalSpan, target_local: LocalId, drive: lir.LIR.PendingDrive) Allocator.Error!void {
+        fn generateDynCall(self: *Self, proc_id: lir.LIR.LirProcSpecId, args: LocalSpan, target_local: LocalId, drive: lir.LIR.PendingDrive) GenerateError!void {
             try self.spillAllVectorLocals();
             const callee = self.store.getProcSpec(proc_id);
             if (callee.hosted.get() != null) base.invariant("LIR/codegen invariant violated: a call with dynamic operands targets a C-ABI procedure", .{});
@@ -16535,7 +16530,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// is built where this procedure's own block ends, the frame is torn
         /// down, and control jumps to the callee, which then returns straight
         /// to this procedure's caller.
-        fn generateTailCall(self: *Self, call: anytype) Allocator.Error!void {
+        fn generateTailCall(self: *Self, call: anytype) GenerateError!void {
             try self.spillAllVectorLocals();
             const proc_spec = self.store.getProcSpec(call.proc);
             const arg_refs = self.store.getLocalSpan(call.args);
@@ -16812,7 +16807,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// a dynamic parameter into one fresh carry, each at a 16-byte
         /// aligned offset, and record each copy's address in a frame slot
         /// (`moved[i]` for argument `i`). Returns the slot holding the carry.
-        fn emitTailCarry(self: *Self, arg_refs: anytype, param_refs: anytype, moved: []i32) Allocator.Error!i32 {
+        fn emitTailCarry(self: *Self, arg_refs: anytype, param_refs: anytype, moved: []i32) GenerateError!i32 {
             const cursor, const desc_reg, const size = try self.allocTempGenerals(3);
             try self.emitLoadImm(widths.word_width, cursor, 0);
             for (0..arg_refs.len) |i| {
@@ -16892,7 +16887,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             ret_layout: layout.Idx,
             reuse_closure: bool,
             deferred: bool,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             try self.spillAllVectorLocals();
             const closure_layout = self.localLayout(closure_local);
             const runtime_closure_layout = self.runtimeRepresentationLayoutIdx(closure_layout);
@@ -16991,7 +16986,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// the cell of the runtime that invoked this procedure, the runtime's
         /// cell is used instead, and `caller_drives_slot` records that the
         /// runtime makes the calls left in it.
-        fn emitOwnPendingCell(self: *Self, invocation: ?i32) Allocator.Error!void {
+        fn emitOwnPendingCell(self: *Self, invocation: ?i32) GenerateError!void {
             const cell = self.codegen.allocStackSlot(builtins.native_callable.pendingByteSize(target_ptr_size));
             const slot = self.codegen.allocStackSlot(target_ptr_size);
             const reg = try self.allocTempGeneral();
@@ -17025,7 +17020,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             drive: lir.LIR.PendingDrive,
             value_loc: ValueLocation,
             value_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             if (!drive.canDriveHere()) return value_loc;
             try self.spillAllVectorLocals();
             const runtime_layout = self.runtimeRepresentationLayoutIdx(value_layout);
@@ -17043,7 +17038,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Run the erased calls pending after a statement marked `drive`,
         /// writing the last one's result to `ret`. Nothing is emitted for a
         /// statement that never makes pending calls itself.
-        fn emitDriveInto(self: *Self, drive: lir.LIR.PendingDrive, ret: DynTarget) Allocator.Error!void {
+        fn emitDriveInto(self: *Self, drive: lir.LIR.PendingDrive, ret: DynTarget) GenerateError!void {
             if (!drive.canDriveHere()) return;
             try self.spillAllVectorLocals();
             var skip_patch: ?usize = null;
@@ -17076,7 +17071,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             reuse_unique: bool,
             /// The permanent slot of a frame packing (`stack_alloca_slots`).
             frame_slot: ?i32,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const frame = frame_slot != null;
             const target_layout_val = self.layout_store.getLayout(target_layout);
             if (builtin.mode == .debug and target_layout_val.tag != .erased_callable) {
@@ -17383,7 +17378,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             args: []const ValueLocation,
             arg_layouts: []const layout.Idx,
             ret_layout: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             std.debug.assert(args.len == arg_layouts.len);
 
             const ret_size = self.getLayoutSize(ret_layout);
@@ -18031,7 +18026,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self: *Self,
             value_loc: ValueLocation,
             layout_idx: layout.Idx,
-        ) Allocator.Error!ValueLocation {
+        ) GenerateError!ValueLocation {
             const normalized_value_loc = self.coerceImmediateToLayout(value_loc, layout_idx);
 
             return switch (normalized_value_loc) {
@@ -19221,7 +19216,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Store the result to the output buffer pointed to by a saved register
         /// This is used when the original result pointer (X0/RDI) may have been clobbered
-        fn storeResultToSavedPtr(self: *Self, loc: ValueLocation, result_layout: layout.Idx, saved_ptr_reg: GeneralReg) Allocator.Error!void {
+        fn storeResultToSavedPtr(self: *Self, loc: ValueLocation, result_layout: layout.Idx, saved_ptr_reg: GeneralReg) GenerateError!void {
             switch (result_layout) {
                 .i64, .u64 => {
                     if (widths.word_bits == 32) return self.storeWide64ToPtr(loc, result_layout, saved_ptr_reg);
@@ -19441,7 +19436,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Copy bytes from stack location to memory pointed to by ptr_reg
-        fn copyStackToPtr(self: *Self, loc_in: ValueLocation, ptr_reg: GeneralReg, size: u32) Allocator.Error!void {
+        fn copyStackToPtr(self: *Self, loc_in: ValueLocation, ptr_reg: GeneralReg, size: u32) GenerateError!void {
             var loc = loc_in;
             while (true) switch (loc) {
                 .stack, .list_stack => {
@@ -19472,7 +19467,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Store 128-bit value to memory at [ptr_reg]
-        fn storeI128ToMem(self: *Self, ptr_reg: GeneralReg, loc: ValueLocation) Allocator.Error!void {
+        fn storeI128ToMem(self: *Self, ptr_reg: GeneralReg, loc: ValueLocation) GenerateError!void {
             if (widths.word_bits == 32) {
                 const offset = try self.wide128OnStack(loc);
                 const temp = try self.allocTempGeneral();
@@ -19570,7 +19565,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Copy a specific number of bytes from a value location to a stack offset.
-        fn copyBytesToStackOffset(self: *Self, dest_offset: i32, loc: ValueLocation, size: u32) Allocator.Error!void {
+        fn copyBytesToStackOffset(self: *Self, dest_offset: i32, loc: ValueLocation, size: u32) GenerateError!void {
             if (size == 0) return;
 
             switch (loc) {
@@ -20032,7 +20027,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// word-rounded copy loop. Sizes that are not chunk multiples finish
         /// with an overlapping copy of the tail, which re-copies earlier
         /// bytes; source and destination therefore must not overlap.
-        fn copyChunked(self: *Self, temp_reg: GeneralReg, src_base: GeneralReg, src_offset: i32, dst_base: GeneralReg, dst_offset: i32, size: u32) Allocator.Error!void {
+        fn copyChunked(self: *Self, temp_reg: GeneralReg, src_base: GeneralReg, src_offset: i32, dst_base: GeneralReg, dst_offset: i32, size: u32) GenerateError!void {
             // Bound instruction size independently of the aggregate size. This
             // is an encoding limit, not a representation or ownership decision.
             if (size > 32) {
@@ -20097,7 +20092,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// The caller supplies three distinct scratch registers, disjoint from
         /// both bases and temp_reg. No call or frame allocation is emitted.
-        fn copyLoop(self: *Self, temp_reg: GeneralReg, src_base: GeneralReg, src_offset: i32, dst_base: GeneralReg, dst_offset: i32, size: u32, src: GeneralReg, dst: GeneralReg, count: GeneralReg) Allocator.Error!void {
+        fn copyLoop(self: *Self, temp_reg: GeneralReg, src_base: GeneralReg, src_offset: i32, dst_base: GeneralReg, dst_offset: i32, size: u32, src: GeneralReg, dst: GeneralReg, count: GeneralReg) GenerateError!void {
             std.debug.assert(size >= target_ptr_size);
             std.debug.assert(src != dst and src != count and dst != count);
             inline for (.{ src, dst, count }) |reg| {
@@ -20123,20 +20118,20 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.copyChunked(temp_reg, src, 0, dst, 0, size % target_ptr_size);
         }
 
-        fn zeroStackArea(self: *Self, offset: i32, size: u32) Allocator.Error!void {
+        fn zeroStackArea(self: *Self, offset: i32, size: u32) GenerateError!void {
             try self.fillMem(frame_ptr, offset, size, 0);
         }
 
-        fn poisonStackArea(self: *Self, offset: i32, size: u32) Allocator.Error!void {
+        fn poisonStackArea(self: *Self, offset: i32, size: u32) GenerateError!void {
             try self.fillMem(frame_ptr, offset, size, 0xAAAAAAAAAAAAAAAA);
         }
 
-        fn zeroMemAt(self: *Self, base_reg: GeneralReg, size: u32) Allocator.Error!void {
+        fn zeroMemAt(self: *Self, base_reg: GeneralReg, size: u32) GenerateError!void {
             try self.fillMem(base_reg, 0, size, 0);
         }
 
         /// Bounded initialization uses the same exact byte extent as copies.
-        fn fillMem(self: *Self, base_reg: GeneralReg, offset: i32, size: u32, bits: u64) Allocator.Error!void {
+        fn fillMem(self: *Self, base_reg: GeneralReg, offset: i32, size: u32, bits: u64) GenerateError!void {
             if (size == 0) return;
             const value = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(value);
@@ -20453,7 +20448,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
-        fn finishTarget(self: *Self, dst_local: LocalId, t: DynTarget) Allocator.Error!void {
+        fn finishTarget(self: *Self, dst_local: LocalId, t: DynTarget) GenerateError!void {
             switch (t) {
                 .dynamic => {},
                 .closed => |offset| try self.bindAssignedLocal(dst_local, self.stackLocationForLayout(self.localLayout(dst_local), offset)),
@@ -20467,7 +20462,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         const RuntimeScalar = enum { boolean, word32, pointer, wide64 };
 
         /// Bind a closed target to the result in the return registers.
-        fn bindReturnedScalar(self: *Self, dst_local: LocalId, kind: RuntimeScalar) Allocator.Error!void {
+        fn bindReturnedScalar(self: *Self, dst_local: LocalId, kind: RuntimeScalar) GenerateError!void {
             if (widths.word_bits == 32) {
                 if (kind == .wide64) {
                     const result = try self.wide64RetValue(.u64);
@@ -20478,7 +20473,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Bind a closed target to the result in `reg`.
-        fn bindScalarIn(self: *Self, dst_local: LocalId, kind: RuntimeScalar, reg: GeneralReg) Allocator.Error!void {
+        fn bindScalarIn(self: *Self, dst_local: LocalId, kind: RuntimeScalar, reg: GeneralReg) GenerateError!void {
             const slot = self.codegen.allocStackSlot(8);
             switch (kind) {
                 .boolean => try self.emitStoreW8(frame_ptr, slot, reg),
@@ -20493,14 +20488,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Bind a closed target to the scalar result stored at `slot`.
-        fn bindScalarSlot(self: *Self, dst_local: LocalId, slot: i32) Allocator.Error!void {
+        fn bindScalarSlot(self: *Self, dst_local: LocalId, slot: i32) GenerateError!void {
             if (self.localDyn(dst_local) != null) base.invariant("LIR/codegen invariant violated: dynamic local {d} received a scalar result", .{@backingInt(dst_local)});
             try self.bindAssignedLocal(dst_local, self.stackLocationForLayout(self.localLayout(dst_local), slot));
         }
 
         /// A component address in the return register: a `view` target takes
         /// it, a closed target loads the component's bytes.
-        fn bindComponentAddress(self: *Self, dst_local: LocalId) Allocator.Error!void {
+        fn bindComponentAddress(self: *Self, dst_local: LocalId) GenerateError!void {
             const address = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(address);
             try self.emitMovRegReg(widths.word_width, address, ret_reg_0);
@@ -20509,7 +20504,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// A component address in `address`, a register the caller holds: a
         /// `view` target takes it, a closed target loads the component's bytes.
-        fn bindComponentAddressIn(self: *Self, dst_local: LocalId, address: GeneralReg) Allocator.Error!void {
+        fn bindComponentAddressIn(self: *Self, dst_local: LocalId, address: GeneralReg) GenerateError!void {
             if (self.localDyn(dst_local)) |dyn| {
                 if (dyn.storage == .view) {
                     try self.emitStore(widths.word_width, frame_ptr, self.localSlot(dst_local), address);
@@ -20538,14 +20533,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Patch every jump in `jumps` to the current offset.
-        fn patchJumpsHere(self: *Self, jumps: []const usize) Allocator.Error!void {
+        fn patchJumpsHere(self: *Self, jumps: []const usize) GenerateError!void {
             for (jumps) |jump| try self.codegen.patchJump(jump, self.codegen.currentOffset());
         }
 
         /// Replace the descriptor in `desc` by its backing while it is a
         /// nominal, which shares its backing's layout (`compiled.backing`).
         /// `kind` is scratch.
-        fn emitDescBacking(self: *Self, desc: GeneralReg, kind: GeneralReg) Allocator.Error!void {
+        fn emitDescBacking(self: *Self, desc: GeneralReg, kind: GeneralReg) GenerateError!void {
             const loop = self.codegen.currentOffset();
             try self.emitLoadW8(kind, desc, desc_kind_offset);
             try self.emitCmpImm(widths.word_width, kind, @backingInt(boxy_runtime.Kind.nominal));
@@ -20564,7 +20559,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// 24-byte copy at an 8-byte word; `scratch` is a further register.
         /// At a 4-byte word the 16- and 24-byte copies also use a float
         /// temporary.
-        fn emitSizedCopy(self: *Self, size: GeneralReg, src: GeneralReg, dst: GeneralReg, scratch: GeneralReg, other: *std.ArrayList(usize), done: *std.ArrayList(usize)) Allocator.Error!void {
+        fn emitSizedCopy(self: *Self, size: GeneralReg, src: GeneralReg, dst: GeneralReg, scratch: GeneralReg, other: *std.ArrayList(usize), done: *std.ArrayList(usize)) GenerateError!void {
             const value = size;
             try self.emitCmpImm(widths.word_width, size, 8);
             const to_8 = try self.codegen.emitCondJump(condCode(.equal));
@@ -20652,7 +20647,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Copy a value's bytes from `src` into `dst` through `desc`
         /// (`walk.copy`). Reference counts are untouched. The sizes
         /// `emitSizedCopy` handles copy inline; others call the runtime.
-        fn emitDescCopy(self: *Self, desc: LocalId, dst: DynTarget, src: LocalId) Allocator.Error!void {
+        fn emitDescCopy(self: *Self, desc: LocalId, dst: DynTarget, src: LocalId) GenerateError!void {
             try self.spillAllVectorLocals();
             var other: std.ArrayList(usize) = .empty;
             defer other.deinit(self.allocator);
@@ -20680,7 +20675,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// `dyn_list_item_addr` (`compiled.listElemAddr`): the list's bytes
         /// plus `index` times the item size. A zero-sized item's address is
         /// the runtime's.
-        fn emitDynListItemAddr(self: *Self, dst_local: LocalId, item: anytype) Allocator.Error!void {
+        fn emitDynListItemAddr(self: *Self, dst_local: LocalId, item: anytype) GenerateError!void {
             try self.spillAllVectorLocals();
             const address = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(address);
@@ -20719,7 +20714,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// target. A zero-sized item, or a list without bytes, writes
         /// nothing. The sizes `emitSizedCopy` handles copy inline; others
         /// copy through the runtime's `roc_desc_copy`.
-        fn emitDynListGetUnsafe(self: *Self, dst_local: LocalId, elem_desc: LocalId, list: LocalId, index: LocalId) Allocator.Error!void {
+        fn emitDynListGetUnsafe(self: *Self, dst_local: LocalId, elem_desc: LocalId, list: LocalId, index: LocalId) GenerateError!void {
             try self.spillAllVectorLocals();
             const dst = try self.dynTarget(dst_local);
             const item_slot = self.codegen.allocStackSlot(8);
@@ -20769,7 +20764,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// capacity the list has. The sizes
         /// `emitSizedCopy` handles copy inline; others copy through the
         /// runtime's `roc_desc_copy`.
-        fn emitDynListWriteUnsafe(self: *Self, dst_local: LocalId, elem_desc: LocalId, list: LocalId, element: LocalId, index: ?LocalId) Allocator.Error!void {
+        fn emitDynListWriteUnsafe(self: *Self, dst_local: LocalId, elem_desc: LocalId, list: LocalId, element: LocalId, index: ?LocalId) GenerateError!void {
             try self.spillAllVectorLocals();
             const dst = try self.dynTarget(dst_local);
             const item_slot = self.codegen.allocStackSlot(8);
@@ -20862,7 +20857,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// `dyn_field_addr` (`compiled.fieldAddr`): the record's address plus
         /// the field's offset, read from the descriptor's field table. A field
         /// whose slot is a recursion box is addressed by the runtime.
-        fn emitDynFieldAddr(self: *Self, dst_local: LocalId, desc: LocalId, base_local: LocalId, field_index: u32) Allocator.Error!void {
+        fn emitDynFieldAddr(self: *Self, dst_local: LocalId, desc: LocalId, base_local: LocalId, field_index: u32) GenerateError!void {
             try self.spillAllVectorLocals();
             const address = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(address);
@@ -20905,7 +20900,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// `discriminant_size` bytes at `discriminant_offset` of the union
         /// behind any nominals. An 8-byte discriminant is below 2^32, so its
         /// low four bytes are its value.
-        fn emitDynTagDiscriminant(self: *Self, dst_local: LocalId, tag: anytype) Allocator.Error!void {
+        fn emitDynTagDiscriminant(self: *Self, dst_local: LocalId, tag: anytype) GenerateError!void {
             const value = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(value);
             var done: std.ArrayList(usize) = .empty;
@@ -20941,7 +20936,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// `set_local`, or a join parameter's initialization, where either side
         /// is dynamic: the value's bytes are copied.
-        fn generateDynSetLocal(self: *Self, dst_local: LocalId, value: LocalId) Allocator.Error!void {
+        fn generateDynSetLocal(self: *Self, dst_local: LocalId, value: LocalId) GenerateError!void {
             const desc = if (self.localDyn(dst_local)) |dyn| dyn.desc else self.localDyn(value).?.desc;
             const dst = try self.dynTarget(dst_local);
             try self.emitDescCopy(desc, dst, value);
@@ -20965,7 +20960,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return self.codegen.emitCondJump(condCode(.equal));
         }
 
-        fn generateDynIncref(self: *Self, local: LocalId, count: u32) Allocator.Error!void {
+        fn generateDynIncref(self: *Self, local: LocalId, count: u32) GenerateError!void {
             const desc = self.localDyn(local).?.desc;
             const skip = try self.emitJumpIfDescHoldsNoRefcounted(desc);
             var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
@@ -20977,7 +20972,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.codegen.patchJump(skip, self.codegen.currentOffset());
         }
 
-        fn generateDynDecref(self: *Self, local: LocalId) Allocator.Error!void {
+        fn generateDynDecref(self: *Self, local: LocalId) GenerateError!void {
             const desc = self.localDyn(local).?.desc;
             const skip = try self.emitJumpIfDescHoldsNoRefcounted(desc);
             var builder = try Builder.init(&self.codegen.emit, &self.codegen.stack_offset);
@@ -21013,7 +21008,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// The return of a procedure whose result is dynamic: the value's
         /// bytes are written to the caller's result storage, unless the
         /// procedure built them there.
-        fn generateDynResultReturn(self: *Self, result: LocalId, value: LocalId) Allocator.Error!void {
+        fn generateDynResultReturn(self: *Self, result: LocalId, value: LocalId) GenerateError!void {
             if (result == value) return;
             try self.emitDescCopy(self.localDyn(result).?.desc, .{ .dynamic = self.localSlot(result) }, value);
         }
@@ -21041,7 +21036,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// size is the sum of the locals' aligned descriptor sizes; it is
         /// released with the frame, whose teardown restores the stack pointer
         /// from the frame pointer.
-        fn generateDynFrameAlloc(self: *Self) Allocator.Error!void {
+        fn generateDynFrameAlloc(self: *Self) GenerateError!void {
             const locals = self.store.getLocalSpan(self.current_proc_frame_locals);
             const total, const desc_reg, const field = try self.allocTempGenerals(3);
             try self.emitLoadImm(widths.word_width, total, 0);
@@ -21139,7 +21134,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self.codegen.freeGeneral(reg);
         }
 
-        fn generateDyn(self: *Self, target_or_null: ?LocalId, op: LIR.DynOp) Allocator.Error!void {
+        fn generateDyn(self: *Self, target_or_null: ?LocalId, op: LIR.DynOp) GenerateError!void {
             try self.spillAllVectorLocals();
             if (op == .frame_alloc) return self.generateDynFrameAlloc();
             const dst_local = target_or_null orelse base.invariant("LIR/codegen invariant violated: dyn {s} has no dst_local", .{@tagName(op)});
@@ -21470,7 +21465,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// A list operation a `.boxy` generic body emits: its last argument is
         /// the element descriptor, and its list, element, and result operands
         /// may be dynamic locals, read and written through their addresses.
-        fn generateDynElemLowLevel(self: *Self, assign: anytype) Allocator.Error!void {
+        fn generateDynElemLowLevel(self: *Self, assign: anytype) GenerateError!void {
             try self.spillAllVectorLocals();
             const all_args = self.store.getLocalSpan(assign.args);
             if (all_args.len == 0) base.invariant("LIR/codegen invariant violated: {s} with an element descriptor has no arguments", .{@tagName(assign.op)});
@@ -21631,7 +21626,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// (`ProcAbi.erased_record`): the result pointer, the argument record
         /// pointer, the capture pointer, and the reuse pointer. `out_desc` is
         /// left untouched.
-        fn bindErasedRecordParams(self: *Self, proc: LirProcSpec) Allocator.Error!void {
+        fn bindErasedRecordParams(self: *Self, proc: LirProcSpec) GenerateError!void {
             const ret_slot = self.codegen.allocStackSlot(8);
             const args_slot = self.codegen.allocStackSlot(8);
             const capture_slot = self.codegen.allocStackSlot(8);
@@ -21694,7 +21689,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for incref operation.
-        fn generateIncref(self: *Self, rc_op: anytype) Allocator.Error!ValueLocation {
+        fn generateIncref(self: *Self, rc_op: anytype) GenerateError!ValueLocation {
             if (self.localDyn(rc_op.value) != null) {
                 try self.generateDynIncref(rc_op.value, rc_op.count);
                 return .{ .immediate_i64 = 0 };
@@ -21705,7 +21700,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Generate code for decref operation.
-        fn generateDecref(self: *Self, rc_op: anytype) Allocator.Error!ValueLocation {
+        fn generateDecref(self: *Self, rc_op: anytype) GenerateError!ValueLocation {
             if (self.localDyn(rc_op.value) != null) {
                 try self.generateDynDecref(rc_op.value);
                 return .{ .immediate_i64 = 0 };
@@ -21819,7 +21814,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Emit only `proc_id`; all ABI metadata is borrowed from the immutable
         /// store on demand. Reset the lane before its next fragment. The result
         /// has symbolic bindings even when its consumer executes in-process.
-        pub fn emitProcFragment(self: *Self, proc_id: lir.LIR.LirProcSpecId) Allocator.Error!void {
+        pub fn emitProcFragment(self: *Self, proc_id: lir.LIR.LirProcSpecId) GenerateError!void {
             self.assertImageOpen();
             std.debug.assert(self.codegen.currentOffset() == 0);
             const mode = self.generation_mode;
@@ -21835,7 +21830,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// The serial helper coordinator uses the same owning boundary; nested
         /// helper requests become demand, not duplicate code in this fragment.
-        pub fn emitRcHelperFragment(self: *Self, key: u64) Allocator.Error!void {
+        pub fn emitRcHelperFragment(self: *Self, key: u64) GenerateError!void {
             self.assertImageOpen();
             std.debug.assert(self.codegen.currentOffset() == 0);
             const mode = self.generation_mode;
@@ -22037,7 +22032,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Compile a single procedure as a complete unit.
         /// Uses deferred prologue pattern: generates body first to determine which
         /// callee-saved registers are used, then prepends prologue and adjusts relocations.
-        fn compileProcSpec(self: *Self, proc_id: lir.LIR.LirProcSpecId, proc: LirProcSpec) Allocator.Error!void {
+        fn compileProcSpec(self: *Self, proc_id: lir.LIR.LirProcSpecId, proc: LirProcSpec) GenerateError!void {
             const ice = base.ice_context.enter(.{ .phase = .codegen, .stage = "dev backend", .proc = self.store.iceContextProc(proc_id) });
             defer ice.leave();
             const key: u32 = @backingInt(proc_id);
@@ -22435,7 +22430,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self: *Self,
             callee: CAbiCallee,
             proc: LirProcSpec,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             if (builtin.mode == .debug and proc.body != .none) {
                 base.invariant(
                     "Dev/codegen invariant violated: C-ABI proc {d} unexpectedly carried a statement body",
@@ -23196,7 +23191,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self: *Self,
             proc: lir.LIR.LirProcSpec,
             arg_plan: lir.LIR.ErasedCallArgsPlanId,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             const locals = self.store.getLocalSpan(proc.args);
             if (locals.len < 2) {
                 base.invariant("Dev/codegen invariant violated: erased callable adapter requires hidden capture and reuse args", .{});
@@ -23270,7 +23265,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             /// Whether a last hidden parameter follows: the caller's pending
             /// cell (`LirProcSpec.takesPendingCell`).
             pending: bool,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             // Incoming arguments remain live until every parameter has been
             // captured. Copy-loop temporaries must not overwrite later args.
             const incoming_free_general = self.codegen.free_general;
@@ -23825,7 +23820,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Copy a result value to the hidden return pointer buffer.
         /// Used when the return type exceeds the register limit and the caller
         /// has passed a pointer to a pre-allocated buffer as a hidden first argument.
-        fn copyResultToReturnPointer(self: *Self, result_loc: ValueLocation, ret_layout: layout.Idx, ret_ptr_stack_slot: i32) Allocator.Error!void {
+        fn copyResultToReturnPointer(self: *Self, result_loc: ValueLocation, ret_layout: layout.Idx, ret_ptr_stack_slot: i32) GenerateError!void {
             const ls = self.layout_store;
             const runtime_ret_layout = self.runtimeRepresentationLayoutIdx(ret_layout);
             const layout_val = ls.getLayout(runtime_ret_layout);
@@ -23900,7 +23895,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.copyChunked(copy_reg, frame_ptr, result_offset, ptr_reg, 0, ret_size);
         }
 
-        fn copyValueToPointer(self: *Self, value_loc: ValueLocation, value_layout: layout.Idx, ptr_local: LocalId) Allocator.Error!void {
+        fn copyValueToPointer(self: *Self, value_loc: ValueLocation, value_layout: layout.Idx, ptr_local: LocalId) GenerateError!void {
             const ls = self.layout_store;
             const runtime_layout = self.runtimeRepresentationLayoutIdx(value_layout);
             const layout_val = ls.getLayout(runtime_layout);
@@ -24038,7 +24033,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Generate code for a control flow statement and everything reachable
         /// from it. Uses an explicit work stack so deeply nested control flow and
         /// long statement chains never grow the native call stack.
-        fn generateStmt(self: *Self, root_stmt_id: CFStmtId) Allocator.Error!void {
+        fn generateStmt(self: *Self, root_stmt_id: CFStmtId) GenerateError!void {
             const saved_outer_stmt_id = self.current_stmt_id;
             defer self.current_stmt_id = saved_outer_stmt_id;
             const outer_stmt_states = self.stmt_states.items.len;
@@ -24837,7 +24832,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             return std.math.cast(u32, self.cf_patches.items.len) orelse error.OutOfMemory;
         }
 
-        fn generateStrMatch(self: *Self, source_local: LocalId, str_match: anytype) Allocator.Error!void {
+        fn generateStrMatch(self: *Self, source_local: LocalId, str_match: anytype) GenerateError!void {
             const source = try self.emitStrMatchSourceRegs(source_local);
             defer self.codegen.freeGeneral(source.len);
             defer self.codegen.freeGeneral(source.bytes);
@@ -24845,7 +24840,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             try self.generateStrMatchWithSource(str_match, source);
         }
 
-        fn emitStrMatchSourceRegs(self: *Self, source: LIR.LocalId) Allocator.Error!StrMatchSourceRegs {
+        fn emitStrMatchSourceRegs(self: *Self, source: LIR.LocalId) GenerateError!StrMatchSourceRegs {
             const source_loc = try self.emitValueLocal(source);
             const source_offset = switch (source_loc) {
                 .stack_str => |offset| offset,
@@ -24878,7 +24873,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Emit the match's checks, appending each jump taken on a miss to
         /// `cf_patches`.
-        fn generateStrMatchWithSource(self: *Self, str_match: anytype, source: StrMatchSourceRegs) Allocator.Error!void {
+        fn generateStrMatchWithSource(self: *Self, str_match: anytype, source: StrMatchSourceRegs) GenerateError!void {
             const miss_patches = &self.cf_patches;
 
             const steps = self.store.getStrMatchSteps(str_match.steps);
@@ -24992,7 +24987,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             source_offset: i32,
             bytes_reg: GeneralReg,
             len_reg: GeneralReg,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             try self.emitLoad(widths.word_width, len_reg, frame_ptr, source_offset + str_len_offset);
             const heap_patch = blk: {
                 const tmp_reg = try self.allocTempGeneral();
@@ -25038,7 +25033,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         /// Load the allocation a slice of the heap RocStr at `source_offset`
         /// refers to: its capacity word when it is already a seamless slice,
         /// otherwise its bytes pointer tagged as one.
-        fn emitLoadStrSourceAllocation(self: *Self, source_offset: i32, bytes_reg: GeneralReg, alloc_reg: GeneralReg) Allocator.Error!void {
+        fn emitLoadStrSourceAllocation(self: *Self, source_offset: i32, bytes_reg: GeneralReg, alloc_reg: GeneralReg) GenerateError!void {
             const tmp_reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(tmp_reg);
             try self.emitLoad(widths.word_width, alloc_reg, frame_ptr, source_offset + str_capacity_offset);
@@ -25082,7 +25077,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             cursor_reg: GeneralReg,
             delimiter: []const u8,
             miss_patches: *std.ArrayList(usize),
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             if (delimiter.len == 0) return;
 
             const limit_reg, const candidate_reg = try self.allocTempGenerals(2);
@@ -25186,7 +25181,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             source: StrMatchSourceRegs,
             start_reg: GeneralReg,
             end_reg: GeneralReg,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             const capture_len_reg = try self.allocTempGeneral();
             defer self.codegen.freeGeneral(capture_len_reg);
 
@@ -25218,7 +25213,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             source_bytes_reg: GeneralReg,
             start_reg: GeneralReg,
             remaining_reg: GeneralReg,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             try self.zeroStackArea(dest_offset, roc_str_size);
 
             const src_cur_reg, const dst_cur_reg, const byte_reg = try self.allocTempGenerals(3);
@@ -25688,6 +25683,15 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             }
         }
 
+        /// What generating code can fail with. On arm32 also
+        /// `error.CodeTooLarge`: a jump inside a procedure does not reach its
+        /// target (`CodeGen.patchJump`), so the code is larger than arm32's
+        /// branches reach.
+        pub const GenerateError = switch (isa) {
+            .arm32 => Allocator.Error || error{CodeTooLarge},
+            .aarch64, .x86_64 => Allocator.Error,
+        };
+
         /// What generating an entrypoint wrapper can fail with. A wrapper
         /// calls a procedure already placed before it, and on arm32 that
         /// call reaches only 32 MiB, so it returns `error.CodeTooLarge`
@@ -26047,7 +26051,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             dest_offset: i32,
             copy_size: u32,
             slot_size: u32,
-        ) Allocator.Error!void {
+        ) GenerateError!void {
             if (slot_size == 0) return;
 
             if (slot_size > copy_size) {
@@ -26066,7 +26070,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             self: *Self,
             arg_layouts: []const layout.Idx,
             args_ptr_reg: GeneralReg,
-        ) Allocator.Error![]const ArgInfo {
+        ) GenerateError![]const ArgInfo {
             const arg_infos_start = self.scratch_arg_infos.top();
 
             const arg_offsets = try self.allocator.alloc(u32, arg_layouts.len);
@@ -27496,7 +27500,7 @@ fn addProc(store: *LirStore, args: []const LocalId, body: CFStmtId, ret_layout: 
 
 /// Test helper: compile `demand` serially in the given order, the way a
 /// non-fragment image lane does, so fragment assembly can be compared against it.
-fn compileProcSpecsInOrder(cg: anytype, demand: []const lir.LIR.LirProcSpecId) Allocator.Error!void {
+fn compileProcSpecsInOrder(cg: anytype, demand: []const lir.LIR.LirProcSpecId) @TypeOf(cg.*).GenerateError!void {
     cg.assertImageOpen();
     for (demand) |proc_id| {
         const proc = cg.store.getProcSpec(proc_id);
@@ -29740,7 +29744,7 @@ fn expectArm32Params(
     initial_reg_idx: u8,
     arg_pop: u32,
     build: fn (*Arm32CodeGen.EmitType) Allocator.Error!void,
-) (Allocator.Error || error{TestExpectedEqual})!void {
+) (Arm32CodeGen.GenerateError || error{TestExpectedEqual})!void {
     const allocator = std.testing.allocator;
     var store = LirStore.init(allocator);
     defer store.deinit();
