@@ -14999,6 +14999,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                         .register => |register_index| builder.addLeaArgAt(register_index, frame_ptr, slot_off),
                         .stack => |stack_offset| try builder.addStackLeaArgAt(stack_offset, frame_ptr, slot_off),
                     },
+                    .split => unreachable, // only layout.abi.Target.arm32 splits a value, and this path does not compile for arm32 yet
                     .stack_value => |stack_value| {
                         try builder.addStackMemArgAt(
                             stack_value.offset,
@@ -15077,12 +15078,13 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         /// Store a hosted-call SIMD/FP result register into the return slot.
         /// AArch64 homogeneous aggregates may return through v0..v3; x86-64
-        /// register-class returns use xmm0..xmm1.
+        /// register-class returns use xmm0..xmm1; AAPCS32 uses s0-s3, d0-d3
+        /// or q0-q3 by the piece's size.
         fn emitHostedFloatResultStore(self: *Self, dst_off: i32, index: usize, size: u8) Allocator.Error!void {
-            const freg = hostedFloatResultReg(index);
             switch (isa) {
-                .arm32 => @compileError("arm32: emitHostedFloatResultStore is not written yet"),
+                .arm32 => try self.codegen.emitStoreStackFloatResult(dst_off, index, size),
                 .aarch64 => {
+                    const freg = hostedFloatResultReg(index);
                     switch (size) {
                         4 => try self.codegen.emitStoreStackF32(dst_off, freg),
                         8 => try self.codegen.emitStoreStackF64(dst_off, freg),
@@ -15091,6 +15093,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     }
                 },
                 .x86_64 => {
+                    const freg = hostedFloatResultReg(index);
                     switch (size) {
                         4 => try self.codegen.emit.movssMemReg(frame_ptr, dst_off, freg),
                         8 => try self.codegen.emit.movsdMemReg(frame_ptr, dst_off, freg),
@@ -15103,7 +15106,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
 
         fn hostedFloatResultReg(index: usize) FloatReg {
             return switch (isa) {
-                .arm32 => @compileError("arm32: hostedFloatResultReg is not written yet"),
+                .arm32 => unreachable, // emitHostedFloatResultStore picks arm32's s, d or q register by size and never calls this
                 .aarch64 => switch (index) {
                     0 => .V0,
                     1 => .V1,
@@ -23225,7 +23228,6 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             const physical = layout.abi.assignPhysicalArgs(arena_state.allocator(), self.layout_store, abi_target, lowered, arg_layouts) catch return error.OutOfMemory;
 
             const int_param_regs = EmitType.CC.PARAM_REGS;
-            const float_param_regs = EmitType.CC.FLOAT_PARAM_REGS;
 
             // Capture the sret pointer before anything else can clobber it.
             if (lowered.ret == .indirect) {
@@ -23291,6 +23293,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                             .num_regs = self.calcArgRegCount(loc, arg_layout),
                         });
                     },
+                    .split => unreachable, // only layout.abi.Target.arm32 splits a value, and this path does not compile for arm32 yet
                     .stack_value => |stack_value| {
                         const runtime_layout = self.runtimeRepresentationLayoutIdx(arg_layout);
                         const raw_size = self.layout_store.layoutSizeAlign(self.layout_store.getLayout(runtime_layout)).size;
@@ -23356,8 +23359,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
             // come before anything that could clobber an argument register.
             for (reg_captures.items) |cap| {
                 if (cap.is_float) {
-                    const freg = float_param_regs[cap.reg_index];
-                    try self.emitEntryFloatStore(cap.dest_off, freg, cap.width);
+                    try self.emitEntryFloatStore(cap.dest_off, cap.reg_index, cap.width);
                 } else {
                     const reg = int_param_regs[cap.reg_index];
                     if (cap.width <= 4) {
@@ -23458,10 +23460,14 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Store an incoming float argument register into the frame.
-        fn emitEntryFloatStore(self: *Self, dest_off: i32, freg: FloatReg, size: u8) Allocator.Error!void {
+        /// `reg_index` is the register's number as `layout.abi` assigns it:
+        /// an index into the float argument registers, or on AAPCS32 the
+        /// value's first S register.
+        fn emitEntryFloatStore(self: *Self, dest_off: i32, reg_index: u16, size: u8) Allocator.Error!void {
             switch (isa) {
-                .arm32 => @compileError("arm32: emitEntryFloatStore is not written yet"),
+                .arm32 => try self.codegen.emitStoreStackVfpArg(dest_off, reg_index, size),
                 .aarch64 => {
+                    const freg = CC.FLOAT_PARAM_REGS[reg_index];
                     switch (size) {
                         4 => try self.codegen.emitStoreStackF32(dest_off, freg),
                         8 => try self.codegen.emitStoreStackF64(dest_off, freg),
@@ -23470,6 +23476,7 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
                     }
                 },
                 .x86_64 => {
+                    const freg = CC.FLOAT_PARAM_REGS[reg_index];
                     switch (size) {
                         4 => try self.codegen.emit.movssMemReg(frame_ptr, dest_off, freg),
                         8 => try self.codegen.emit.movsdMemReg(frame_ptr, dest_off, freg),
@@ -23481,10 +23488,11 @@ pub fn LirCodeGen(comptime machine_abi: Abi) type {
         }
 
         /// Load C-ABI float return piece `index` from the frame into the
-        /// float return register sequence (V0..V3 / XMM0..XMM1).
+        /// float return register sequence (V0..V3 / XMM0..XMM1; on AAPCS32
+        /// s0-s3, d0-d3 or q0-q3 by the piece's size).
         fn emitEntryFloatLoad(self: *Self, src_off: i32, index: usize, size: u8) Allocator.Error!void {
             switch (isa) {
-                .arm32 => @compileError("arm32: emitEntryFloatLoad is not written yet"),
+                .arm32 => try self.codegen.emitLoadStackFloatResult(src_off, index, size),
                 .aarch64 => {
                     const fregs = [_]FloatReg{ .V0, .V1, .V2, .V3 };
                     const freg = fregs[index];
