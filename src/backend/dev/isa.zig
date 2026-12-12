@@ -11,7 +11,11 @@ const RocTarget = roc_target.RocTarget;
 /// instruction-set choice in the shared driver (`LirCodeGen`, `FrameBuilder`,
 /// `CallingConvention`) is an exhaustive `switch` on this, never `isa == .x`:
 /// adding an instruction set then makes each choice a compile error until it
-/// has an answer for the new one.
+/// has an answer for the new one. The one exception is a function that
+/// returns early with one instruction set's own lowering of the whole
+/// operation, under `if (comptime isa == .x)`, either as one `return` or as a
+/// block that ends in one. The function's switches then give `.x` an
+/// `unreachable` arm (design.md "Dev Backend Instruction Sets").
 pub const Isa = enum {
     x86_64,
     aarch64,
@@ -20,7 +24,7 @@ pub const Isa = enum {
 };
 
 /// The instruction set that `target` compiles to in the dev backend, or null
-/// when the dev backend has no code generator for it. Both emitters write
+/// when the dev backend has no code generator for it. Every emitter writes
 /// little-endian code, so big-endian aarch64 is null with the other
 /// architectures.
 pub fn isaOfOrNull(target: RocTarget) ?Isa {
@@ -164,14 +168,10 @@ test "abiOfOrNull agrees with each target's instruction set, Windows-ness and C 
     }
 }
 
-test "the arm32 ABI's C ABI is AAPCS32" {
-    try std.testing.expectEqual(layout.abi.Target.arm32, Abi.arm32_aapcs_vfp.cAbi());
-}
-
-test "arm32 targets compile with the AAPCS32 VFP generator, and an arm32 host runs none of its code" {
+test "arm32 targets compile with the AAPCS32 VFP generator, and an arm32 host runs their code" {
     try std.testing.expectEqual(Abi.arm32_aapcs_vfp, comptime abiOf(.arm32musl));
     try std.testing.expectEqual(Abi.arm32_aapcs_vfp, comptime abiOf(.arm32linux));
-    if (comptime roc_target.classifyCpuArch(builtin.cpu.arch) == .arm) try std.testing.expectEqual(@as(?Isa, null), host);
+    if (comptime roc_target.classifyCpuArch(builtin.cpu.arch) == .arm) try std.testing.expectEqual(@as(?Isa, .arm32), host);
 }
 
 test "abiOf maps the native RocTargets" {

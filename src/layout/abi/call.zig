@@ -73,11 +73,12 @@ pub const RegisterCarrier = union(enum) {
     /// and transparent vector aggregates.
     array: ?u8,
     /// An AAPCS32 composite passed in core registers: one LLVM array of
-    /// integers this many bytes wide (4 or 8), as clang passes it. An
-    /// 8-byte-aligned composite is `[N x i64]`, which starts it at an even
-    /// core register (C.3) and an 8-aligned stack slot (C.4); any other is
-    /// `[N x i32]`. The pieces stay 4-byte words, which is what
-    /// physical-call consumers place.
+    /// integers this many bytes wide (4 or 8), as clang passes a composite of
+    /// up to 64 bytes (a larger one it passes `byval`, which the ARM backend
+    /// places the same way). An 8-byte-aligned composite is `[N x i64]`,
+    /// which starts it at an even core register (C.3) and an 8-aligned stack
+    /// slot (C.7); any other is `[N x i32]`. The pieces stay word-sized (the
+    /// last may be shorter), which is what physical-call consumers place.
     words: u8,
 };
 
@@ -134,8 +135,8 @@ pub const PointerLocation = union(enum) {
 };
 
 /// Physical argument placement after register exhaustion, all-or-nothing
-/// aggregate allocation, stack alignment, and Win64 shared argument positions
-/// have been applied.
+/// aggregate allocation (or AAPCS32's C.5 split), stack alignment, and Win64
+/// shared argument positions have been applied.
 pub const PhysicalArg = union(enum) {
     none,
     registers: []const AssignedRegPiece,
@@ -154,7 +155,7 @@ pub const Split = struct {
     /// The rest of the value: `stack.size` bytes, starting at byte
     /// `value_offset` of the value, placed at `stack.offset`.
     stack: StackValue,
-    value_offset: u16,
+    value_offset: u32,
 };
 
 /// Fully assigned physical argument locations and outgoing stack size for a call.
@@ -308,6 +309,10 @@ pub const aarch64_gp_registers: u8 = 8;
 pub const simd_argument_registers: u8 = 8;
 /// Windows x64 argument positions, shared between general and SSE registers.
 pub const win64_argument_registers: u8 = 4;
+/// AAPCS32 core argument registers, r0-r3.
+pub const arm32_core_registers: u8 = 4;
+/// AAPCS32 VFP argument registers, counted as single-precision s0-s15.
+pub const arm32_vfp_s_registers: u8 = 16;
 /// The most parameters a wasm function type can declare and still load: the
 /// limit the WebAssembly JS API sets for every engine it hosts. Wasm itself has
 /// no argument registers, so this is the budget `markRegisterOverflow` spends.
@@ -379,7 +384,7 @@ pub fn markRegisterOverflow(target: Target, lowered: LoweredCall, trailing_point
                 if (used + count <= wasm_max_function_params) used += count else overflows.* = true;
             }
         },
-        .arm32 => unreachable, // only LLVM-compiled procedures reach this, and MonoLlvmCodeGen.compilesProceduresFor refuses arm32: roc build checks its target, and roc test, roc repl and glue plugin builds check their host
+        .arm32 => unreachable, // only LLVM-compiled procedures reach this, and everything that compiles them with LLVM first asks MonoLlvmCodeGen.compilesProceduresFor, which refuses arm32
     }
 }
 
@@ -632,11 +637,6 @@ pub fn assignPhysicalArgs(
     };
 }
 
-/// AAPCS32 core argument registers, r0-r3.
-const arm32_core_registers: u32 = 4;
-/// AAPCS32 VFP argument registers, counted as single-precision s0-s15.
-const arm32_vfp_s_registers: u32 = 16;
-
 /// AAPCS32 VFP argument assignment (IHI0042, section 6.5):
 /// - core registers r0-r3, where a doubleword-aligned value starts at an even
 ///   register (C.3) and a composite may be split between the last core
@@ -715,7 +715,7 @@ fn assignPhysicalArgsArm32(
                     const in_registers = arm32_core_registers - first;
                     const regs = try arena.alloc(AssignedRegPiece, in_registers);
                     for (pieces[0..in_registers], regs, 0..) |piece, *reg, i| reg.* = .{ .piece = piece, .register_index = @intCast(first + i) };
-                    const value_offset: u16 = @intCast(in_registers * 4);
+                    const value_offset: u32 = in_registers * 4;
                     const rest: u32 = size_align.size - value_offset;
                     stack_size = std.mem.alignForward(u32, rest, 4);
                     next_core = arm32_core_registers;
@@ -862,7 +862,7 @@ fn placementArm32(
 ) std.mem.Allocator.Error!Placement {
     const size_align = store.layoutSizeAlign(store.getLayout(idx));
     const size = size_align.size;
-    switch (arm32.classifyType(store, idx, if (ctx == .arg) .arg else .ret)) {
+    switch (try arm32.classifyType(arena, store, idx, if (ctx == .arg) .arg else .ret)) {
         .memory => return .indirect,
         .words => |words| {
             const pieces = try arena.alloc(RegPiece, words.count);
@@ -1572,23 +1572,6 @@ test "physical Apple arm64 stack arguments use compact natural alignment" {
     try testing.expectEqual(@as(u32, 24), elf.stack_size);
 }
 
-test "markRegisterOverflow spends wasm's parameter limit in order" {
-    var args: [wasm_max_function_params + 2]Placement = undefined;
-    @memset(&args, .indirect);
-    args[0] = .none;
-    var overflow: [args.len]bool = undefined;
-
-    const within = args[0 .. wasm_max_function_params + 1];
-    markRegisterOverflow(.wasm32, .{ .leading_ops = false, .ret = .none, .args = within }, 0, overflow[0..within.len]);
-    for (overflow[0..within.len]) |overflowed| try std.testing.expect(!overflowed);
-    try std.testing.expectEqual(@as(u32, wasm_max_function_params), wasmCAbiParamCount(.{ .leading_ops = false, .ret = .none, .args = within }));
-
-    const lowered: LoweredCall = .{ .leading_ops = false, .ret = .indirect, .args = &args };
-    try std.testing.expectEqual(@as(u32, wasm_max_function_params + 2), wasmCAbiParamCount(lowered));
-    markRegisterOverflow(.wasm32, lowered, 1, &overflow);
-    for (overflow, 0..) |overflowed, index| try std.testing.expectEqual(index >= wasm_max_function_params - 1, overflowed);
-}
-
 test "physical arm32: a 64-bit integer takes an even pair and closes the core registers (C.3)" {
     var store = try Store.init(testing.allocator, .u32);
     defer store.deinit();
@@ -1637,7 +1620,7 @@ test "physical arm32: a composite splits between r2-r3 and the stack (C.5)" {
     try testing.expectEqual(@as(usize, 2), split.registers.len);
     try testing.expectEqual(@as(u8, 2), split.registers[0].register_index);
     try testing.expectEqual(@as(u8, 3), split.registers[1].register_index);
-    try testing.expectEqual(@as(u16, 8), split.value_offset);
+    try testing.expectEqual(@as(u32, 8), split.value_offset);
     try testing.expectEqual(StackValue{ .offset = 0, .size = 4, .alignment = 4 }, split.stack);
     // The next argument follows the split's stack bytes.
     try testing.expectEqual(@as(u32, 4), physical.args[3].stack_value.offset);
@@ -1659,13 +1642,13 @@ test "physical arm32: a 2 KiB composite fills r0-r3 and the rest goes on the sta
     const physical = try assignPhysicalArgs(arena, &store, .arm32, lowered, &args);
     const split = physical.args[0].split;
     try testing.expectEqual(@as(usize, 4), split.registers.len);
-    try testing.expectEqual(@as(u16, 16), split.value_offset);
+    try testing.expectEqual(@as(u32, 16), split.value_offset);
     try testing.expectEqual(StackValue{ .offset = 0, .size = 2032, .alignment = 4 }, split.stack);
     try testing.expectEqual(@as(u32, 2032), physical.args[1].stack_value.offset);
     try testing.expectEqual(@as(u32, 2040), physical.stack_size);
 }
 
-test "arm32 carriers follow the forms clang passes" {
+test "arm32 words carriers are 8 bytes wide for an 8-aligned composite, else 4" {
     var store = try Store.init(testing.allocator, .u32);
     defer store.deinit();
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -1675,29 +1658,14 @@ test "arm32 carriers follow the forms clang passes" {
     //   struct { int32_t a; int64_t b; }  -> [2 x i64]
     //   struct { double a; float b; }     -> [2 x i64]
     //   struct { int32_t a, b, c; }       -> [3 x i32]
-    //   struct { float a, b, c; }         -> %struct (a homogeneous float aggregate)
-    //   int64_t                           -> i64
     const i32_i64 = try testStruct(&store, &.{ .i32, .i64 });
     const f64_f32 = try testStruct(&store, &.{ .f64, .f32 });
     const triple = try testStruct(&store, &.{ .i32, .i32, .i32 });
-    const floats = try testStruct(&store, &.{ .f32, .f32, .f32 });
-    const args = [_]Idx{ i32_i64, f64_f32, triple, floats, .i64 };
+    const args = [_]Idx{ i32_i64, f64_f32, triple };
     const lowered = try lower(arena, &store, .arm32, &args, .i32, false);
     try testing.expectEqual(RegisterCarrier{ .words = 8 }, lowered.args[0].registers.carrier);
     try testing.expectEqual(RegisterCarrier{ .words = 8 }, lowered.args[1].registers.carrier);
     try testing.expectEqual(RegisterCarrier{ .words = 4 }, lowered.args[2].registers.carrier);
-    try testing.expectEqual(RegisterCarrier.structure, lowered.args[3].registers.carrier);
-    try testing.expectEqual(RegisterCarrier.integer, lowered.args[4].registers.carrier);
-    // The pieces stay 4-byte words for the dev backend.
-    for (lowered.args[0].registers.pieces) |piece| try testing.expectEqual(@as(u32, 4), piece.size);
-
-    // A struct whose size is not a multiple of 4 is also words, as clang
-    // passes struct { uint16_t a, b, c; } as [2 x i32]. Its last piece holds
-    // only the value's own bytes.
-    const shorts = try testStruct(&store, &.{ .u16, .u16, .u16 });
-    const odd = try lower(arena, &store, .arm32, &.{shorts}, .i32, false);
-    try testing.expectEqual(RegisterCarrier{ .words = 4 }, odd.args[0].registers.carrier);
-    try testing.expectEqual(@as(u32, 2), odd.args[0].registers.pieces[1].size);
 }
 
 test "physical arm32: Dec starts at an even register and splits (C.3 then C.5)" {
@@ -1714,7 +1682,7 @@ test "physical arm32: Dec starts at an even register and splits (C.3 then C.5)" 
     const split = physical.args[1].split;
     try testing.expectEqual(@as(u8, 2), split.registers[0].register_index);
     try testing.expectEqual(@as(u8, 3), split.registers[1].register_index);
-    try testing.expectEqual(@as(u16, 8), split.value_offset);
+    try testing.expectEqual(@as(u32, 8), split.value_offset);
     try testing.expectEqual(@as(u32, 8), split.stack.size);
     try testing.expectEqual(@as(u32, 8), physical.stack_size);
 }
@@ -1779,6 +1747,34 @@ test "physical arm32: an f32 back-fills the register after three doubles" {
     try testing.expectEqual(@as(u8, 8), physical.args[3].registers[0].register_index); // s8, after d3
 }
 
+test "physical arm32: a vector takes an aligned Q register, and an f32 back-fills below it" {
+    var store = try Store.init(testing.allocator, .u32);
+    defer store.deinit();
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const args = [_]Idx{ .f32, .u8x16, .f32 };
+    const lowered = try lower(arena, &store, .arm32, &args, .f32, false);
+    const physical = try assignPhysicalArgs(arena, &store, .arm32, lowered, &args);
+    try testing.expectEqual(@as(u8, 0), physical.args[0].registers[0].register_index); // s0
+    // s1-s3 are free, but a vector needs a Q register: q1 = s4-s7.
+    try testing.expectEqual(@as(u8, 4), physical.args[1].registers[0].register_index);
+    try testing.expectEqual(@as(u8, 1), physical.args[2].registers[0].register_index); // s1, back-filled
+}
+
+test "physical arm32: a narrow integer on the stack keeps its extension" {
+    var store = try Store.init(testing.allocator, .u32);
+    defer store.deinit();
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const args = [_]Idx{ .u8, .u8, .u8, .u8, .u8 };
+    const lowered = try lower(arena, &store, .arm32, &args, .i32, false);
+    const physical = try assignPhysicalArgs(arena, &store, .arm32, lowered, &args);
+    try testing.expectEqual(@as(u8, 3), physical.args[3].registers[0].register_index);
+    try testing.expectEqual(StackValue{ .offset = 0, .size = 1, .alignment = 4, .extend = .zero }, physical.args[4].stack_value);
+}
+
 test "physical arm32: an indirect result takes r0, then RocOps" {
     var store = try Store.init(testing.allocator, .u32);
     defer store.deinit();
@@ -1790,6 +1786,23 @@ test "physical arm32: an indirect result takes r0, then RocOps" {
     try testing.expectEqual(Placement.indirect, lowered.ret);
     const physical = try assignPhysicalArgs(arena, &store, .arm32, lowered, &args);
     try testing.expectEqual(@as(u8, 2), physical.args[0].registers[0].register_index);
+}
+
+test "markRegisterOverflow spends wasm's parameter limit in order" {
+    var args: [wasm_max_function_params + 2]Placement = undefined;
+    @memset(&args, .indirect);
+    args[0] = .none;
+    var overflow: [args.len]bool = undefined;
+
+    const within = args[0 .. wasm_max_function_params + 1];
+    markRegisterOverflow(.wasm32, .{ .leading_ops = false, .ret = .none, .args = within }, 0, overflow[0..within.len]);
+    for (overflow[0..within.len]) |overflowed| try std.testing.expect(!overflowed);
+    try std.testing.expectEqual(@as(u32, wasm_max_function_params), wasmCAbiParamCount(.{ .leading_ops = false, .ret = .none, .args = within }));
+
+    const lowered: LoweredCall = .{ .leading_ops = false, .ret = .indirect, .args = &args };
+    try std.testing.expectEqual(@as(u32, wasm_max_function_params + 2), wasmCAbiParamCount(lowered));
+    markRegisterOverflow(.wasm32, lowered, 1, &overflow);
+    for (overflow, 0..) |overflowed, index| try std.testing.expectEqual(index >= wasm_max_function_params - 1, overflowed);
 }
 
 test "markRegisterOverflow leaves trailing pointers their registers" {

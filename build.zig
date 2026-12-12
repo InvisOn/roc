@@ -78,9 +78,6 @@ const CrossTarget = struct {
     }
 };
 
-/// The test platforms with arm32 entries.
-const arm32_test_platforms: []const []const u8 = &.{ "int", "fx" };
-
 /// Musl-only cross-compile targets (static linking)
 const musl_cross_targets = [_]CrossTarget{
     .{ .name = "x64musl", .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl } },
@@ -88,7 +85,7 @@ const musl_cross_targets = [_]CrossTarget{
     .{
         .name = "arm32musl",
         .query = .{ .cpu_arch = .arm, .os_tag = .linux, .abi = .musleabihf },
-        .platforms = arm32_test_platforms,
+        .platforms = &.{ "int", "fx" },
         .zig_runtime = &.{ "libc.a", "libzigc.a" },
     },
 };
@@ -98,7 +95,8 @@ const glibc_cross_targets = [_]CrossTarget{
     .{ .name = "x64glibc", .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu } },
     .{ .name = "arm64glibc", .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu } },
     // Named for its RocTarget, as the platforms' target directories are.
-    // Only `int` lists it: no lane runs `fx` against glibc.
+    // Only `int` lists it: the arm32 lane builds no other platform against
+    // glibc (`str`, `dylib` and `archive` also list glibc targets).
     .{
         .name = "arm32linux",
         .query = .{ .cpu_arch = .arm, .os_tag = .linux, .abi = .gnueabihf },
@@ -191,6 +189,11 @@ var zig_libc_runtime_tool: ?*Step.Compile = null;
 
 /// The tool that copies the C runtime files the pinned Zig links for a target
 /// (see src/build/zig_libc_runtime.zig).
+///
+/// Debug, like the archive member name tool: a run waits on the Zig link it
+/// starts, and the tool's own work is a scan of one link line and a few file
+/// copies, so a ReleaseSafe build would only add its LLVM compile time to
+/// every cold cache.
 fn zigLibcRuntimeTool(b: *std.Build) *Step.Compile {
     if (zig_libc_runtime_tool) |tool| return tool;
     const tool = b.addExecutable(.{
@@ -207,8 +210,8 @@ fn zigLibcRuntimeTool(b: *std.Build) *Step.Compile {
 }
 
 /// A directory holding `cross_target.zig_runtime`, the C runtime files the
-/// pinned Zig links for the target. The step reruns when the Zig executable
-/// or the requested files change.
+/// pinned Zig links for the target. The step reruns when the Zig version or
+/// path, or the requested file names, change.
 fn zigLibcRuntime(b: *std.Build, cross_target: CrossTarget) std.Build.LazyPath {
     const run = b.addRunArtifact(zigLibcRuntimeTool(b));
     run.addArg(b.graph.zig_exe);
@@ -216,6 +219,23 @@ fn zigLibcRuntime(b: *std.Build, cross_target: CrossTarget) std.Build.LazyPath {
     const dir = run.addOutputDirectoryArg(b.fmt("zig_libc_runtime_{s}", .{cross_target.name}));
     run.addArgs(cross_target.zig_runtime);
     return dir;
+}
+
+/// Run the zig_libc_runtime tool with a relative `ZIG_GLOBAL_CACHE_DIR`. The
+/// tool links in a directory of its own, so it must resolve the cache against
+/// its own cwd before handing it to Zig, or the files it copies are named
+/// relative to a different directory. It runs in the local cache directory,
+/// and its global cache is a directory there, which the first run fills with
+/// the target's glibc start files. The run fails unless it copies the file.
+fn zigLibcRuntimeRelativeCacheCheck(b: *std.Build) *Step {
+    const run = b.addRunArtifact(zigLibcRuntimeTool(b));
+    run.setCwd(.{ .relative = .{ .base = .local_cache } });
+    run.setEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR", "zig-libc-runtime-relative-cache");
+    run.addArg(b.graph.zig_exe);
+    run.addArg("arm-linux-gnueabihf");
+    _ = run.addOutputDirectoryArg("zig_libc_runtime_relative_cache");
+    run.addArg("Scrt1.o");
+    return &run.step;
 }
 
 /// One startup archive per architecture, shared by every platform it is copied to.
@@ -954,6 +974,38 @@ fn runHasArtifactArg(run: *Step.Run, artifact: *Step.Compile) bool {
         if (arg == .artifact and arg.artifact.artifact == artifact) return true;
     }
     return false;
+}
+
+/// The relocatable loader's unit tests, for `target`.
+fn addRelocatableLoaderTest(b: *std.Build, target: ResolvedTarget, optimize: OptimizeMode, filters: []const []const u8) *Step.Compile {
+    return b.addTest(.{
+        .name = "relocatable_loader",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("vendor/relocatable_loader/mod.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+        .filters = filters,
+    });
+}
+
+/// The helper the `base` module's stack overflow tests run as a child process.
+fn addStackOverflowTestHelper(b: *std.Build, roc_modules: modules.RocModules, target: ResolvedTarget, optimize: OptimizeMode) *Step.Compile {
+    const exe = b.addExecutable(.{
+        .name = "stack_overflow_test_helper",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/stack_overflow_test_helper.zig"),
+            .target = target,
+            .optimize = optimize,
+            // stack_overflow.zig uses std.c.write/fork/pipe; Zig 0.16 requires explicit link_libc.
+            .link_libc = true,
+        }),
+    });
+    exe.root_module.addImport("base", roc_modules.base);
+    exe.root_module.addImport("sljmp", roc_modules.sljmp);
+    roc_modules.addModuleDependencies(exe, .base);
+    return exe;
 }
 
 /// Build step that checks for forbidden patterns in the type checker code.
@@ -1924,7 +1976,7 @@ fn setupTestPlatforms(
     }));
 
     for (glibc_cross_targets) |cross_target| {
-        if (generateGlibcStub(b, b.resolveTargetQuery(cross_target.query), cross_target)) |stubs| {
+        if (generateGlibcStub(b, cross_target)) |stubs| {
             prepared_hosts_step.dependOn(&stubs.step);
         }
     }
@@ -2236,7 +2288,9 @@ pub fn build(b: *std.Build) void {
     const run_check_arm32_encoding_oracle_step = b.step("run-check-arm32-encoding-oracle", "Check that the arm32 encoder tests match the assembler oracle");
     const run_arm32_encoding_oracle_step = b.step("run-arm32-encoding-oracle", "Regenerate the arm32 encoder tests from the assembler oracle");
     const run_check_arm32_link_smoke_step = b.step("run-check-arm32-link-smoke", "Check that an arm32 object links and its relocations resolve to their targets");
+    const run_check_zig_libc_runtime_step = b.step("run-check-zig-libc-runtime-relative-cache", "Check that the C runtime copy tool works with a relative Zig global cache");
     const run_check_arm32_linked_step = b.step("run-check-arm32-linked", "Run small Roc programs the arm32 dev backend compiles, under qemu-arm-static");
+    const run_test_arm32_unit_step = b.step("run-test-arm32-unit", "Run the sljmp, base and relocatable loader unit tests for arm32musl, under qemu-arm-static");
     const run_check_str_eq_same_allocation_step = b.step("run-check-str-eq-same-allocation", "Check that comparing a string against itself does not read its bytes");
     const build_snapshot_tool_step = b.step("build-snapshot-tool", "Build the snapshot tool");
     const build_valgrind_step = b.step("build-valgrind", "Build roc and the snapshot tool, and copy the native str and int test hosts into the checkout, for the CI Valgrind job");
@@ -2845,9 +2899,12 @@ pub fn build(b: *std.Build) void {
     run_check_source_bidi_step.dependOn(&run_source_bidi.step);
 
     // The arm32 encoding oracle assembles ci/arm32_encoding_oracle.s with the
-    // build's own `zig cc` and compares the bytes with the generated encoder
-    // tests. It reads the `.s` file, `Emit.zig` and the generated file
-    // directly, so its runs have side effects and are never cached.
+    // build's own `zig cc`. The regenerate run writes the bytes into the
+    // generated encoder tests in the source tree; the `--check` run compares
+    // them with that file. The tool's inputs (the `.s` file, `Emit.zig` and
+    // the generated file) are not declared to the build, and the regenerate
+    // run writes outside its output directory, so both runs set
+    // `has_side_effects`.
     const arm32_encoding_oracle_root = b.createModule(.{
         .root_source_file = b.path("ci/arm32_encoding_oracle.zig"),
         .target = hostToolTarget(b, .debug),
@@ -2872,9 +2929,17 @@ pub fn build(b: *std.Build) void {
     run_arm32_encoding_oracle.has_side_effects = true;
     run_arm32_encoding_oracle_step.dependOn(&run_arm32_encoding_oracle.step);
 
+    // The arm32 Boxy runtime object, which the link smoke tool checks and the
+    // linked tests link.
+    const arm32_boxy_runtime_obj = addBoxyRuntimeObject(b, roc_modules, "roc_boxy_runtime_arm32_linked_tests", "src/boxy_runtime/static_lib.zig", b.resolveTargetQuery(roc_target.RocTarget.arm32musl.llvmTargetQuery()), false);
+
     // The arm32 link smoke tool writes an object with the arm32 encoder and
     // ELF writer, links it with the build's own `zig cc`, and checks what the
-    // linker resolved. It does not run the executable.
+    // linker resolved. It does not run the executable; the arm32 linked tests
+    // below run it under qemu. It also checks that the arm32 Boxy runtime
+    // object leaves nothing but `roc_*` undefined. The run sets
+    // `has_side_effects`, so every invocation reruns the check rather than
+    // reporting a cached pass.
     const arm32_link_smoke_root = b.createModule(.{
         .root_source_file = b.path("ci/arm32_link_smoke.zig"),
         .target = hostToolTarget(b, .debug),
@@ -2889,10 +2954,13 @@ pub fn build(b: *std.Build) void {
     run_check_arm32_link_smoke_step.dependOn(&b.addRunArtifact(arm32_link_smoke_tests).step);
     const run_arm32_link_smoke = b.addRunArtifact(arm32_link_smoke_exe);
     run_arm32_link_smoke.addArg(b.graph.zig_exe);
-    _ = run_arm32_link_smoke.addOutputDirectoryArg("arm32-link-smoke");
+    run_arm32_link_smoke.addFileArg(arm32_boxy_runtime_obj.getEmittedBin());
+    const arm32_link_smoke_dir = run_arm32_link_smoke.addOutputDirectoryArg("arm32-link-smoke");
     run_arm32_link_smoke.has_side_effects = true;
     run_arm32_link_smoke.step.dependOn(&install_arm32_link_smoke.step);
     run_check_arm32_link_smoke_step.dependOn(&run_arm32_link_smoke.step);
+
+    run_check_zig_libc_runtime_step.dependOn(zigLibcRuntimeRelativeCacheCheck(b));
 
     const minici_exe = b.addExecutable(.{
         .name = "minici",
@@ -2992,12 +3060,14 @@ pub fn build(b: *std.Build) void {
 
     // The arm32 linked tests compile small Roc programs for arm32musl, link
     // them with a C host, the arm32 builtins and the arm32 Boxy runtime, and
-    // run them under qemu-arm-static. The step needs qemu, so it stays out of
-    // the check list; CI builds the tool and runs it where qemu is installed.
+    // run them under qemu-arm-static, along with the executable the arm32
+    // link smoke tool linked. The step needs qemu, so it stays out of the
+    // check list; CI builds the tool and runs it where qemu is installed.
     const arm32_linked_root = b.createModule(.{
         .root_source_file = b.path("ci/arm32_linked_tests.zig"),
         .target = hostToolTarget(b, .debug),
         .optimize = .debug,
+        .imports = &.{.{ .name = "arm32_link_smoke", .module = arm32_link_smoke_root }},
     });
     const arm32_linked_exe = b.addExecutable(.{ .name = "arm32-linked-tests", .root_module = arm32_linked_root });
     roc_modules.addAll(arm32_linked_exe);
@@ -3008,8 +3078,8 @@ pub fn build(b: *std.Build) void {
     const run_arm32_linked = b.addRunArtifact(arm32_linked_exe);
     run_arm32_linked.addArg(b.graph.zig_exe);
     run_arm32_linked.addFileArg(arm32_builtins_obj.getEmittedBin());
-    const arm32_boxy_runtime_obj = addBoxyRuntimeObject(b, roc_modules, "roc_boxy_runtime_arm32_linked_tests", "src/boxy_runtime/static_lib.zig", b.resolveTargetQuery(roc_target.RocTarget.arm32musl.llvmTargetQuery()), false);
     run_arm32_linked.addFileArg(arm32_boxy_runtime_obj.getEmittedBin());
+    run_arm32_linked.addFileArg(arm32_link_smoke_dir.path(b, "arm32_link_smoke"));
     _ = run_arm32_linked.addOutputDirectoryArg("arm32-linked-tests");
     if (run_args.len != 0) run_arm32_linked.addArgs(run_args);
     run_arm32_linked.has_side_effects = true;
@@ -3187,6 +3257,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "arm64_macos", .target = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .macos }) },
             .{ .name = "x64_windows", .target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc }) },
             .{ .name = "arm64_windows", .target = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .windows, .abi = .msvc }) },
+            .{ .name = "arm32_linux", .target = b.resolveTargetQuery(roc_target.RocTarget.arm32musl.llvmTargetQuery()) },
             .{ .name = "wasm32", .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding, .abi = .none }) },
         };
         for (lock_targets) |lock_target| {
@@ -3250,13 +3321,16 @@ pub fn build(b: *std.Build) void {
         generate_foreign_lock.addFileArg(rust_glue_abi_dir.path(b, "roc_platform_abi.rs"));
         const rust_with_canonical_lock = generate_foreign_lock.addOutputFileArg("roc_platform_abi_lock.rs");
 
-        const c_lock_targets = [_]struct { name: []const u8, triple: []const u8, simd128: bool }{
+        // `mcpu` pins a target's CPU floor, so the lock does not depend on
+        // the C compiler's default CPU for the target (arm32's needs NEON).
+        const c_lock_targets = [_]struct { name: []const u8, triple: []const u8, simd128: bool, mcpu: ?[]const u8 = null }{
             .{ .name = "x64_linux", .triple = "x86_64-linux-musl", .simd128 = false },
             .{ .name = "arm64_linux", .triple = "aarch64-linux-musl", .simd128 = false },
             .{ .name = "x64_macos", .triple = "x86_64-macos", .simd128 = false },
             .{ .name = "arm64_macos", .triple = "aarch64-macos", .simd128 = false },
             .{ .name = "x64_windows", .triple = "x86_64-windows-msvc", .simd128 = false },
             .{ .name = "arm64_windows", .triple = "aarch64-windows-msvc", .simd128 = false },
+            .{ .name = "arm32_linux", .triple = "arm-linux-musleabihf", .simd128 = false, .mcpu = "generic+v7a+vfp3+neon" },
             .{ .name = "wasm32", .triple = "wasm32-freestanding", .simd128 = true },
         };
         for (c_lock_targets) |lock_target| {
@@ -3272,6 +3346,7 @@ pub fn build(b: *std.Build) void {
                 "-c",
             });
             if (lock_target.simd128) compile_c_lock.addArg("-msimd128");
+            if (lock_target.mcpu) |mcpu| compile_c_lock.addArg(b.fmt("-mcpu={s}", .{mcpu}));
             compile_c_lock.addArg("-I");
             compile_c_lock.addDirectoryArg(c_glue_abi_dir);
             compile_c_lock.addArg("-I");
@@ -3300,9 +3375,28 @@ pub fn build(b: *std.Build) void {
             .windows => if (native_arch == .x86_64) "x86_64-pc-windows-msvc" else if (native_arch == .aarch64) "aarch64-pc-windows-msvc" else null,
             .freebsd, .openbsd, .netbsd, .other => null,
         };
-        const rust_lock_targets = [_]?struct { name: []const u8, triple: []const u8, simd128: bool }{
-            if (native_rust_target) |triple| .{ .name = "native", .triple = triple, .simd128 = false } else null,
-            .{ .name = "wasm32", .triple = "wasm32-unknown-unknown", .simd128 = true },
+        // Stable Rust has no NEON vector types on 32-bit Arm, so RustGlue
+        // refuses a platform that exchanges vectors there. The arm32 ABI lock
+        // uses the fx platform, which exchanges none (layout-probe does); the
+        // tag-union-layouts lock, which exchanges none either, runs for arm32
+        // too. Both run when the build target is Linux, whose CI installs the
+        // Rust target (setup-rust).
+        const run_rust_fx_glue = b.addRunArtifact(roc_exe);
+        run_rust_fx_glue.step.dependOn(build_roc_step);
+        run_rust_fx_glue.addArgs(&.{ "glue", "--no-cache" });
+        run_rust_fx_glue.addFileArg(glue_root.path(b, "src/glue/src/RustGlue.roc"));
+        const rust_fx_glue_dir = run_rust_fx_glue.addOutputDirectoryArg("glue-rust-fx");
+        run_rust_fx_glue.addFileArg(glue_root.path(b, "test/fx/platform/main.roc"));
+        const generate_fx_foreign_lock = b.addRunArtifact(foreign_abi_generator);
+        _ = generate_fx_foreign_lock.addOutputFileArg("canonical_host_abi.h");
+        generate_fx_foreign_lock.addFileArg(rust_fx_glue_dir.path(b, "roc_platform_abi.rs"));
+        const rust_fx_with_canonical_lock = generate_fx_foreign_lock.addOutputFileArg("roc_platform_abi_lock.rs");
+
+        const RustLockTarget = struct { name: []const u8, triple: []const u8, simd128: bool, lock: std.Build.LazyPath };
+        const rust_lock_targets = [_]?RustLockTarget{
+            if (native_rust_target) |triple| .{ .name = "native", .triple = triple, .simd128 = false, .lock = rust_with_canonical_lock } else null,
+            .{ .name = "wasm32", .triple = "wasm32-unknown-unknown", .simd128 = true, .lock = rust_with_canonical_lock },
+            if (roc_target.classifyOs(target.result.os.tag) == .linux) .{ .name = "arm32", .triple = "armv7-unknown-linux-musleabihf", .simd128 = false, .lock = rust_fx_with_canonical_lock } else null,
         };
         for (rust_lock_targets) |maybe_lock_target| {
             const lock_target = maybe_lock_target orelse continue;
@@ -3319,7 +3413,7 @@ pub fn build(b: *std.Build) void {
                 lock_target.triple,
             });
             if (lock_target.simd128) compile_rust_lock.addArgs(&.{ "-C", "target-feature=+simd128" });
-            compile_rust_lock.addFileArg(rust_with_canonical_lock);
+            compile_rust_lock.addFileArg(lock_target.lock);
             compile_rust_lock.addArg("-o");
             _ = compile_rust_lock.addOutputFileArg(b.fmt("rust-abi-lock-{s}.rmeta", .{lock_target.name}));
             run_check_glue_abi_step.dependOn(&compile_rust_lock.step);
@@ -4585,19 +4679,7 @@ pub fn build(b: *std.Build) void {
     const check_test_asset_coverage_inner = CheckTestAssetCoverageStep.create(b);
     run_check_test_asset_coverage_step.dependOn(&check_test_asset_coverage_inner.step);
 
-    const stack_overflow_test_helper_exe = b.addExecutable(.{
-        .name = "stack_overflow_test_helper",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/stack_overflow_test_helper.zig"),
-            .target = target,
-            .optimize = optimize,
-            // stack_overflow.zig uses std.c.write/fork/pipe; Zig 0.16 requires explicit link_libc.
-            .link_libc = true,
-        }),
-    });
-    stack_overflow_test_helper_exe.root_module.addImport("base", roc_modules.base);
-    stack_overflow_test_helper_exe.root_module.addImport("sljmp", roc_modules.sljmp);
-    roc_modules.addModuleDependencies(stack_overflow_test_helper_exe, .base);
+    const stack_overflow_test_helper_exe = addStackOverflowTestHelper(b, roc_modules, target, optimize);
     const install_stack_overflow_test_helper = b.addInstallArtifact(stack_overflow_test_helper_exe, .{});
     const stack_overflow_test_options = b.addOptions();
     stack_overflow_test_options.addOptionPathUntracked("helper_path", stack_overflow_test_helper_exe.getEmittedBin());
@@ -4833,6 +4915,51 @@ pub fn build(b: *std.Build) void {
         });
     }
 
+    // Relocatable loader unit tests: the loader is a vendored module the
+    // compiler imports, not a module with its own test step, so its test
+    // decls need a dedicated test compile. They call mprotect through libc.
+    const relocatable_loader_test = addRelocatableLoaderTest(b, target, optimize, test_filters);
+    test_suites.register(.{
+        .step_suffix = "relocatable-loader",
+        .description = "Run relocatable loader Zig unit tests",
+        .compile = relocatable_loader_test,
+    });
+
+    // The host runtime's arm32 paths (sljmp's setjmp and longjmp, base's
+    // evaluation stack and signal handler) and the relocatable loader's arm32
+    // relocations, as unit tests built for arm32musl and run under
+    // qemu-arm-static on the arm32 CPU floor. `QEMU_CPU` puts the child
+    // processes that base's stack overflow and death tests start on that
+    // floor too. The step needs qemu, so it stays out of the check list; CI
+    // runs it in the arm32 lane.
+    {
+        // arm32musl's CPU floor, with the hard-float musl ABI Zig provides
+        // libc for.
+        var arm32_query = roc_target.RocTarget.arm32musl.llvmTargetQuery();
+        arm32_query.abi = .musleabihf;
+        const arm32_target = b.resolveTargetQuery(arm32_query);
+        const arm32_stack_overflow_test_helper = addStackOverflowTestHelper(b, roc_modules, arm32_target, optimize);
+        const arm32_stack_overflow_test_options = b.addOptions();
+        arm32_stack_overflow_test_options.addOptionPath("helper_path", arm32_stack_overflow_test_helper.getEmittedBin());
+        const arm32_base_test = roc_modules.createModuleTest(b, .base, arm32_target, optimize, null, &.{});
+        arm32_base_test.root_module.addImport("compiler_version", compiler_version_module);
+        arm32_base_test.root_module.addImport("stack_overflow_test_options", arm32_stack_overflow_test_options.createModule());
+        const arm32_tests = [_]*Step.Compile{
+            roc_modules.createModuleTest(b, .sljmp, arm32_target, optimize, null, &.{}),
+            arm32_base_test,
+            addRelocatableLoaderTest(b, arm32_target, optimize, &.{}),
+        };
+        for (arm32_tests) |arm32_test| {
+            unit_test_runner.configure(arm32_test);
+            const run = b.addSystemCommand(&.{ "qemu-arm-static", "-cpu", "cortex-a9" });
+            run.setName(b.fmt("run test {s} under qemu-arm-static", .{arm32_test.name}));
+            run.addArtifactArg(arm32_test);
+            run.setEnvironmentVariable("QEMU_CPU", "cortex-a9");
+            run.has_side_effects = true;
+            run_test_arm32_unit_step.dependOn(&run.step);
+        }
+    }
+
     const lsp_integration_test_harness_module = createTestHarnessModule(b, roc_modules);
     const lsp_integration_runner_exe = b.addExecutable(.{
         .name = "parallel_lsp_integration_runner",
@@ -4920,6 +5047,33 @@ pub fn build(b: *std.Build) void {
         .step_suffix = "cli-runner-unit",
         .description = "Run CLI runner Zig unit tests",
         .compile = cli_runner_unit_test,
+    });
+
+    // Strategy differential runner unit tests: like parallel_cli_runner.zig
+    // above, the runner is an executable root, so its test decls need a
+    // dedicated test compile.
+    const strategy_differential_runner_unit_test = b.addTest(.{
+        .name = "strategy_differential_runner_unit",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/eval/test/strategy_differential_runner.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+        .filters = test_filters,
+    });
+    configureBackend(strategy_differential_runner_unit_test, target);
+    roc_modules.addAll(strategy_differential_runner_unit_test);
+    strategy_differential_runner_unit_test.root_module.addImport("compiled_builtins", compiled_builtins_module);
+    strategy_differential_runner_unit_test.root_module.addImport("bytebox", bytebox.module("bytebox"));
+    strategy_differential_runner_unit_test.root_module.addImport("test_harness", createTestHarnessModule(b, roc_modules));
+    strategy_differential_runner_unit_test.root_module.addImport("simd_test_sources", simd_test_sources_module);
+    strategy_differential_runner_unit_test.step.dependOn(&write_compiled_builtins.step);
+    llvm_support.add(strategy_differential_runner_unit_test);
+    test_suites.register(.{
+        .step_suffix = "strategy-differential-runner-unit",
+        .description = "Run strategy differential runner Zig unit tests",
+        .compile = strategy_differential_runner_unit_test,
     });
 
     // Tidy unit tests: ci/tidy.zig is an executable root, so like
@@ -6463,15 +6617,15 @@ fn addBoxyRuntimeObject(
     obj.root_module.addImport("builtins", builtins_module);
     obj.root_module.addImport("boxy_runtime", runtime_module);
     obj.root_module.addImport("shim_io", b.createModule(.{ .root_source_file = b.path("src/shim_io.zig") }));
-    // It links into -nostdlib executables next to the extern builtins
-    // object, which supplies compiler-rt; nothing there defines the stack
-    // protector's symbols.
+    // A -nostdlib executable links it next to the extern builtins object,
+    // which supplies compiler-rt; nothing there defines the stack
+    // protector's symbols. A `roc app.roc` run links it without the extern
+    // builtins object, so on 32-bit Arm the object carries its own
+    // compiler-rt. That copy supplies division (the CPU floor has no divide
+    // instruction), the memory routines and the unwind personality. Its
+    // helpers are weak and hidden, so a link that also has the extern
+    // builtins object keeps one of each.
     obj.root_module.stack_protector = false;
-    // A `roc app.roc` run links it without the extern builtins object. On
-    // 32-bit Arm the runtime calls compiler-rt for division (the CPU floor
-    // has no divide instruction), so the object carries its own copy. The
-    // copy's helpers are weak and hidden, so a link that also has the
-    // extern builtins object keeps one of each.
     obj.bundle_compiler_rt = target.result.cpu.arch == .arm;
     // One section per function and datum, so a program's link keeps only
     // the runtime it reaches.
@@ -7925,7 +8079,8 @@ fn compilerVersionForMode(b: *std.Build, mode: std.builtin.OptimizeMode, compile
 /// symbol coverage with proper versioning (e.g., symbol@@GLIBC_2.17). The abilists
 /// contains thousands of glibc symbols across different versions and architectures
 /// that could provide more complete stub coverage for complex applications.
-fn generateGlibcStub(b: *std.Build, target: ResolvedTarget, cross_target: CrossTarget) ?*Step.WriteFile {
+fn generateGlibcStub(b: *std.Build, cross_target: CrossTarget) ?*Step.WriteFile {
+    const target = b.resolveTargetQuery(cross_target.query);
     const target_name = cross_target.name;
 
     // Generate assembly stub with comprehensive symbols using the new build module
