@@ -1570,7 +1570,7 @@ const ValueFormImage = struct {
             const word = memory[offset..][0..8];
             std.mem.writeInt(u64, word, @intFromPtr(memory.ptr) + std.mem.readInt(u64, word, .little), .little);
         }
-        try NativeRootExport.imagePart(&self.graph, plan, layout_idx, .{ .ptr = memory.ptr }, dest);
+        try NativeRootExport.imagePart(&self.graph, plan, layout_idx, .{ .ptr = memory.ptr }, .u64, dest);
     }
 
     /// The largest alignment of any layout, and so of any image.
