@@ -82,6 +82,64 @@ const cases = [_]Case{
         ,
         .expected = "(\"big\", \"low word only\", \"other\")",
     },
+    // Wrapping 128-bit multiplies at the boundaries.
+    .{
+        .name = "U128 times_wrap at the boundaries",
+        .source =
+        \\{
+        \\    m = |a, b| U128.times_wrap(a, b)
+        \\    (m(0.U128, 340_282_366_920_938_463_463_374_607_431_768_211_455), m(340_282_366_920_938_463_463_374_607_431_768_211_455, 340_282_366_920_938_463_463_374_607_431_768_211_455), m(18_446_744_073_709_551_617, 18_446_744_073_709_551_615), m(340_282_366_920_938_463_463_374_607_431_768_211_455, 2))
+        \\}
+        ,
+        .expected = "(0, 1, 340282366920938463463374607431768211455, 340282366920938463463374607431768211454)",
+    },
+    .{
+        .name = "I128 times_wrap at the boundaries",
+        .source =
+        \\{
+        \\    m = |a, b| I128.times_wrap(a, b)
+        \\    (m(-170_141_183_460_469_231_731_687_303_715_884_105_728.I128, -1), m(170_141_183_460_469_231_731_687_303_715_884_105_727, 170_141_183_460_469_231_731_687_303_715_884_105_727), m(-3, 170_141_183_460_469_231_731_687_303_715_884_105_727), m(-170_141_183_460_469_231_731_687_303_715_884_105_728, -170_141_183_460_469_231_731_687_303_715_884_105_728))
+        \\}
+        ,
+        .expected = "(-170141183460469231731687303715884105728, 1, -170141183460469231731687303715884105725, 0)",
+    },
+    // A checked negate or abs reads every word of an I128.
+    .{
+        .name = "I128 negate and abs next to the lowest value",
+        .source = "((-170_141_183_460_469_231_731_687_303_715_884_105_727.I128).negate(), (170_141_183_460_469_231_731_687_303_715_884_105_727.I128).negate(), (-170_141_183_460_469_231_713_240_559_642_174_554_112.I128).negate(), (-170_141_183_460_469_231_731_687_303_715_884_105_727.I128).abs(), (-79_228_162_514_264_337_593_543_950_336.I128).abs(), 0.I128.negate())",
+        .expected = "(170141183460469231731687303715884105727, -170141183460469231731687303715884105727, 170141183460469231713240559642174554112, 170141183460469231731687303715884105727, 79228162514264337593543950336, 0)",
+    },
+    // Narrow integers widened to 128 bits, and printed.
+    .{
+        .name = "narrow integers to I128 at the boundaries",
+        .source = "((-128.I8).to_i128(), (255.U8).to_i128(), (-32768.I16).to_i128(), (65535.U16).to_i128(), (-2_147_483_648.I32).to_i128(), (4_294_967_295.U32).to_i128(), 0.I32.to_i128(), (-1.I32).to_i128())",
+        .expected = "(-128, 255, -32768, 65535, -2147483648, 4294967295, 0, -1)",
+    },
+    .{
+        .name = "narrow integers to Str at the boundaries",
+        .source = "(List.map([-128.I8, 127], |x| x.to_str()), List.map([0.U8, 255], |x| x.to_str()), List.map([-32768.I16, 32767], |x| x.to_str()), List.map([0.U16, 65535], |x| x.to_str()), List.map([-2_147_483_648.I32, 2_147_483_647, 0], |x| x.to_str()), List.map([0.U32, 4_294_967_295], |x| x.to_str()))",
+        .expected = "([\"-128\", \"127\"], [\"0\", \"255\"], [\"-32768\", \"32767\"], [\"0\", \"65535\"], [\"-2147483648\", \"2147483647\", \"0\"], [\"0\", \"4294967295\"])",
+    },
+    // interleave_hi takes the high lanes of both vectors, in turn.
+    .{
+        .name = "interleave_hi with distinct lanes",
+        .source = "(U8x16.interleave_hi(U8x16.from_u128_bits(0x0f0e0d0c0b0a09080706050403020100), U8x16.from_u128_bits(0x737271706f6e6d6c6b6a696867666564)).to_list(), U16x8.interleave_hi(U16x8.from_u128_bits(0x0007_0006_0005_0004_0003_0002_0001_0000), U16x8.from_u128_bits(0x03ef_03ee_03ed_03ec_03eb_03ea_03e9_03e8)).to_list(), U32x4.interleave_hi(U32x4.from_u128_bits(0x00000003_00000002_00000001_00000000), U32x4.from_u128_bits(0xee6b2803_ee6b2802_ee6b2801_ee6b2800)).to_list())",
+        .expected = "([8, 108, 9, 109, 10, 110, 11, 111, 12, 112, 13, 113, 14, 114, 15, 115], [4, 1004, 5, 1005, 6, 1006, 7, 1007], [2, 4000000002, 3, 4000000003])",
+    },
+    // A string pattern on the longest small string and the shortest heap one.
+    .{
+        .name = "string patterns at the small-string boundary",
+        .source =
+        \\{
+        \\    pick = |s| match s {
+        \\        "ab${x}yz" => x
+        \\        _ => "miss"
+        \\    }
+        \\    (pick("ab1234567yz"), pick("ab12345678yz"), pick("ab"))
+        \\}
+        ,
+        .expected = "(\"1234567\", \"12345678\", \"miss\")",
+    },
     // Strings: small ones fit three words, bigger ones live on the heap.
     .{ .name = "a small string", .source = "\"hi\"", .expected = "\"hi\"" },
     .{ .name = "the longest small string", .source = "\"elevenchars\"", .expected = "\"elevenchars\"" },
