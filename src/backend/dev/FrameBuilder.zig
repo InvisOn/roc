@@ -536,13 +536,22 @@ pub fn DeferredFrameBuilder(comptime EmitType: type) type {
 
         // ==================== arm32 Implementation ====================
         //
-        //   push {fp, lr}; mov fp, sp        ; incoming stack args at [fp, #8]
+        //   mov ip, sp; bic sp, ip, #15      ; AAPCS32 leaves sp 8-aligned
+        //   sub sp, sp, #8; str ip, [sp]     ; the entry sp, at [fp, #8]
+        //   push {fp, lr}; mov fp, sp        ; fp is 16-aligned
         //   sub sp, sp, #alloc               ; callee-saved area, then locals
         //   str r4-r10 (used) at [fp, #-4k]  ; fixed slots, as on x86_64
-        // and the epilogue restores them, then `mov sp, fp; pop {fp, pc}`.
-        // fp is 8-aligned at entry (AAPCS32), and `alloc` is a multiple of 8.
+        // and the epilogue restores them, then
+        // `mov sp, fp; pop {fp, lr}; ldr sp, [sp]; bx lr`.
+        // Roc lays out Dec, I128, U128 and vectors 16-aligned, and code
+        // outside Roc may rely on that for a slot Roc passes it, so every
+        // frame is 16-aligned and locals are fp-relative. The incoming stack
+        // arguments start at the entry sp, which the realignment puts at a
+        // distance from fp known only at run time, so they are read through
+        // the saved copy (`CC.ENTRY_SP_SLOT`).
 
         fn emitPrologueArm32(self: *Self, emit: *EmitType) Allocator.Error!i32 {
+            try emitRealignArm32(emit);
             try emit.push(GeneralReg.fp.listBit() | GeneralReg.lr.listBit());
             try emit.movRegReg(.fp, .sp);
             self.actual_stack_alloc = CC.alignStackSize(self.stack_size + @as(u32, @intCast(CalleeSavedInfo.AREA_SIZE)));
@@ -555,15 +564,28 @@ pub fn DeferredFrameBuilder(comptime EmitType: type) type {
 
         fn emitEpilogueArm32(self: *Self, emit: *EmitType) Allocator.Error!void {
             try self.emitRestoreCalleeSavedArm32(emit);
-            try emit.movRegReg(.sp, .fp);
-            if (self.callee_pop == 0) {
-                try emit.pop(GeneralReg.fp.listBit() | GeneralReg.pc.listBit());
-            } else {
-                // The return address goes to lr, so the argument block above
-                // it can be removed before returning.
-                try emit.pop(GeneralReg.fp.listBit() | GeneralReg.lr.listBit());
-                try self.emitReturn(emit);
+            try emitLeaveFrameArm32(emit);
+            try self.emitReturn(emit);
+        }
+
+        /// Move sp down to a 16-byte boundary and save the entry sp just
+        /// below it, so the `{fp, lr}` pushed next leaves sp, and fp, 16-aligned.
+        fn emitRealignArm32(emit: *EmitType) Allocator.Error!void {
+            try emit.movRegReg(.ip, .sp);
+            try emit.bicRegRegModImm(.sp, .ip, arm32.ModImm.of(15));
+            try emit.subRegRegModImm(.sp, .sp, arm32.ModImm.of(8));
+            try emit.strRegMem(.ip, .sp, 0);
+        }
+
+        /// Restore fp and lr and set sp back to its value at entry.
+        pub fn emitLeaveFrameArm32(emit: *EmitType) Allocator.Error!void {
+            switch (isa) {
+                .arm32 => {},
+                .aarch64, .x86_64 => @compileError("emitLeaveFrameArm32 leaves an arm32 frame"),
             }
+            try emit.movRegReg(.sp, .fp);
+            try emit.pop(GeneralReg.fp.listBit() | GeneralReg.lr.listBit());
+            try emit.ldrRegMem(.sp, .sp, 0);
         }
 
         fn emitSaveCalleeSavedArm32(self: *const Self, emit: *EmitType) Allocator.Error!void {
@@ -901,6 +923,10 @@ test "DeferredFrameBuilder arm32 saves used callee-saved registers at fixed fp s
 
     var want = Emit.init(std.testing.allocator);
     defer want.deinit();
+    try want.movRegReg(.ip, .sp);
+    try want.bicRegRegModImm(.sp, .ip, arm32.ModImm.of(15));
+    try want.subRegRegModImm(.sp, .sp, arm32.ModImm.of(8));
+    try want.strRegMem(.ip, .sp, 0);
     try want.push(Emit.GeneralReg.fp.listBit() | Emit.GeneralReg.lr.listBit());
     try want.movRegReg(.fp, .sp);
     // 16 bytes of locals and the 28-byte callee-saved area, 8-aligned.
@@ -910,7 +936,9 @@ test "DeferredFrameBuilder arm32 saves used callee-saved registers at fixed fp s
     try want.ldrRegMem(.r4, .fp, -4);
     try want.ldrRegMem(.r9, .fp, -24);
     try want.movRegReg(.sp, .fp);
-    try want.pop(Emit.GeneralReg.fp.listBit() | Emit.GeneralReg.pc.listBit());
+    try want.pop(Emit.GeneralReg.fp.listBit() | Emit.GeneralReg.lr.listBit());
+    try want.ldrRegMem(.sp, .sp, 0);
+    try want.ret();
     try std.testing.expectEqualSlices(u8, want.buf.items, emit.buf.items);
 }
 
@@ -927,6 +955,10 @@ test "DeferredFrameBuilder arm32 forms a frame size that is not a modified immed
 
     var want = Emit.init(std.testing.allocator);
     defer want.deinit();
+    try want.movRegReg(.ip, .sp);
+    try want.bicRegRegModImm(.sp, .ip, arm32.ModImm.of(15));
+    try want.subRegRegModImm(.sp, .sp, arm32.ModImm.of(8));
+    try want.strRegMem(.ip, .sp, 0);
     try want.push(Emit.GeneralReg.fp.listBit() | Emit.GeneralReg.lr.listBit());
     try want.movRegReg(.fp, .sp);
     try std.testing.expectEqual(@as(?arm32.ModImm, null), arm32.ModImm.encode(0x408));
@@ -949,6 +981,10 @@ test "DeferredFrameBuilder arm32 probes every page of a frame of a page or more"
     const page = arm32.ModImm.of(0x1000);
     var want = Emit.init(std.testing.allocator);
     defer want.deinit();
+    try want.movRegReg(.ip, .sp);
+    try want.bicRegRegModImm(.sp, .ip, arm32.ModImm.of(15));
+    try want.subRegRegModImm(.sp, .sp, arm32.ModImm.of(8));
+    try want.strRegMem(.ip, .sp, 0);
     try want.push(Emit.GeneralReg.fp.listBit() | Emit.GeneralReg.lr.listBit());
     try want.movRegReg(.fp, .sp);
     try want.movRegImm32(.ip, alloc);
@@ -977,6 +1013,7 @@ test "DeferredFrameBuilder arm32 removes its argument block before returning" {
     defer want.deinit();
     try want.movRegReg(.sp, .fp);
     try want.pop(Emit.GeneralReg.fp.listBit() | Emit.GeneralReg.lr.listBit());
+    try want.ldrRegMem(.sp, .sp, 0);
     try want.addRegRegModImm(.sp, .sp, arm32.ModImm.of(24));
     try want.ret();
     try std.testing.expectEqualSlices(u8, want.buf.items, emit.buf.items);
