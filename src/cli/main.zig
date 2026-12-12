@@ -701,8 +701,8 @@ const EmbeddedTargetObjects = struct {
     /// The embedded objects for `requested`, compiled for its CPU contract
     /// (`dev_object_targets` in build.zig). A generic Linux target links its
     /// glibc twin's objects and a freestanding ELF target its musl twin's,
-    /// each of the same CPU level. The arm32 targets have no dev backend and
-    /// carry the native objects.
+    /// each of the same CPU level. The arm32 targets have no default platform:
+    /// it has process-entry code for x86_64 and aarch64 only.
     fn forTarget(requested: RocTarget) EmbeddedTargetObjects {
         return switch (requested) {
             inline .x64musl,
@@ -732,14 +732,13 @@ const EmbeddedTargetObjects = struct {
             .x64openbsd,
             .x64v1openbsd,
             => |target| comptime cross(target, .runtime),
-            inline .wasm32, .wasm32v1 => |target| comptime cross(target, .none),
+            inline .wasm32, .wasm32v1, .arm32musl, .arm32linux => |target| comptime cross(target, .none),
             .x64linux => comptime cross(.x64glibc, .runtime_and_compiler_rt),
             .x64v1linux => comptime cross(.x64v1glibc, .runtime_and_compiler_rt),
             .arm64linux => comptime cross(.arm64glibc, .runtime_and_compiler_rt),
             .arm64v1linux => comptime cross(.arm64v1glibc, .runtime_and_compiler_rt),
             .x64elf => comptime elfAlias(cross(.x64musl, .runtime_and_compiler_rt)),
             .x64v1elf => comptime elfAlias(cross(.x64v1musl, .runtime_and_compiler_rt)),
-            .arm32linux, .arm32musl => native,
         };
     }
 
@@ -2651,6 +2650,12 @@ const RunShimHost = struct {
             .object_files = object_files.items,
             .platform_files_pre = empty_files,
             .platform_files_post = empty_files,
+            // The shim references hosted functions weakly, and a weak
+            // reference alone never extracts an archive member, so a hosted
+            // function in a host archive member nothing else pulls in would
+            // resolve to null. Root every hosted symbol the program calls, as
+            // the compiled-output link does.
+            .force_undefined_symbols = referenced_hosted_symbols,
             .extra_args = &.{},
             .can_exit_early = false,
             .disable_output = false,
