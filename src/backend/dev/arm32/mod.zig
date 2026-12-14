@@ -3,6 +3,7 @@
 //! This module provides arm32-specific:
 //! - Register definitions (GeneralReg, the banked S/D/Q float file)
 //! - Instruction encoding (Emit)
+//! - Register roles (Call - AAPCS32 VFP)
 
 const std = @import("std");
 
@@ -26,6 +27,8 @@ pub const NeonThreeSame = @import("Emit.zig").NeonThreeSame;
 pub const NeonThreeDiff = @import("Emit.zig").NeonThreeDiff;
 pub const NeonNarrow = @import("Emit.zig").NeonNarrow;
 pub const fitsImmediate = @import("Emit.zig").fitsImmediate;
+pub const emitAddImm = @import("Emit.zig").emitAddImm;
+pub const reachable = @import("Emit.zig").reachable;
 
 /// The AAPCS32 registers and the roles the dev backend gives them.
 pub const Call = @import("Call.zig");
@@ -36,9 +39,11 @@ pub const Call = @import("Call.zig");
 /// the code to its first, spans the code's size + 4 bytes, so the code may
 /// be at most 32 MiB - 4. In a linked program, branches to the host and to
 /// linked builtins go through the linker, which can add range thunks, so
-/// they set no limit. Code spliced into the compiler's own process has no
-/// linker: it calls the compiler's functions through stubs placed after
-/// it, which `HostSplice.link` checks are in reach.
+/// they set no limit. Code spliced into the compiler's own process is
+/// linked by `HostSplice.link`, which adds no range thunks: the code calls
+/// the compiler's functions through stubs placed after it, which `link`
+/// checks are in reach, so such code can be refused a little under this
+/// limit.
 pub const code_limit: usize = (32 << 20) - 4;
 
 /// Emit type for arm32 Linux (AAPCS32, VFP variant), musl or glibc
@@ -47,6 +52,9 @@ pub const LinuxEmit = Emit(.arm32_aapcs_vfp);
 /// ABI-parameterized CodeGen function. Use CodeGen(abi) to get a specialized type.
 pub const CodeGen = @import("CodeGen.zig").CodeGen;
 
+/// The generated encoding tests, pulled in by this module's test.
+const encoding_oracle_tests = @import("encoding_oracle_tests.zig");
+
 /// CodeGen type for arm32 Linux (AAPCS32, VFP variant), musl or glibc
 pub const LinuxCodeGen = CodeGen(.arm32_aapcs_vfp);
 
@@ -54,5 +62,5 @@ test "arm32 module imports" {
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(LinuxEmit);
     std.testing.refAllDecls(LinuxCodeGen);
-    _ = @import("encoding_oracle_tests.zig");
+    std.testing.refAllDecls(encoding_oracle_tests);
 }

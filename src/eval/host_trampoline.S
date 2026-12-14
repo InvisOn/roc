@@ -9,8 +9,9 @@
  * sret@40 res_gp@48 res_sse@56), and on 32-bit Arm 4 bytes (target@0 gp@4 sse@8 stack@12
  * stack_size@16 sret@20 res_gp@24 res_sse@28).
  *
- * Both the bare and underscore-prefixed symbols are defined so the Zig `extern` resolves on
- * ELF (no prefix) and Mach-O (leading underscore) alike. */
+ * The 64-bit sections define both the bare and underscore-prefixed symbols so the Zig
+ * `extern` resolves on ELF (no prefix) and Mach-O (leading underscore) alike; 32-bit Arm is
+ * ELF only and defines the bare name. */
 
 #if defined(__aarch64__)
 
@@ -174,7 +175,8 @@ _rocCallTrampoline:
 	.type rocCallTrampoline, %function
 	.p2align 2
 rocCallTrampoline:
-	/* r5 is saved only to keep sp 8-byte aligned; r11 points at the saved r11 and lr. */
+	/* r4 and r5 are callee-saved scratch (r5 holds the stack size); r11 points at the saved
+	 * r11 and lr. */
 	push {r4, r5, r11, lr}
 	add r11, sp, #8
 	mov r4, r0

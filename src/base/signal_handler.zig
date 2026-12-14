@@ -371,6 +371,11 @@ fn stackPointerFromSignalContext(context: ?*anyopaque) ?usize {
                 uc_stack: stack_t,
                 uc_mcontext: mcontext_t,
             };
+            // The kernel's byte offsets of uc_mcontext and of the saved stack pointer.
+            comptime {
+                std.debug.assert(@offsetOf(ucontext_t, "uc_mcontext") == 40);
+                std.debug.assert(@offsetOf(ucontext_t, "uc_mcontext") + @offsetOf(mcontext_t, "gregs") + 15 * @sizeOf(u64) == 160);
+            }
             const uc: *const ucontext_t = @ptrCast(@alignCast(raw_context));
             return @intCast(uc.uc_mcontext.gregs[15]);
         },
@@ -401,6 +406,11 @@ fn stackPointerFromSignalContext(context: ?*anyopaque) ?usize {
                 uc_sigmask: [16]u64,
                 uc_mcontext: mcontext_t,
             };
+            // The kernel's byte offsets of uc_mcontext and of the saved stack pointer.
+            comptime {
+                std.debug.assert(@offsetOf(ucontext_t, "uc_mcontext") == 176);
+                std.debug.assert(@offsetOf(ucontext_t, "uc_mcontext") + @offsetOf(mcontext_t, "sp") == 432);
+            }
             const uc: *const ucontext_t = @ptrCast(@alignCast(raw_context));
             return @intCast(uc.uc_mcontext.sp);
         },
@@ -428,6 +438,11 @@ fn stackPointerFromSignalContext(context: ?*anyopaque) ?usize {
                 uc_stack: stack_t,
                 uc_mcontext: mcontext_t,
             };
+            // The kernel's byte offsets of uc_mcontext and of the saved stack pointer.
+            comptime {
+                std.debug.assert(@offsetOf(ucontext_t, "uc_mcontext") == 20);
+                std.debug.assert(@offsetOf(ucontext_t, "uc_mcontext") + @offsetOf(mcontext_t, "sp") == 84);
+            }
             const uc: *const ucontext_t = @ptrCast(@alignCast(raw_context));
             return @intCast(uc.uc_mcontext.sp);
         },

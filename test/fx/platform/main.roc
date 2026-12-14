@@ -6,11 +6,13 @@ platform ""
     packages {}
     provides { "roc_main": main_for_host! }
     hosted {
+        "roc_abi_f32_f64_f32": Abi.f32_f64_f32!,
         "roc_abi_f64_bits": Abi.f64_bits!,
         "roc_abi_f64_f32_f64": Abi.f64_f32_f64!,
         "roc_abi_f64_from_bits": Abi.f64_from_bits!,
         "roc_abi_i32_i64": Abi.i32_i64!,
         "roc_abi_nine_f64": Abi.nine_f64!,
+        "roc_abi_quad_from": Abi.quad_from!,
         "roc_abi_three_i32_i64": Abi.three_i32_i64!,
         "roc_abi_triple_from": Abi.triple_from!,
         "roc_abi_two_i32_triple": Abi.two_i32_triple!,
@@ -72,9 +74,9 @@ import NodeA
 import NodeB
 import Element
 import Padded
-import Abi
 import Proc
 import Rb
+import Abi
 
 main_for_host! : () => {}
 main_for_host! = main!
