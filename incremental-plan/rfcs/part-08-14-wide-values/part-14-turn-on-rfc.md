@@ -122,11 +122,11 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   has the arm32 epilogue and the restore of r4 to r10.
 - **Code references.** Part 8's D5 chose no arm32 veneers. Addresses are
   `movw`/`movt`/`add rd, pc, rd` (`pcRelAddress`). Calls are `bl`.
-- **Link smoke.** `ci/arm32_link_smoke.zig` (part 6) builds an arm32
+- **Link smoke.** `ci/arm32_link_smoke.zig` (part 5) builds an arm32
   object with the encoder and `ElfWriter`, links it with a C `main`
   through `zig cc -target arm-linux-musleabihf`, and reads the result
-  back. It does not run it. `qemu-arm-static` is installed on the
-  desktop.
+  back. It does not run it; since 2026-12-12 the linked tests do (D4).
+  `qemu-arm-static` is installed on the desktop.
 - **The reference** (`e0fa273ebf`) has `emitSwitchCondCompare`, a pair
   compare for a condition wider than the word.
 
@@ -328,6 +328,13 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   bug: `List.map`'s list operations loaded their checked U64 index into
   one 4-byte register. They now read its low word, as `list_get_unsafe`
   already did.
+- **Change (2026-12-12): the linked tests also run the link smoke
+  program.**
+  - `run-check-arm32-linked` runs the executable that
+    `ci/arm32_link_smoke.zig` linked, whatever the filter.
+  - It runs under `qemu-arm-static -cpu cortex-a9`, like the cases.
+  - It must exit 0 and print exactly the smoke message, then
+    `roc_link_smoke returned 42` (the smoke tool's `expected_stdout`).
 
 ### D5. Whether part 14 is split
 

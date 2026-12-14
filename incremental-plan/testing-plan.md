@@ -30,11 +30,15 @@ What a difference at each step means:
 - The Pi 3 differs but the Pi 5 matches: Pi 3 kernel, memory, power or
   speed (timeouts). Check throttling first (see "Pass rule").
 
-## Every commit, every check
+## Every check, at the tip
+
+Decided by the owner 2026-12-14: the full checks run at the tip only,
+not on every commit. Every one of the 109 commits already builds
+(`reviews/upstream-rebase-arm32-fixes.md`).
 
 Each part was checked with a chosen subset of checks. That subset missed
 real failures (the glue part shipped a stale C header snapshot and a
-stale ZigGlue test needle), so the plan reruns everything, on every commit.
+stale ZigGlue test needle), so the tip run covers everything.
 
 - **What:** every check and test the repo has, not a chosen subset:
   - every `zig build minici` section, including fmt, tidy and the lints
@@ -43,16 +47,15 @@ stale ZigGlue test needle), so the plan reruns everything, on every commit.
   - the backend unit tests and the arm32 linked tests
   - the fx tests and the eval corpus, native and arm32 under qemu
   - the cross-compile workflow's arm32 steps
-- **Which commits:** every commit of every part, 1 to 22, in stack
-  order, not only each part's head. A commit that fails alone is a bug,
-  even when a later commit fixes it.
+- **Which commit:** the stack's tip (`arm32-v3/glue`), after the last tip
+  fix. A failure is bisected to the first commit it appears at.
 - **Where:** every machine available, sharing one queue:
   - the desktop (builds once, shares the build)
   - the second x86_64 machine
   - qemu-arm on both
   - the Raspberry Pi 5 and Pi 3 for the arm32 suites, with the owner's OK
-- **Record:** pass or fail per commit and check, with the time each took.
-  A failure names the first commit it appears at.
+- **Record:** pass or fail per check, with the time each took.
+- **Cost of this choice:** a fault that a later commit hides is not seen.
 
 ## Build
 
@@ -264,6 +267,25 @@ For each finding:
   them as above (suite 2).
 - Upstream `main` fails the same 12 LSP rename tests on the desktop (part
   16). A desktop and upstream issue, not a Pi task.
+- Run the host runtime's other arm32 unit tests (noted 2026-12-12):
+  the trampoline's (`src/eval/host_trampoline.zig`), the libcalls'
+  (`src/builtins/native_runtime_libcalls.zig`) and the splice stub's
+  (`src/backend/dev/HostSplice.zig`). `zig build run-test-arm32-unit`
+  runs only sljmp, base and the loader. The eval, builtins and backend
+  module tests have to build and pass for arm32 first: the eval ones do
+  not compile there yet.
+  - Also the machine-code shim's arm32 jump stub and relocation kind
+    mapping (`src/machine_code_shim/main.zig`, its `.arm32` arm; noted
+    2026-12-13). Its tests compile for arm32 but do not link: the shim
+    pulls in the `bundle` module, which links the native zstd
+    (`src/build/modules.zig`), and the build has one set of Roc modules.
+    Attempt: `reviews/fixers/tip-i-logs/c76-1-attempt-not-applied.diff`.
+- Check the zig libc runtime copy tool on Windows (noted 2026-12-13):
+  `src/build/zig_libc_runtime.zig` matches the link line with the host's
+  path separator. Unverified on Windows: whether Zig prints the link line
+  and `zig env`'s cache directory with the same separator, and whether
+  the link lines end in `\r\n`. Upstream's Windows CI runs the tool; a
+  failure there points here. Not a Pi task.
 
 ## Community packages on the Pis, with the new backend
 

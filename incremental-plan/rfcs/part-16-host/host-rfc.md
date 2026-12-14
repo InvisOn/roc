@@ -270,7 +270,8 @@ values, so `roc check` evaluates them at compile time.
 
 - **Status:** Accepted (alternative 1, 2026-12-06)
 - **Context:**
-  - `roc test` can also run code with a wasm interpreter, bytebox.
+  - The eval and REPL test runners can also run code with a wasm
+    interpreter, bytebox.
   - bytebox reserves a wasm module's whole memory up front. For Roc's
     modules that is 4 GiB, more than a 32-bit process can address.
 - **Alternatives:**
@@ -278,15 +279,15 @@ values, so `roc check` evaluates them at compile time.
      - What: `backendAvailable` says no on 32-bit hosts, as the
        reference does.
      - Cost: one line and a test.
-     - Benefit: `roc test --backend wasm` on a Pi says clearly that the
-       backend is unavailable.
+     - Benefit: on a 32-bit host, the eval and REPL test runners skip
+       the wasm backend instead of failing to instantiate its modules.
   2. **Give Roc's wasm modules a memory limit.**
      - Cost: changes the wasm output on every host; it needs its own
        proposal.
      - Benefit: the wasm backend would work on 32-bit hosts.
 - **Recommendation:** Alternative 1.
-- **Consequences:** `roc test --backend wasm` on a Pi reports the
-  backend unavailable instead of failing to instantiate.
+- **Consequences:** the eval and REPL test runners skip the wasm backend
+  on 32-bit hosts.
 
 ### D5. How the eval corpus runs on arm32
 
@@ -504,7 +505,10 @@ values, so `roc check` evaluates them at compile time.
     ELF objects, with its tests.
   - The loader's other users, which load objects the LLVM backend
     compiled (`inspected.zig`, `inspected_run.zig`), are not reached on
-    arm32: the LLVM backend refuses 32-bit targets.
+    arm32: `MonoLlvmCodeGen.compilesProceduresFor` allows only wasm32
+    and 64-bit targets. `roc build` checks its target with it; `roc test`,
+    `roc repl` and glue plugin builds (`roc glue`, `roc install`) check
+    their host with it and refuse with a user error.
   - Open, to settle while implementing: what the loader's unwind
     registration does for an arm32 object, which has no unwind tables.
   - The same probe found that the pieces path treats a failed
@@ -656,10 +660,16 @@ From the `arm32-host` worktree:
     zig build build-test-eval-runner -Dtarget=arm-linux-musleabihf -Dcpu=generic+v7a+vfp3+neon
     qemu-arm-static -cpu cortex-a9 <the built eval runner> --backend interpreter
 
-The host-runtime tests (sljmp, the evaluation stack, the trampoline, the
-splice stub and the libcalls) run as Zig tests built for
-`arm-linux-musleabihf` under qemu; the step that runs them is named when
-the work adds it.
+The host runtime's arm32 unit tests run as Zig tests built for
+`arm-linux-musleabihf` under `qemu-arm-static -cpu cortex-a9`:
+
+    zig build run-test-arm32-unit
+
+- It runs the `sljmp` tests, the `base` tests (the evaluation stack and
+  the signal handler) and the relocatable loader's tests.
+- CI runs it in the cross-compile job's arm32 lane.
+- The trampoline's, the splice stub's and the libcalls' unit tests are
+  not in it yet; they are on the testing plan.
 
 The arm32 `roc`, built as in "Breakages you can run", also runs under
 qemu:

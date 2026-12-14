@@ -97,7 +97,10 @@ Notes:
   (GitHub): later parts rewrite lines earlier parts added.
 - "#" is the commit's place in the stack, bottom first. Sections 3 and 4
   use these numbers. The list:
-  `git rev-list --reverse 7a684b27af..arm32/glue`.
+  `git rev-list --reverse 7a684b27af..96bb33f183` (the tip the reviews
+  ran on; `arm32/glue` has since gained fixups and tip commits).
+  - After a restack the numbers from #66 on shift by one; the SHA map
+    gives old and new numbers (section 3.10, steps 4 and 5).
 - Part 11's GitHub count is not a typo. Git's default diff misaligns
   `LirCodeGen.zig` across its 3 commits; each commit alone is small
   (689, 605 and 1,181 lines). This matters for section 4.
@@ -353,6 +356,8 @@ One file per commit (section 3.5). Its content:
 - One file per commit: `<##>-<short sha>.md`, for example
   `31-bbf935fed1.md`. The SHA is the one reviewed; after a restack the
   SHA map (section 3.10, step 5) links it to the new commit.
+- `<##>` is the reviewed number (#1 to #89). After a restack, files
+  for re-reviews use the new number (section 3.10, step 7).
 - Triage file: `<repo>/.workspaces/notes/incremental-plan/reviews/triage.md`.
 - Nothing in `reviews/` is committed until the owner says so.
 
@@ -509,10 +514,28 @@ One file per commit (section 3.5). Its content:
         deletes the branch's reflog.
      - For a moment the name is both a branch and a tag; git warns
        about an ambiguous name if it is used then. Don't use it then.
+     - Do this first, before step 4's rebase.
+     - The rehearsal (2026-12-11) did not run this step: it rebased a
+       detached worktree without `--update-refs`
+       (`reviews/fixers/restack-rehearsal-brief.md`, line 9). So it
+       neither confirms nor contradicts these commands.
+     - Rehearsal 2 (2026-12-12, scratch clone) ran the three commands
+       as written (`reviews/restack-rehearsal-2.md`):
+       - the tag is lightweight (`git cat-file -t` prints `commit`)
+       - no message prompt
+       - the ambiguous-name warning appears while both exist
+       - `branch -D` leaves the tag
+     - On 2026-12-12 `backup/p15-before-commits` was still a branch at
+       `160d3be284` (`git for-each-ref refs/heads`).
    - The `review/*` copies are tags, not branches (section 4.7, step 2),
      so a restack can't move them.
-   - Check: `git for-each-ref refs/heads` shows no branch other than
-     the 20 stack branches at a commit in `7a684b27af..arm32/glue`.
+   - Check: `git rev-list 7a684b27af..arm32/glue >
+     /tmp/stack-range.txt && git for-each-ref
+     --format='%(objectname) %(refname)' refs/heads | grep -Ff
+     /tmp/stack-range.txt` lists exactly the 20 stack branches
+     (`wc -l` = 20).
+     - Rehearsal 2 (2026-12-12): 20 after the tag step; 21 before it in
+       the real repo (the extra one was `backup/p15-before-commits`).
 2. **Make each fixup on the stack tip.**
    - Every fixup is made on `arm32/glue`, in
      `<repo>/.workspaces/arm32-p21-glue`.
@@ -539,14 +562,106 @@ One file per commit (section 3.5). Its content:
 4. **Restack once per batch of approved fixes.**
    - Record two tips, in `reviews/restack-<n>-tips.txt`:
      - **pre-fixup tip:** `arm32/glue` before the first fixup of this
-       batch. Used for the range-diff and the 89-entry SHA map (step 5).
+       batch. Used for the readable range-diff (step 5).
+       - First batch: `96bb33f183`, the last reviewed commit (#89). The
+         first fixup, `c70f235718`, sits right on it.
      - **post-fixup tip:** `arm32/glue` after the last fixup, just before
-       the rebase. Used for the tree check below.
-   - Record the 89 old SHAs: `git rev-list --reverse
-     7a684b27af..<pre-fixup tip> > reviews/restack-<n>-old-shas.txt`.
-   - In `<repo>/.workspaces/arm32-p21-glue`, run
-     `git rebase --autosquash --update-refs 7a684b27af`. Git 2.56 runs
-     `--autosquash` without `-i`.
+       the rebase. Used for the old-SHA list, the SHA map (step 5) and
+       both tree checks below.
+   - New normal commits can sit between and after the fixups.
+     - Rehearsal: `54cc2dc48e` between the fixups; `302103663d` and
+       `7403bb2525` after them
+       (`reviews/restack-rehearsal/old-shas.txt`, lines 90 to 99).
+     - The pre-fixup range misses them. So the old-SHA list and the SHA
+       map use the post-fixup range.
+   - Record the old SHAs: `git rev-list --reverse
+     7a684b27af..<post-fixup tip> > reviews/restack-<n>-old-shas.txt`.
+     - It lists every commit, fixups included.
+     - Rehearsal: 99 lines at `7403bb2525`.
+   - Count, before the rebase, how many commits it should leave:
+     - all: `git rev-list --count 7a684b27af..<post-fixup tip>`
+     - fixups: `git log --format=%s 7a684b27af..<post-fixup tip> |
+       grep -cE '^(fixup|amend|squash)! '`
+     - expected after the rebase: all minus fixups.
+     - Rehearsal: 99 minus 7 = 92
+       (`reviews/restack-rehearsal/rehearse-checks.sh`, line 8).
+     - On 2026-12-12 `arm32/glue` had 108 commits over the base (9 tip
+       commits added since `7403bb2525`), still 7 fixups: 101 after the
+       rebase if nothing else is added.
+       - Confirmed at `4c1318a030`: 108 commits, 7 fixups, 101 after.
+       - Recount with the commands above at the real run: later tip
+         commits change it. Two more were being committed on
+         2026-12-12, which would make it 110 and 103.
+     - After the rebase: `git rev-list --count 7a684b27af..arm32/glue`
+       gives the expected number, and `git log --format=%s
+       7a684b27af..arm32/glue | grep -cE '^(fixup|amend|squash)! '`
+       gives 0.
+   - **Why the numbers shift from #66 on.**
+     - The reviews numbered 89 commits, #1 to #89
+       (`7a684b27af..96bb33f183`).
+     - `54cc2dc48e` ("Treat a SIMD multiply's result kind as an
+       invariant") was made at the tip. The rebase moves it to just
+       before old #66 (`d6c2b24518`), so it becomes the new #66.
+     - #1 to #65 keep their numbers.
+     - Old #66 to #89 become #67 to #90.
+     - Tip commits made after #89 follow at the end (rehearsal: #91
+       `302103663d`, #92 `7403bb2525`).
+     - Evidence: `reviews/restack-rehearsal/sha-map.tsv`, columns
+       `old_pos` and `new_pos`, lines 67 to 93.
+   - **Rehearse `--update-refs` first (owner, 2026-12-12).** Before the
+     real run, repeat this step on a scratch clone with throwaway copies
+     of the 20 stack branches and their worktrees: detach the worktrees,
+     run the rebase below with `--update-refs`, and check the move
+     script handles the todo's `update-ref` lines and every branch lands
+     on its new commit. Save the rebase output.
+     - A scratch rehearsal adds `-c commit.gpgsign=false` to the
+       rebase; the real run doesn't. The scratch clone inherits
+       `commit.gpgsign=true` and `tag.gpgsign=true` from
+       `~/.gitconfig`.
+   - **The rebase needs `-i` and a sequence editor.**
+     - Plain `--autosquash` (no `-i`) only places the fixup!/amend!
+       lines. It can't move a normal commit.
+     - This batch must move `pick 54cc2dc48e` to just before
+       `pick d6c2b24518`.
+     - Why: #66's fixup, `538bedd0ba`, adds a test that calls
+       `simdMultiplyIntoNonVector`, a helper `54cc2dc48e` adds (triage.md,
+       line 105). Left at the tip, the new #66 and every commit up to the
+       moved one would fail to build its tests.
+     - The script: `reviews/restack-rehearsal/move-simd-invariant.py`.
+       It moves that one pick line, and exits 1 (so git aborts the
+       rebase) unless each of the two pick lines appears exactly once.
+     - The script hard-codes the two SHAs. Both are still in
+       `arm32/glue` unchanged, so it applies as is to this batch.
+     - The command, in `<repo>/.workspaces/arm32-p21-glue` (set `N` to
+       the restack number):
+       ```
+       export R=<repo>/.workspaces/notes/incremental-plan/reviews N=<n>
+       GIT_SEQUENCE_EDITOR='sh -c '"'"'cp "$1" "$R/restack-$N-autosquash-todo.txt" && python3 "$R/restack-rehearsal/move-simd-invariant.py" "$1" && cp "$1" "$R/restack-$N-final-todo.txt"'"'"' -' \
+         git rebase -i --autosquash --update-refs 7a684b27af
+       ```
+     - This is the rehearsal's command
+       (`reviews/restack-rehearsal/rehearse-rebase.sh`, line 21) plus
+       `--update-refs`, with the todos saved under `reviews/`.
+     - Check the two saved todos:
+       `diff "$R/restack-$N-autosquash-todo.txt" "$R/restack-$N-final-todo.txt"`
+       shows only the `54cc2dc48e` pick line moving.
+       - Rehearsal (no `--update-refs`): `69a70` and `97d97`.
+       - Rehearsal 2 (with `--update-refs`, 108 commits): `97a98` and
+         `135d135`.
+     - With `--update-refs` the todo also has `update-ref` lines. The
+       script moves only the pick line. The moved commit lands between
+       #65 and old #66, both in part 18 (`arm32/simd`), so it joins that
+       branch.
+       - Rehearsal 2 (2026-12-12, scratch clone, `--update-refs`)
+         confirmed it: the script left the 19 `update-ref` lines
+         alone, the moved pick landed between `update-ref
+         refs/heads/arm32/host-runtime` and `update-ref
+         refs/heads/arm32/simd`, and all 20 branches ended on their new
+         tips (`reviews/restack-rehearsal-2.md`).
+     - A later batch with nothing to move can use
+       `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash
+       --update-refs 7a684b27af`. A batch with a different move needs
+       its own copy of the script.
    - **On a conflict.** Expect them in `src/backend/dev/LirCodeGen.zig`,
      which parts 8 to 14 change heavily. At the stop, HEAD is the commit
      before the one being applied.
@@ -566,6 +681,52 @@ One file per commit (section 3.5). Its content:
      `git diff <post-fixup tip> arm32/glue` prints nothing. The restack
      must not change the final code; it only moves the fixes into their
      commits.
+   - **Per-commit tree check, after the tree check above and the SHA
+     map (step 5), before the guard builds (step 6).** It takes its
+     SHAs from the map. The rehearsal ran it after its range-diff and
+     SHA map.
+     - Why: the tree check proves only the last commit's code. This one
+       proves each fix landed in its own commit and nothing else moved
+       in or out.
+     - What it checks, for each commit the restack changed:
+       1. Start a temporary index (`GIT_INDEX_FILE`) from the new
+          commit's parent tree.
+       2. Apply the old commit's own diff (`git diff <old>^ <old> | git
+          apply --cached`).
+       3. Apply each of its fixups' diffs in order (`git diff <fix>^
+          <fix> | git apply --cached -3`).
+       4. `git write-tree`, and compare with the new commit's tree.
+     - Pass: every commit prints `OK <new_pos> <old> <new>` and the
+       script exits 0.
+     - Any `MISMATCH` (with `(apply failed: ...)` when a diff did not
+       apply): stop and bring it to the owner.
+       - A failed apply's error goes to `<output file>.log`.
+     - A malformed SHA map makes the script exit 2 with a message:
+       no `old_pos` 1 row, or a fixup whose target is not a kept
+       commit's new SHA.
+     - Run it on:
+       - every commit a fixup or amend! went into (the SHA map's
+         `squashed` rows give the fixup and the new SHA; the row with
+         that new SHA gives the old SHA)
+       - every commit the sequence editor moved (no fixup)
+       - The script detects moved commits by parent (new parent ≠ the
+         new commit of the kept commit before it in old order), so it
+         also checks the commit after a moved commit's old slot.
+         Rehearsal 2: 9 checks, the 8 below plus #91.
+     - Commits the restack didn't change are covered by the range-diff's
+       `=` entries (step 5).
+     - Rehearsal: 8 checks, #10, #20, #47, #51, #66 (moved), #67, #76
+       (amend!, message only) and #78
+       (`reviews/restack-rehearsal/per-commit-tree-check.sh`, lines 16
+       to 23).
+     - The saved script hard-codes the rehearsal's worktree, `/tmp`
+       and SHAs, and its `check()` (lines 8 to 15) takes one fixup.
+       The real run uses `reviews/restack-tools/per-commit-tree-check.sh
+       <worktree> reviews/restack-<n>-sha-map.tsv
+       reviews/restack-<n>-per-commit-tree-check.txt` instead. It takes
+       the SHAs from the SHA map, applies every fixup of a commit in
+       order, prints `OK <new_pos> <old> <new>` or `MISMATCH ...` per
+       commit, and exits non-zero on any `MISMATCH`.
 5. **Record what changed.**
    - Range-diff:
      `git range-diff 7a684b27af..<pre-fixup tip> 7a684b27af..arm32/glue
@@ -574,10 +735,40 @@ One file per commit (section 3.5). Its content:
      context-only change (the same change applied to moved lines). Any
      other `!`, for example a conflict resolution, counts as an amended
      commit and gets its own fresh reviewer in step 7.
-   - SHA map: old SHA (from the pre-fixup tip) and new SHA for all 89
-     commits, matched by position and subject, in
+   - Range-diff rule, `<` and `>` entries:
+     - A lone `>` is a new commit: the moved one, or a tip commit made
+       after the pre-fixup tip. Each must be a non-fixup commit in
+       `<pre-fixup tip>..<post-fixup tip>`. Rehearsal: #66, #91, #92
+       (`reviews/restack-rehearsal/range-diff-prefixup-summary.txt`,
+       lines 67, 92, 93).
+     - A `<` and a `>` with the same subject: range-diff could not pair
+       a fixed commit, because its fix is bigger than the commit.
+       Rehearsal: #51, whose fixup adds 63 lines to the commit's 20
+       (same file, lines 51 and 52). Treat it as a `!` entry; the
+       per-commit tree check (step 4) decides.
+     - Also save the range-diff against the post-fixup tip
+       (`git range-diff 7a684b27af..<post-fixup tip>
+       7a684b27af..arm32/glue > reviews/restack-<n>-range-diff-postfixup.txt`).
+       It shows the moved commit as `=`, but it can pair a commit with
+       its own fixup: rehearsal #51 paired with `c4a8ca00a8`
+       (`reviews/restack-rehearsal/range-diff-summary.txt`, lines 51 and
+       52).
+   - SHA map: old SHA (from the post-fixup tip) and new SHA for every
+     old commit, in
      `<repo>/.workspaces/notes/incremental-plan/reviews/restack-<n>-sha-map.tsv`.
      Findings stay keyed by the old SHA; the map links them.
+     - Columns, as in the rehearsal's `sha-map.tsv`: `old_pos`,
+       `new_pos`, `old_sha`, `new_sha`, `subject`.
+     - One row per kept commit, matched by subject; an amend! target
+       is matched by the subject its amend! gives it.
+       - `old_pos` counts kept (non-fixup) commits in old order, as the
+         reviews numbered them. It is not the line number in
+         `restack-<n>-old-shas.txt` once fixups precede a commit.
+       - `subject` is the new subject.
+       - Rows: the expected count from step 4 (rehearsal: 92).
+     - One row per fixup or amend!, `old_pos` = `squashed`, `new_pos`
+       and `new_sha` = those of the commit it went into (rehearsal: 7).
+     - So the map has as many rows as the old-SHA list (rehearsal: 99).
 6. **Check the rewritten commits.**
    - Signing: `commit.gpgsign` is already `true`.
      `git log --format='%h %G?' 7a684b27af..arm32/glue` shows `G` for
@@ -593,6 +784,14 @@ One file per commit (section 3.5). Its content:
      snapshot tests at each commit that changes output. Not the full
      every-commit run: that runs on the collapsed branch, section 5.2,
      step 7.
+     - "Rewritten" here means a commit whose code changed: each commit
+       a fixup went into, and each moved commit. Every commit after #10
+       gets a new SHA, but the per-commit tree check (step 4) and the
+       range-diff's `=` show their code is unchanged.
+     - Rehearsal: 10 builds at #10, #20, #47, #51, #66, #67 and #78,
+       all passing, about 8 minutes on the laptop with a cleared Zig
+       cache (`reviews/restack-rehearsal/rehearse-guard-builds.sh`,
+       lines 27 to 36; `builds.tsv`).
    - For these builds (and the test runs in section 5.2): check `df`
      before and after, give an ETA in NZDT with minutes left and
      elapsed, record timings, and send a push notification when each
@@ -604,6 +803,15 @@ One file per commit (section 3.5). Its content:
    new agent: never the fixer of that commit, never its original
    reviewer. Findings go to
    `reviews/commits/<##>-<new short sha>.md`.
+   - `<##>` here is the new position (the SHA map's `new_pos`). The old
+     findings files keep the reviewed numbers: after this batch, old
+     `66-d6c2b24518.md` is the new #67 (step 4, "Why the numbers shift").
+   - The moved commit (`54cc2dc48e`, new #66) also gets a fresh
+     reviewer here, though it is a new `>` entry, not a `!` entry
+     (owner, 2026-12-12). It now sits inside the reviewed range.
+   - The tip commits made after #89 get no fresh per-commit reviewer:
+     the owner code-reviewed each one before it was committed, and the
+     ultrareviews read the whole branch (owner, 2026-12-12).
 8. **Force-push**, only after steps 5 to 7 pass:
    `git push --force-with-lease --atomic origin arm32/encoder
    arm32/elf32-objects arm32/codegen arm32/aapcs32 arm32/driver-plumbing
@@ -615,6 +823,25 @@ One file per commit (section 3.5). Its content:
    new commits.
 9. **Reattach the worktrees** from step 3: `git -C <worktree> switch
    <its branch>`.
+
+### 3.10a Rebase onto upstream `main` after the restack
+
+Decided by the owner 2026-12-12. Upstream `main` had moved 443 commits
+past the base `7a684b27af` (at `77e4768287`, 2026-12-11).
+
+- Order: finish the tip work, restack on the current base (3.10), then
+  rebase the squashed stack onto `upstream/main` as its own step.
+- Why: the per-commit tree check (3.10 step 4) only works while the
+  base is unchanged, and upstream conflicts are then solved once,
+  against final commits.
+- Rehearse it first in a scratch clone, with throwaway copies of the 20
+  stack branches, as the `--update-refs` rehearsal did.
+- Conflicts follow 3.10's rule: resolve only to replay a commit into
+  changed context; anything needing new logic aborts and goes to the
+  owner.
+- After it: every check suite on every machine, the arm32 `roc` build
+  and the arm32 eval runner included.
+- The force-push of the rebased branches needs the owner's OK.
 
 ### 3.11 Fixers
 

@@ -218,8 +218,9 @@ encoder and this writer and links it with `zig cc` (D2).
   well.
 - **Outcome:** Alternative 1, with the unit tests.
 - **Consequences:** the smoke program's run (does it print and return
-  42?) waits for part 15; the step's placement must be checked like part
-  4's (it needs only Zig and the source tree). After linking, the step
+  42?) is not in this step; the arm32 linked tests (part 14) run it
+  under qemu. The step's placement must be checked like part 4's (it
+  needs only Zig and the source tree). After linking, the step
   also reads the executable with `std.elf` and checks the `bl` lands on
   its callee and the `movw`/`movt` pair on its data symbol (X-8), so a
   wrong addend or relocation type shows without qemu.
@@ -324,11 +325,13 @@ encoder and this writer and links it with `zig cc` (D2).
 
 - **Likelihood:** Medium
 - **Impact:** Medium
-- **How we'd notice:** part 15's qemu lane runs the smoke program; before
-  that, the smoke step's check of the linked `bl` and `movw`/`movt`
-  targets (D2) catches wrong relocations, but not wrong code.
-- **Mitigation:** run the smoke program by hand under qemu on each
-  commit (not in CI).
+- **How we'd notice:** the arm32 linked tests (part 14) run the smoke
+  program under qemu and check what it prints; CI runs them in part 15's
+  qemu lane. Before then, the smoke step's check of the linked `bl` and
+  `movw`/`movt` targets (D2) catches wrong relocations, but not wrong
+  code.
+- **Mitigation:** until the linked tests run it, run the smoke program by
+  hand under qemu on each commit.
 - **If it happens:** fix in part 5's branch if it is still open,
   otherwise in part 15.
 
@@ -356,11 +359,14 @@ the linked `bl` and `movw`/`movt` reach their targets.
 same x86_64 and aarch64 objects written before and after, compared with
 `cmp`. Expected: identical.
 
-By hand, not in CI: run the smoke program under qemu.
+Not in this part's checks: the smoke program's run. The arm32 linked
+tests (part 14) run it under `qemu-arm-static -cpu cortex-a9`, and CI
+runs them in the arm32 lane:
 
-    qemu-arm-static -cpu cortex-a9 <linked smoke program>
+    zig build run-check-arm32-linked
 
-Expected: it prints the smoke message and returns 42.
+Expected: it exits 0 and prints the smoke message, then
+`roc_link_smoke returned 42`.
 
 Plus the relative oracle and the part 4 check list on each commit, and
 `zig build minici -- --minici-shard source`.
@@ -405,9 +411,16 @@ hashes below are the current ones. Each commit passed the check list under
   image reports arm32 relocations unsupported (E-11 1); `imageObject`
   refuses arm32 (E-9 1).
 - **The smoke step** also reads the linked executable and checks the
-  `bl`, `movw`/`movt` and `abs32` reach their targets (X-8), and checks
-  `Tag_ABI_VFP_args` (E-12 2). Two deliberately wrong relocations were
-  each caught.
+  `bl`, `movw`/`movt` and `abs32` reach their targets (X-8). Two
+  deliberately wrong relocations were each caught.
+- **Changed later (2026-12-12):**
+  - The smoke step no longer checks the object's header, `e_flags` or
+    `.ARM.attributes`, `Tag_ABI_VFP_args` included (E-12 2). The ELF
+    writer's own tests check the same: `e_flags` is `0x05000400`, and
+    the section holds exactly the writer's attribute bytes.
+  - The arm32 linked tests run the smoke program under
+    `qemu-arm-static -cpu cortex-a9`. It must exit 0 and print the smoke
+    message, then `roc_link_smoke returned 42`.
 - **E-18 1 (2026-11-23):** tidy found `Reader.sectionName` in the smoke
   tool unused (an earlier run had reused a cached tidy result); it was
   deleted in commit 5.

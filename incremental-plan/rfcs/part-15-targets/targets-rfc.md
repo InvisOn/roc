@@ -266,9 +266,9 @@ commit shows each once it adds them.
      the target's dynamic loader to run). A run job installs
      `qemu-user-static`, runs the arm32musl `int` app with
      `qemu-arm-static -cpu cortex-a9`, and compares its output with the
-     x64musl app's, with heap addresses masked. The same job runs
-     `zig build run-check-arm32-linked`. Implications: about 60 lines of
-     YAML; a few minutes per run.
+     x64musl app's, with heap addresses masked. The cross-compile job
+     runs `zig build run-check-arm32-linked` on its Linux host.
+     Implications: about 60 lines of YAML; a few minutes per run.
   2. **A separate workflow.** Implications: the same steps, duplicated
      setup.
 - **Recommendation:** Alternative 1.

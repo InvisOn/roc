@@ -2,17 +2,25 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Now: the review plan, step 1 triage, sub-step 5 (owner decisions)** ([review-plan.md](review-plan.md)): all 89 per-commit reviews done 2026-12-10. Every finding was verified by a fresh agent per commit, and the findings are merged and ranked: 4 blockers, 10 majors, 147 minors, 368 nits (entries). Next: the owner decides each one, blockers first, then approved fixes go to fixers on the tip. The testing plan ([testing-plan.md](testing-plan.md)) follows.
+> **▶ Now: the testing plan** ([testing-plan.md](testing-plan.md)). The review plan ([review-plan.md](review-plan.md)) is done through 3.10a: the stack is rebased onto upstream `main`.
+> - **Stack:** fork stack 78 (https://github.com/InvisOn/roc/stack/78),
+>   PRs #58-#77, branches `arm32-v3/*` on `arm32-v3/base` = upstream
+>   `main` `444f83c5ba`. Tip `5cf6e24bc6`, 111 commits, all signed.
+>   Pushed 2026-12-14. Map: `reviews/arm32-v3-prs.tsv`.
+> - **Checks:** every one of the 109 commits builds; the tip passes the
+>   full check list, including the arm32 eval corpus under qemu (2715
+>   pass, 0 fail, 70 skip). Report: `reviews/upstream-rebase-arm32-fixes.md`.
+> - **Older stacks, open for reference:** stack 57 (`arm32-v2/*`, PRs
+>   #37-#56, base `7a684b27af`) and stack 32 (`arm32/*`, PRs 13-36). Each
+>   PR carries a "Superseded by" comment. Combined branches on the fork:
+>   `arm32-v2-all` (= the v3 tip) and `arm32-old-all` (the old tip).
+> - **Upstream has moved:** `13860ebb09` is 176 commits past the base
+>   (2026-12-14). Another rebase only when the owner asks.
+> - **Optional:** the section 4 ultrareviews; the owner starts those.
+> - **After the current work:** the online docs and announcement post on
+>   not supporting ARMv6 (`after-current-work-armv6-docs.md`).
 > - **Limitations:** what arm32 can't do yet, in [limitations.md](limitations.md).
-> - **Done:** parts 1 to 22. Part 21 (16-aligned arm32 frames) is fork PR 35
->   (`arm32/frame-align`, head `0ef20ecc76`). Part 22 (the glue) is fork PR 36
->   (`arm32/glue`, head `96bb33f183`), stacked on part 21. Part 20 is fork PR 34
->   (`arm32/docs`, `05951a6a30`), on the known-tag-jump fix, fork PR 33.
-> - **CI:** GitHub can't run the fork's CI (the account's billing lock),
->   so part 20's arm32 steps ran on the laptop: every Linux step passes.
-> - **Stack:** the fork PRs are stack 32
->   (https://github.com/InvisOn/roc/stack/32), based on the integration
->   branch `arm32-dev-backend`. It was stack 18 until 2026-12-08.
+> - **CI:** GitHub can't run the fork's CI (the account's billing lock).
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
@@ -148,6 +156,15 @@ M4 and M7; noted 2026-11-14). The owner wants it, and it is a follow-up,
 not a change to this plan: doing it now would change the plan too much.
 Start it after part 20, with its own planning doc. The questions it has to
 answer are in HANDOFF's reminder "after Cortex-A, do Cortex-M".
+
+**Follow-up PR after the arm32 parts: run arm32 cross cases in the CLI test
+runner** (noted 2026-12-12). Today `--cross-target=arm32musl` cases only
+build. The runner would gain a run phase for cross cases under
+`qemu-arm-static -cpu cortex-a9`, with each case's expected output, so every
+fx case runs on arm32 locally and in CI. Until then, single arm32 run checks
+are CI steps in `ci_cross_compile.yml` (SIMD corpus, stack alignment, the
+hosted greeting). The owner chose this as a follow-up PR, not part of the
+plan.
 
 Parts 1, 2 and 3 together are the biggest change to upstream's own code. In
 the reference they are about 5,400 added and 2,800 removed lines in

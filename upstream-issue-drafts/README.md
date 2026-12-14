@@ -100,3 +100,13 @@ Each draft's first lines say which case it is.
 
 - Deleting part of `.zig-cache/o` breaks Zig's cache. That is how Zig behaves, not a Roc bug.
 - Suggestions rather than bugs: stop committing prebuilt binaries, report peak memory per test, and the byte-for-byte comparison oracle. See `projects/big/arm32-dev-backend-upstream-now.md`.
+
+**New (2026-12-12):** 45, a cached `roc run` host skips the missing hosted symbol check, so an app calling a hosted function the host lacks crashes on a null call instead of an error; it also notes that upstream's `roc run` link roots no hosted symbols (our #48 fixes that part). 46, a hot reload that starts calling a hosted function is not checked against the already-linked host. Both found while fixing C48-1, by reading the code at `c26ff895f6`; the owner chose to fix only our part and note these (new rule: an issue that doesn't affect us and isn't our code gets a draft here).
+
+**New (2026-12-12):** 47, twenty eval unit tests assume a 64-bit host: 12 run wasm under bytebox unconditionally (it cannot reserve 4 GiB in a 32-bit process), and 8 hard-code 64-bit widths or layouts. Found while classifying the arm32 eval unit test failures (lane G); the owner chose to note them rather than change upstream's tests (rule: an issue that doesn't affect us and isn't our code gets a draft here).
+
+**New (2026-12-12):** 48, the unit tests in `ci/zig_lints.zig` never run: `build.zig` builds the lint only as an executable, while `ci/tidy.zig` and `ci/restamp_zig_cache.zig` get test compiles. Found while writing the lint fixup into our #67, whose new test case had to be run by hand.
+
+**New (2026-12-15):** 49, 50 and 51, found by the testing plan's phase A run at our tip `5cf6e24bc6` (`reviews/testing-tip/phase-a.md`). 49: ARC invariant "payload read of discriminant 1 on a value proven to hold discriminant 0" in `boxy.codec.parse_helper`, at `--opt=size`/`speed` with `--specialize=no` (the padded nominal and Json field name echo tests). 50: issue 12957's dict-capture test panics in ARC ("ARC field take reached an absent aggregate resource") at `size`/`speed`. Upstream `main` `444f83c5ba` fails both the same way. 51: `--opt=speed` crashes when a string pattern capture outlives its heap source; shown by our new fx spec `string_pattern_captures.roc` (from `5d0d67be95`), which upstream's compiler also fails.
+
+**Also new (2026-12-15):** 52, the glue unit image cache test fails under `--glue-opt size` and `speed`: the runner adds `--opt=size|speed` to the test's `roc glue` runs, and only `--opt=dev` runs from unit images. Upstream code, same as at `444f83c5ba`; not yet run there.
