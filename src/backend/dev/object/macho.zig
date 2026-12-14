@@ -439,7 +439,7 @@ pub const MachOWriter = struct {
         return std.mem.alignForward(u64, text_len, section_alignment);
     }
 
-    fn zeroFillAddr(text_len: usize, rodata_len: usize, debug_line_len: usize, debug_abbrev_len: usize, debug_info_len: usize) u64 {
+    fn zeroFillAddr(text_len: usize, rodata_len: u64, debug_line_len: usize, debug_abbrev_len: usize, debug_info_len: usize) u64 {
         const debug_end = rodataAddr(text_len) + rodata_len + debug_line_len + debug_abbrev_len + debug_info_len;
         return std.mem.alignForward(u64, debug_end, section_alignment);
     }
