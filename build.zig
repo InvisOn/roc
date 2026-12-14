@@ -2396,7 +2396,7 @@ pub fn build(b: *std.Build) void {
     const run_check_arm32_link_smoke_step = b.step("run-check-arm32-link-smoke", "Check that an arm32 object links and its relocations resolve to their targets");
     const run_check_zig_libc_runtime_step = b.step("run-check-zig-libc-runtime-relative-cache", "Check that the C runtime copy tool works with a relative Zig global cache");
     const run_check_arm32_linked_step = b.step("run-check-arm32-linked", "Run small Roc programs the arm32 dev backend compiles, under qemu-arm-static");
-    const run_test_arm32_unit_step = b.step("run-test-arm32-unit", "Run the sljmp, base and relocatable loader unit tests for arm32musl, under qemu-arm-static");
+    const run_test_arm32_unit_step = b.step("run-test-arm32-unit", "Run the sljmp, base, relocatable loader and machine-code shim unit tests for arm32musl, under qemu-arm-static");
     const run_check_str_eq_same_allocation_step = b.step("run-check-str-eq-same-allocation", "Check that comparing a string against itself does not read its bytes");
     const build_snapshot_tool_step = b.step("build-snapshot-tool", "Build the snapshot tool");
     const build_valgrind_step = b.step("build-valgrind", "Build roc and the snapshot tool, and copy the native str and int test hosts into the checkout, for the CI Valgrind job");
@@ -5104,8 +5104,9 @@ pub fn build(b: *std.Build) void {
     });
 
     // The host runtime's arm32 paths (sljmp's setjmp and longjmp, base's
-    // evaluation stack and signal handler) and the relocatable loader's arm32
-    // relocations, as unit tests built for arm32musl and run under
+    // evaluation stack and signal handler), the relocatable loader's arm32
+    // relocations and the machine-code shim's arm32 symbol binding and jump
+    // stubs, as unit tests built for arm32musl and run under
     // qemu-arm-static on the arm32 CPU floor. `QEMU_CPU` puts the child
     // processes that base's stack overflow and death tests start on that
     // floor too. The step needs qemu, so it stays out of the check list; CI
@@ -5122,10 +5123,24 @@ pub fn build(b: *std.Build) void {
         const arm32_base_test = roc_modules.createModuleTest(b, .base, arm32_target, optimize, null, &.{});
         arm32_base_test.root_module.addImport("compiler_version", compiler_version_module);
         arm32_base_test.root_module.addImport("stack_overflow_test_options", arm32_stack_overflow_test_options.createModule());
+        const arm32_builtins_target = withoutSha256Floor(b, arm32_target);
+        const arm32_machine_code_shim_test = addMachineCodeShimTest(
+            b,
+            roc_modules,
+            arm32_target,
+            optimize,
+            createShimHostAbiModule(b, roc_modules),
+            compiled_builtins_module,
+            write_compiled_builtins,
+            addBuiltinsObject(b, roc_modules, "roc_builtins", "src/builtins/static_lib.zig", arm32_builtins_target, optimize, false, false),
+            addMachineCodeShimTestHost(b, roc_modules, arm32_target, optimize),
+            &.{},
+        );
         const arm32_tests = [_]*Step.Compile{
             roc_modules.createModuleTest(b, .sljmp, arm32_target, optimize, null, &.{}),
             arm32_base_test,
             addRelocatableLoaderTest(b, arm32_target, optimize, &.{}),
+            arm32_machine_code_shim_test,
         };
         for (arm32_tests) |arm32_test| {
             unit_test_runner.configure(arm32_test);
@@ -6649,54 +6664,7 @@ fn addMachineCodeShimLib(
         // emit EHABI personality dependencies or substitute no-op personalities.
         machine_code_shim_lib.root_module.unwind_tables = .none;
     }
-    // Only the modules the shim actually imports. The full compiler module set
-    // would put libc in the shim's dependency graph (the bundle module links
-    // zstd), and `link_libc` is resolved over the whole graph regardless of
-    // which modules are reachable from the root source file.
-    machine_code_shim_lib.root_module.addImport("base", roc_modules.base);
-    machine_code_shim_lib.root_module.addImport("backend", roc_modules.backend);
-    machine_code_shim_lib.root_module.addImport("builtins", roc_modules.builtins);
-    // The machine-code runtime does not need the interpreter's assembly
-    // trampoline. Keep the same Zig dependencies without attaching that
-    // unrelated globally-exported assembly object to the archive.
-    const shim_eval = b.createModule(.{ .root_source_file = b.path("src/eval/mod.zig") });
-    var eval_imports = roc_modules.eval.import_table.iterator();
-    while (eval_imports.next()) |entry| shim_eval.addImport(entry.key_ptr.*, entry.value_ptr.*);
-    machine_code_shim_lib.root_module.addImport("eval", shim_eval);
-    machine_code_shim_lib.root_module.addImport("ipc", roc_modules.ipc);
-    machine_code_shim_lib.root_module.addImport("lir", roc_modules.lir);
-    machine_code_shim_lib.root_module.addImport("vendor_parse_float", roc_modules.vendor_parse_float);
-    machine_code_shim_lib.root_module.addImport("vendor_ryu", roc_modules.vendor_ryu);
-    machine_code_shim_lib.root_module.addImport("shim_io", b.createModule(.{
-        .root_source_file = b.path("src/shim_io.zig"),
-    }));
-    machine_code_shim_lib.root_module.addImport("shim_host_abi", shim_host_abi_module);
-    machine_code_shim_lib.root_module.addImport("compiled_builtins", compiled_builtins_module);
-    machine_code_shim_lib.step.dependOn(&write_compiled_builtins.step);
-    if (target.result.os.tag == .linux and
-        (target.result.cpu.arch == .x86 or target.result.cpu.arch.isArm()))
-    {
-        // Reuse the toolchain's arithmetic and AAPCS implementations without
-        // importing its public compiler-rt root (which exports every helper).
-        const private_rt = b.addWriteFiles();
-        const root = private_rt.addCopyFile(b.path("src/machine_code_shim/compiler_rt.zig"), "compiler_rt.zig");
-        for ([_][]const u8{
-            "int.zig",             "udivmod.zig",             "arm.zig",
-            "udivmodsi4_test.zig", "udivmoddi4_test.zig",     "udivmodti4_test.zig",
-            "divti3_test.zig",     "modti3_test.zig",         "float_from_int.zig",
-            "int_from_float.zig",  "float_from_int_test.zig", "int_from_float_test.zig",
-            "comparef.zig",        "comparesf2_test.zig",     "comparedf2_test.zig",
-            "extendf.zig",         "extendf_test.zig",        "truncf.zig",
-            "truncf_test.zig",
-        }) |file| {
-            _ = private_rt.addCopyFile(std.Build.LazyPath.zig_lib.path(b, b.pathJoin(&.{ "compiler_rt", file })), b.pathJoin(&.{ "compiler_rt", file }));
-        }
-        machine_code_shim_lib.root_module.addImport("private_compiler_rt", b.createModule(.{
-            .root_source_file = root,
-            .target = target,
-            .optimize = .fast,
-        }));
-    }
+    addMachineCodeShimImports(b, roc_modules, target, machine_code_shim_lib, shim_host_abi_module, compiled_builtins_module, write_compiled_builtins);
     // The shim defines its compiler-private stack probe internally. Do not
     // bundle the complete compiler-rt object: its broad set of weak definitions
     // can participate in platform symbol resolution, and COFF rejects duplicate
@@ -6708,6 +6676,74 @@ fn addMachineCodeShimLib(
     if (target.result.os.tag == .linux) machine_code_shim_lib.root_module.link_libc = false;
 
     return machine_code_shim_lib;
+}
+
+/// Import into `shim` (the machine-code shim archive or its unit tests, for
+/// `target`) only the modules the shim actually imports, and its private
+/// compiler-rt where `target` has one. The full compiler module set would put libc in the
+/// shim's dependency graph (the bundle module links zstd), and `link_libc` is
+/// resolved over the whole graph regardless of which modules are reachable
+/// from the root source file. Built for another target, that set would also
+/// link the build host's zstd.
+fn addMachineCodeShimImports(
+    b: *std.Build,
+    roc_modules: modules.RocModules,
+    target: ResolvedTarget,
+    shim: *Step.Compile,
+    shim_host_abi_module: *std.Build.Module,
+    compiled_builtins_module: *std.Build.Module,
+    write_compiled_builtins: *Step.WriteFile,
+) void {
+    shim.root_module.addImport("base", roc_modules.base);
+    shim.root_module.addImport("backend", roc_modules.backend);
+    shim.root_module.addImport("builtins", roc_modules.builtins);
+    // The machine-code runtime does not need the interpreter's assembly
+    // trampoline. Keep the same Zig dependencies without attaching that
+    // unrelated globally-exported assembly object to the archive.
+    const shim_eval = b.createModule(.{ .root_source_file = b.path("src/eval/mod.zig") });
+    var eval_imports = roc_modules.eval.import_table.iterator();
+    while (eval_imports.next()) |entry| shim_eval.addImport(entry.key_ptr.*, entry.value_ptr.*);
+    shim.root_module.addImport("eval", shim_eval);
+    shim.root_module.addImport("ipc", roc_modules.ipc);
+    shim.root_module.addImport("lir", roc_modules.lir);
+    shim.root_module.addImport("vendor_parse_float", roc_modules.vendor_parse_float);
+    shim.root_module.addImport("vendor_ryu", roc_modules.vendor_ryu);
+    shim.root_module.addImport("shim_io", b.createModule(.{
+        .root_source_file = b.path("src/shim_io.zig"),
+    }));
+    shim.root_module.addImport("shim_host_abi", shim_host_abi_module);
+    shim.root_module.addImport("compiled_builtins", compiled_builtins_module);
+    shim.step.dependOn(&write_compiled_builtins.step);
+    if (createMachineCodeShimCompilerRtModule(b, target)) |private_compiler_rt| {
+        shim.root_module.addImport("private_compiler_rt", private_compiler_rt);
+    }
+}
+
+/// The machine-code shim's private compiler-rt for `target`, or null for a
+/// target whose shim does not use one: Linux x86 and arm do.
+fn createMachineCodeShimCompilerRtModule(b: *std.Build, target: ResolvedTarget) ?*std.Build.Module {
+    if (!(target.result.os.tag == .linux and
+        (target.result.cpu.arch == .x86 or target.result.cpu.arch.isArm()))) return null;
+    // Reuse the toolchain's arithmetic and AAPCS implementations without
+    // importing its public compiler-rt root (which exports every helper).
+    const private_rt = b.addWriteFiles();
+    const root = private_rt.addCopyFile(b.path("src/machine_code_shim/compiler_rt.zig"), "compiler_rt.zig");
+    for ([_][]const u8{
+        "int.zig",             "udivmod.zig",             "arm.zig",
+        "udivmodsi4_test.zig", "udivmoddi4_test.zig",     "udivmodti4_test.zig",
+        "divti3_test.zig",     "modti3_test.zig",         "float_from_int.zig",
+        "int_from_float.zig",  "float_from_int_test.zig", "int_from_float_test.zig",
+        "comparef.zig",        "comparesf2_test.zig",     "comparedf2_test.zig",
+        "extendf.zig",         "extendf_test.zig",        "truncf.zig",
+        "truncf_test.zig",
+    }) |file| {
+        _ = private_rt.addCopyFile(std.Build.LazyPath.zig_lib.path(b, b.pathJoin(&.{ "compiler_rt", file })), b.pathJoin(&.{ "compiler_rt", file }));
+    }
+    return b.createModule(.{
+        .root_source_file = root,
+        .target = target,
+        .optimize = .fast,
+    });
 }
 
 /// Link the checked archive against a platform that owns colliding compiler-rt
@@ -6752,6 +6788,65 @@ fn addMachineCodeShimLinkCheck(
     consumer.link_gc_sections = false;
     _ = consumer.getEmittedBin();
     return consumer;
+}
+
+/// The `shim_host_abi` module the shims and their tests import.
+fn createShimHostAbiModule(b: *std.Build, roc_modules: modules.RocModules) *std.Build.Module {
+    const shim_host_abi_module = b.createModule(.{
+        .root_source_file = b.path("src/shim_host_abi.zig"),
+    });
+    shim_host_abi_module.addImport("builtins", roc_modules.builtins);
+    shim_host_abi_module.addImport("roc_args", roc_modules.roc_args);
+    return shim_host_abi_module;
+}
+
+/// The machine-code shim's unit tests, for `target`, linked with the
+/// builtins object `builtins_obj` and the test host object `test_host`
+/// (`addMachineCodeShimTestHost`).
+fn addMachineCodeShimTest(
+    b: *std.Build,
+    roc_modules: modules.RocModules,
+    target: ResolvedTarget,
+    optimize: OptimizeMode,
+    shim_host_abi_module: *std.Build.Module,
+    compiled_builtins_module: *std.Build.Module,
+    write_compiled_builtins: *Step.WriteFile,
+    builtins_obj: *Step.Compile,
+    test_host: *Step.Compile,
+    filters: []const []const u8,
+) *Step.Compile {
+    const machine_code_shim_test = b.addTest(.{
+        .name = "machine_code_shim",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/machine_code_shim/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+        .filters = filters,
+    });
+    configureBackend(machine_code_shim_test, target);
+    addMachineCodeShimImports(b, roc_modules, target, machine_code_shim_test, shim_host_abi_module, compiled_builtins_module, write_compiled_builtins);
+    machine_code_shim_test.root_module.addObjectFile(builtins_obj.getEmittedBin());
+    machine_code_shim_test.root_module.addObject(test_host);
+    machine_code_shim_test.bundle_compiler_rt = true;
+    return machine_code_shim_test;
+}
+
+/// The host object the machine-code shim's unit tests and boundary link tests
+/// link against, for `target`.
+fn addMachineCodeShimTestHost(b: *std.Build, roc_modules: modules.RocModules, target: ResolvedTarget, optimize: OptimizeMode) *Step.Compile {
+    const test_host = b.addObject(.{
+        .name = "machine_code_shim_test_host",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/machine_code_shim/test_host.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    configureBackend(test_host, target);
+    test_host.root_module.addImport("builtins", roc_modules.builtins);
+    return test_host;
 }
 
 const MainExeResult = struct {
@@ -7080,11 +7175,7 @@ fn addMainExe(
     // target crashes the Zig compiler under the build server (--listen).
     const builtins_extern_obj = addBuiltinsObject(b, roc_modules, "roc_builtins_extern", "src/builtins/extern_static_lib.zig", builtins_target, optimize, target.result.os.tag != .macos, false);
 
-    const shim_host_abi_module = b.createModule(.{
-        .root_source_file = b.path("src/shim_host_abi.zig"),
-    });
-    shim_host_abi_module.addImport("builtins", roc_modules.builtins);
-    shim_host_abi_module.addImport("roc_args", roc_modules.roc_args);
+    const shim_host_abi_module = createShimHostAbiModule(b, roc_modules);
 
     // Create LIR interpreter shim static library at build time - fully static without libc
     //
@@ -7175,39 +7266,8 @@ fn addMainExe(
     var machine_code_shim_archive_test_for_registry: ?*Step.Compile = null;
     var archive_member_names_test_for_registry: ?*Step.Compile = null;
     if (add_machine_code_shim_test) {
-        const machine_code_shim_test = b.addTest(.{
-            .name = "machine_code_shim",
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("src/machine_code_shim/main.zig"),
-                .target = target,
-                .optimize = optimize,
-                .link_libc = true,
-            }),
-            .filters = test_filters,
-        });
-        configureBackend(machine_code_shim_test, target);
-        roc_modules.addAll(machine_code_shim_test);
-        machine_code_shim_test.root_module.addImport("vendor_parse_float", roc_modules.vendor_parse_float);
-        machine_code_shim_test.root_module.addImport("vendor_ryu", roc_modules.vendor_ryu);
-        machine_code_shim_test.root_module.addImport("shim_io", b.createModule(.{
-            .root_source_file = b.path("src/shim_io.zig"),
-        }));
-        machine_code_shim_test.root_module.addImport("shim_host_abi", shim_host_abi_module);
-        machine_code_shim_test.root_module.addImport("compiled_builtins", compiled_builtins_module);
-        machine_code_shim_test.step.dependOn(&write_compiled_builtins.step);
-        machine_code_shim_test.root_module.addObjectFile(builtins_obj.getEmittedBin());
-        const machine_code_shim_test_host = b.addObject(.{
-            .name = "machine_code_shim_test_host",
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("src/machine_code_shim/test_host.zig"),
-                .target = target,
-                .optimize = optimize,
-            }),
-        });
-        configureBackend(machine_code_shim_test_host, target);
-        machine_code_shim_test_host.root_module.addImport("builtins", roc_modules.builtins);
-        machine_code_shim_test.root_module.addObject(machine_code_shim_test_host);
-        machine_code_shim_test.bundle_compiler_rt = true;
+        const machine_code_shim_test_host = addMachineCodeShimTestHost(b, roc_modules, target, optimize);
+        const machine_code_shim_test = addMachineCodeShimTest(b, roc_modules, target, optimize, shim_host_abi_module, compiled_builtins_module, write_compiled_builtins, builtins_obj, machine_code_shim_test_host, test_filters);
         add_tracy(b, roc_modules.build_options, machine_code_shim_test, b.graph.host, false, flag_enable_tracy);
         machine_code_shim_test_for_registry = machine_code_shim_test;
 
