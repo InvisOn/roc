@@ -230,6 +230,10 @@ Known items to check on the way:
   interpreter is the second oracle: run `roc test --opt=interpreter` on
   the same Pi. The dev backend and the interpreter must agree; where
   both differ from the desktop, the bug is likely not in the backend.
+  - A Debug compiler's interpreter stops at 1024 nested calls
+    (`max_call_depth`, `src/eval/interpreter.zig:317`, Debug only). It
+    cannot check the deep recursion package below; that package's
+    oracle is the desktop's dev backend and its known answers.
 - **Timeouts.** Each run has a timeout: the desktop time times 10 for
   the Pi 5, times 30 for the Pi 3 (adjust once first times are known).
   A timeout is recorded as a timeout, not a pass.
@@ -328,6 +332,16 @@ and each test app for expects in separate tests.
 - [Karakatiza666/roc-tar](https://github.com/Karakatiza666/roc-tar): 197 separate expects
 - [Karakatiza666/roc-jwt](https://github.com/Karakatiza666/roc-jwt): 110 separate expects; 3 of 4 modules
 
+Added for the coverage gap (survey 2026-12-15). Pin each at the commit
+given:
+
+- [kili-ilo/roc-random](https://github.com/kili-ilo/roc-random) at `24f0c20c9a`: 78 expects in source over 7 modules plus 10 in example apps; U128 multiply (Philox, bounded draws), U64 shift/rotate/wrap, F64/F32 bit edges; known-answer vectors
+- [Roc-Solid/rocx](https://github.com/Roc-Solid/rocx) at `2d93fcf064cd`, `packages/charts` and `packages/intl` only: 112 and 327 expects; Dec divide, multiply, `floor`, `round_to` with ties; known answers
+- [lukewilliamboswell/roc-time](https://github.com/lukewilliamboswell/roc-time) at `9a347d54310d`: 513 expects; I128 multiply, `div_floor`, `mod`, lowest/highest edges; some Dec
+- [pmarreck/random](https://github.com/pmarreck/random) at `025671ff4b83`, `roc/` only: 198 expects, 92 on I128/U128 fixed point; known answers
+- [lukewilliamboswell/roc-graph-layout](https://github.com/lukewilliamboswell/roc-graph-layout) at `fca194230040`: 475 expects; F64 with infinity, NaN and `highest` edges
+- [exercism/roc](https://github.com/exercism/roc) at `70f70a7992aa`: 2,351 expects over 144 exercises, from canonical data; Dec, F64, shallow recursion
+
 ### Notes
 
 - `roc-toml`'s tests come from `gen-toml-test.py`. Run the generator on
@@ -335,6 +349,22 @@ and each test app for expects in separate tests.
 - `roc-mcp-sdk`'s end-to-end suite and `roc-redis` may need a server or
   network; run what needs no outside service, and record what was
   skipped.
+- `roc-random`: `roc test package/main.roc`, then `roc test
+  examples/<name>.roc` for each of the 10 examples. Skip `verification/`
+  (roc-star and basic-cli platforms by URL, Python drivers); record it as
+  skipped.
+- `rocx`: `roc test packages/charts/main.roc` and `roc test
+  packages/intl/main.roc` (intl depends only on the local `../time`).
+- `roc-time`: `roc test package/main.roc`. Skip `tests/` (roc-star
+  platform by URL); record it as skipped.
+- `pmarreck/random`: `roc test roc/test.roc`. It has no compiler pin;
+  whether it builds is unverified.
+- `roc-graph-layout`: `roc test package/main.roc`. Some expects compare
+  exact F64 results; triage any difference as a real bug or a rounding
+  difference before calling it either.
+- `exercism/roc`: per `bin/verify-exercises`, copy each exercise's
+  `.meta/` example solution over the stub, then `roc test` its
+  `<name>-test.roc`. Skip the platform tests (`bin/is-platform-test`).
 
 ### Coverage gap
 
@@ -344,14 +374,18 @@ and each test app for expects in separate tests.
   deep recursion. These are where a 4-byte word changes most.
 - Cover the gap with the repo's eval corpus (it has Dec, 128-bit and
   deep recursion cases), and the linked tests.
-- If the corpus run shows a gap still, add a small set of programs for
-  it.
-  - What: about 10 small apps (Dec maths, 128-bit maths, F32/F64 edge
-    values, deep and mutual recursion), each with expects.
-  - Cost: a few hours to write; more to keep.
-  - Benefit: the riskiest arithmetic gets checked on the Pis in a form
-    users write.
-  - Recommendation: only if the corpus run leaves a gap.
+- The packages added above fill Dec, I128 and F64 (survey 2026-12-15).
+  Deep and mutual recursion is unfilled; F32 and I128 wrapping are thin.
+- Fill that with the gap package designed in
+  `arm32-gap-package-design.md` (decided 2026-12-15):
+  - Two pure packages, run with `roc test`: `arm32-gaps/` (Wide128,
+    Float32, Args, DecEdge, Shallow) and `arm32-gaps-deep/` (Recur,
+    Mutual, Trees); about 136 expects with known answers.
+  - Kept in the testing workspace first; a case that finds a bug goes
+    upstream as an eval corpus case.
+  - First step: measure the real frame sizes, then fix the depths.
+  - `I128.lowest % -1` is not pinned: no doc states its result.
+  - Cost: about 6-8 hours to write.
 
 ## Platforms on the Pis, with the new backend
 
