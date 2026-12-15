@@ -216,6 +216,11 @@ Known items to check on the way:
 - The `SmallStringInterner` CompactWriter round-trip unit test crashes
   on arm32 with "incorrect alignment" (seen under qemu since part 16).
   Check whether the Pis show the same.
+- `roc test --opt=interpreter` on `roc-redis` crashes on arm32 with
+  "incorrect alignment", a different bug: the echo platform's allocator
+  returns pointers that are 4 mod 8 for alignment 8 requests. Upstream
+  fixed it in `6e6394ec94`, which comes with the next rebase. Until
+  then, `roc-redis` on arm32 is compared with the desktop only.
 - Issue 11698: the one known eval corpus crash. Expected on every
   machine; a different crash is a finding.
 - The 56 eval corpus skips: list them once, and check the same 56 skip
@@ -349,6 +354,11 @@ given:
 - `roc-mcp-sdk`'s end-to-end suite and `roc-redis` may need a server or
   network; run what needs no outside service, and record what was
   skipped.
+- Under qemu, run `roc test` with `--jobs=4`. With 12 or more workers per
+  pool the arm32 `roc` runs out of 32-bit address space (upstream draft
+  55), and every root of the batch fails with `SystemResources` or
+  "preallocate virtual address space". 4 matches the Pis' cores, so
+  qemu runs the Pis' thread layout. The Pis need no flag.
 - `roc-random`: `roc test package/main.roc`, then `roc test
   examples/<name>.roc` for each of the 10 examples. Skip `verification/`
   (roc-star and basic-cli platforms by URL, Python drivers); record it as

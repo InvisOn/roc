@@ -114,3 +114,5 @@ Each draft's first lines say which case it is.
 **New (2026-12-15):** 53, for Zig, not Roc: on arm32 Zig 0.17.1 passes a 4-byte-aligned `extern struct` with a field wider than 4 bytes as if it were 8-byte aligned (`src/codegen/arm/abi.zig`), so a C-ABI callee reads it from the wrong registers. Found by the fx test host's padding spec under qemu.
 
 **New (2026-12-15):** 54, `F32`/`F64` `round_to_*_try` rounds the largest float below 0.5 up to 1 (`floor(x + 0.5)` in `Builtin.roc`). Upstream builtin code; reproduces on `b165e7051f` with the interpreter and dev. Found while designing the arm32 gap test package.
+
+**New (2026-12-16):** 55, a 32-bit `roc test --opt=dev` runs out of address space with 12 or more CPUs: two worker pools each start one thread per CPU, and each thread reserves a 64 MiB stack plus a 65 MiB evaluation stack. Upstream code, same sizing on `b165e7051f`. Found when 70 of 240 package test commands failed under qemu on 16 CPUs; all pass with `--jobs=4`.
