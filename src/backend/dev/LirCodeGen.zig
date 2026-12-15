@@ -27942,7 +27942,7 @@ fn addDeadTempChainProc(store: *LirStore, allocator: Allocator, temp_count: u32,
     return try addNoArgProc(store, stmt, .u64);
 }
 
-fn deadTempChainFrameSize(temp_count: u32, step_value: i64) Allocator.Error!u32 {
+fn deadTempChainFrameSize(temp_count: u32, step_value: i64) HostLirCodeGen.GenerateError!u32 {
     const allocator = std.testing.allocator;
     var store = LirStore.init(allocator);
     defer store.deinit();
@@ -28093,8 +28093,8 @@ test "aggregate copy loops preserve exact bytes and base registers" {
         const src = try cg.allocTempGeneral();
         const dst = try cg.allocTempGeneral();
         const temp = try cg.allocTempGeneral();
-        try cg.codegen.emitLoadImm(src, @bitCast(@intFromPtr(&source)));
-        try cg.codegen.emitLoadImm(dst, @bitCast(@intFromPtr(&dest)));
+        try cg.codegen.emitLoadImm(src, @intCast(@intFromPtr(&source)));
+        try cg.codegen.emitLoadImm(dst, @intCast(@intFromPtr(&dest)));
         try cg.copyChunked(temp, src, 1, dst, 1, size);
         // Reuse both original bases after the copy, detecting clobbered bases.
         try cg.emitLoadW8(temp, src, 0);
@@ -28125,7 +28125,7 @@ test "aggregate initialization loops preserve exact extent" {
             var cg = try HostLirCodeGen.init(allocator, &store, &state.layout_store, .{}, .default);
             defer cg.deinit();
             const dst = try cg.allocTempGeneral();
-            try cg.codegen.emitLoadImm(dst, @bitCast(@intFromPtr(&dest)));
+            try cg.codegen.emitLoadImm(dst, @intCast(@intFromPtr(&dest)));
             try cg.fillMem(dst, 1, size, @as(u64, byte) * 0x0101010101010101);
             try cg.codegen.emit.ret();
             try std.testing.expectEqual(@as(u32, 0), cg.codegen.callee_saved_used);
@@ -28257,7 +28257,7 @@ const CompiledTestRoot = struct {
     overflow_fusion_count: usize,
 };
 
-fn compileRoot(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId, ret_layout: layout.Idx) Allocator.Error!CompiledTestRoot {
+fn compileRoot(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId, ret_layout: layout.Idx) HostLirCodeGen.GenerateError!CompiledTestRoot {
     return compileRootWith(store, layout_store, root_proc, ret_layout, null);
 }
 
@@ -28267,7 +28267,7 @@ fn compileRootWithHostedSymbols(
     root_proc: lir.LIR.LirProcSpecId,
     ret_layout: layout.Idx,
     hosted_symbols: HostedSymbolResolver,
-) Allocator.Error!CompiledTestRoot {
+) HostLirCodeGen.GenerateError!CompiledTestRoot {
     return compileRootWith(store, layout_store, root_proc, ret_layout, hosted_symbols);
 }
 
@@ -28277,7 +28277,7 @@ fn compileRootWith(
     root_proc: lir.LIR.LirProcSpecId,
     ret_layout: layout.Idx,
     hosted_symbols: ?HostedSymbolResolver,
-) Allocator.Error!CompiledTestRoot {
+) HostLirCodeGen.GenerateError!CompiledTestRoot {
     const allocator = std.testing.allocator;
     // The callers of this run the code they get back, so it is held to what
     // the machine running the tests executes.
@@ -28297,7 +28297,7 @@ fn compileRootWith(
     };
 }
 
-fn runRootI64(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId) (Allocator.Error || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!i64 {
+fn runRootI64(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId) (HostLirCodeGen.GenerateError || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!i64 {
     const allocator = std.testing.allocator;
     const compiled = try compileRoot(store, layout_store, root_proc, .i64);
     defer allocator.free(compiled.code);
@@ -28315,7 +28315,7 @@ fn runRootI64(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.
     return out;
 }
 
-fn runRootU64(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId, ret_layout: layout.Idx) (Allocator.Error || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u64 {
+fn runRootU64(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId, ret_layout: layout.Idx) (HostLirCodeGen.GenerateError || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u64 {
     const allocator = std.testing.allocator;
     const compiled = try compileRoot(store, layout_store, root_proc, ret_layout);
     defer allocator.free(compiled.code);
@@ -28333,7 +28333,7 @@ fn runRootU64(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.
     return out;
 }
 
-fn runRootU8(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId, ret_layout: layout.Idx) (Allocator.Error || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u8 {
+fn runRootU8(store: *LirStore, layout_store: *layout.Store, root_proc: lir.LIR.LirProcSpecId, ret_layout: layout.Idx) (HostLirCodeGen.GenerateError || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u8 {
     const allocator = std.testing.allocator;
     const compiled = try compileRoot(store, layout_store, root_proc, ret_layout);
     defer allocator.free(compiled.code);
@@ -28356,7 +28356,7 @@ fn runRootFloatBits(
     layout_store: *layout.Store,
     root_proc: lir.LIR.LirProcSpecId,
     ret_layout: layout.Idx,
-) (Allocator.Error || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u64 {
+) (HostLirCodeGen.GenerateError || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u64 {
     const allocator = std.testing.allocator;
     const compiled = try compileRoot(store, layout_store, root_proc, ret_layout);
     defer allocator.free(compiled.code);
@@ -35591,7 +35591,7 @@ test "generate shift right zero-fill" {
 // (as an unsigned bit pattern), so both signed and unsigned expectations can be
 // compared directly.
 const ShiftHarness = struct {
-    fn run(op: lir.LowLevel, lhs: i64, rhs: i64, operand_layout: layout.Idx, comptime width: u7) (Allocator.Error || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u64 {
+    fn run(op: lir.LowLevel, lhs: i64, rhs: i64, operand_layout: layout.Idx, comptime width: u7) (HostLirCodeGen.GenerateError || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!u64 {
         const allocator = std.testing.allocator;
         var store = LirStore.init(allocator);
         defer store.deinit();
@@ -35945,7 +35945,7 @@ fn runHostedRootOverDirtyStack(
     layout_store: *layout.Store,
     root: lir.LIR.LirProcSpecId,
     hosted: builtins.host_abi.HostedFn,
-) (Allocator.Error || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!void {
+) (HostLirCodeGen.GenerateError || error{ EmptyCode, MmapFailed, VirtualAllocFailed, MprotectFailed, VirtualProtectFailed, FlushInstructionCacheFailed, UnsupportedPlatform, UnwindRegistrationFailed })!void {
     const allocator = std.testing.allocator;
     const HostedResolver = struct {
         fn resolve(context: *const anyopaque, _: []const u8) ?usize {
@@ -36364,7 +36364,7 @@ test "independent fragment ownership survives allocation failure" {
     defer layouts.deinit();
     const proc = try addLiteralProc(&store, .{ .i64_literal = .{ .value = 42, .layout_idx = .i64 } }, .i64);
     try std.testing.checkAllAllocationFailures(allocator, struct {
-        fn run(a: Allocator, s: *const LirStore, ls: *const LayoutStore, id: LIR.LirProcSpecId) Allocator.Error!void {
+        fn run(a: Allocator, s: *const LirStore, ls: *const LayoutStore, id: LIR.LirProcSpecId) HostLirCodeGen.GenerateError!void {
             var cg = try HostLirCodeGen.init(a, s, ls, .{}, .default);
             defer cg.deinit();
             try cg.emitProcFragment(id);
@@ -36414,7 +36414,7 @@ test "independent fragments record their static data use" {
     }
     try std.testing.expect(reads_value);
     try std.testing.checkAllAllocationFailures(allocator, struct {
-        fn run(a: Allocator, owner: *const HostLirCodeGen, id: LIR.LirProcSpecId) (Allocator.Error || error{TestUnexpectedResult})!void {
+        fn run(a: Allocator, owner: *const HostLirCodeGen, id: LIR.LirProcSpecId) (HostLirCodeGen.GenerateError || error{TestUnexpectedResult})!void {
             var lane = try HostLirCodeGen.init(a, owner.store, owner.layout_store, .{}, .default);
             defer lane.deinit();
             lane.borrowStaticDataSymbolsFrom(owner);
