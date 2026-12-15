@@ -2,20 +2,16 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Now: the testing plan** ([testing-plan.md](testing-plan.md)). The review plan ([review-plan.md](review-plan.md)) is done through 3.10a: the stack is rebased onto upstream `main`.
-> - **Stack:** fork stack 78 (https://github.com/InvisOn/roc/stack/78),
->   PRs #58-#77, branches `arm32-v3/*` on `arm32-v3/base` = upstream
->   `main` `444f83c5ba`. Tip `5cf6e24bc6`, 111 commits, all signed.
->   Pushed 2026-12-14. Map: `reviews/arm32-v3-prs.tsv`.
-> - **Checks:** every one of the 109 commits builds; the tip passes the
->   full check list, including the arm32 eval corpus under qemu (2715
->   pass, 0 fail, 70 skip). Report: `reviews/upstream-rebase-arm32-fixes.md`.
-> - **Older stacks, open for reference:** stack 57 (`arm32-v2/*`, PRs
->   #37-#56, base `7a684b27af`) and stack 32 (`arm32/*`, PRs 13-36). Each
->   PR carries a "Superseded by" comment. Combined branches on the fork:
->   `arm32-v2-all` (= the v3 tip) and `arm32-old-all` (the old tip).
-> - **Upstream has moved:** `13860ebb09` is 176 commits past the base
->   (2026-12-14). Another rebase only when the owner asks.
+> **▶ Now: the testing plan** ([testing-plan.md](testing-plan.md)), 2026-12-16.
+> - **Upstream-PR branch:** `arm32-ARMv7-A` (fork PR #79) on upstream
+>   `444f83c5ba`, tip `3f9e850a5f`, 120 commits, all signed, pushed
+>   2026-12-16. The tip passes the full check list.
+> - **In progress:** the gap test packages (`arm32-gap-package-design.md`),
+>   and a local rebase of `arm32-ARMv7-A` onto the newest upstream `main`
+>   (report: `reviews/upstream-rebase-2/report.md`). Then phase B on the
+>   Pis, with the owner's OK.
+> - **Older stacks, open for reference:** stack 78 (`arm32-v3/*`, PRs
+>   #58-#77), stack 57 (`arm32-v2/*`) and stack 32 (`arm32/*`).
 > - **Optional:** the section 4 ultrareviews; the owner starts those.
 > - **After the current work:** the online docs and announcement post on
 >   not supporting ARMv6 (`after-current-work-armv6-docs.md`).

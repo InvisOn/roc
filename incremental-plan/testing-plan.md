@@ -396,7 +396,9 @@ given:
     upstream as an eval corpus case.
   - First step: measure the real frame sizes, then fix the depths.
   - `I128.lowest % -1` is not pinned: no doc states its result.
-  - Cost: about 6-8 hours to write.
+  - Written 2026-12-16: `arm32-gap-packages/` at the top of the notes
+    branch, 154 expects. All pass natively and under qemu, dev and
+    interpreter; measured arm32 frames are 80-528 B.
 
 ## Platforms on the Pis, with the new backend
 

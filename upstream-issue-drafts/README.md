@@ -116,3 +116,5 @@ Each draft's first lines say which case it is.
 **New (2026-12-15):** 54, `F32`/`F64` `round_to_*_try` rounds the largest float below 0.5 up to 1 (`floor(x + 0.5)` in `Builtin.roc`). Upstream builtin code; reproduces on `b165e7051f` with the interpreter and dev. Found while designing the arm32 gap test package.
 
 **New (2026-12-16):** 55, a 32-bit `roc test --opt=dev` runs out of address space with 12 or more CPUs: two worker pools each start one thread per CPU, and each thread reserves a 64 MiB stack plus a 65 MiB evaluation stack. Upstream code, same sizing on `b165e7051f`. Found when 70 of 240 package test commands failed under qemu on 16 CPUs; all pass with `--jobs=4`.
+
+**New (2026-12-16):** 56, the signed `mod_by` doc comments say the result is "always in the range `0` up to … the absolute value of the divisor" and also that it takes the divisor's sign; the code follows the second (`I8.mod_by(7, -3) == -2`). Upstream docs only. Found while writing the arm32 gap test package.
