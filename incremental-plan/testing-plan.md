@@ -213,9 +213,10 @@ then on each Pi.
 
 Known items to check on the way:
 
-- The `SmallStringInterner` CompactWriter round-trip unit test crashes
-  on arm32 with "incorrect alignment" (seen under qemu since part 16).
-  Check whether the Pis show the same.
+- The `SmallStringInterner` CompactWriter round-trip unit test crashed
+  on arm32 with "incorrect alignment" under qemu from part 16 on. It
+  passes at the tip under qemu, in ReleaseSafe and Debug. Check that it
+  passes on the Pis too.
 - `roc test --opt=interpreter` on `roc-redis` crashes on arm32 with
   "incorrect alignment", a different bug: the echo platform's allocator
   returns pointers that are 4 mod 8 for alignment 8 requests. Upstream
