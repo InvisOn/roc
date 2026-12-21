@@ -7,7 +7,9 @@
 - **Fork PR:** not yet
 - **Parent:** none
 - **Base:** `d1a3d3376b`
-- **Head:** `552b472acc`. Every `path:line` below is at this commit.
+- **Head:** `552b472acc`. Every `path:line` below is at this commit. The
+  arm32 PR has moved on since: "Changes since then" lists what matters
+  here.
 
 ## Abstract
 
@@ -18,8 +20,8 @@ of code. This is a gap, not a design choice. A32 `b` and `bl` reach only
 holding 12-byte position-independent veneers
 (`movw ip` / `movt ip` / `add pc, pc, ip`) for calls that do not reach.
 Code well under 32 MiB gets no veneers, so its bytes stay the same. The work
-should land as a follow-up after the arm32 PR. Until then the limit is
-documented as temporary in design.md.
+should land as a follow-up after the arm32 PR. Until then design.md
+says the limit is temporary.
 
 ## Problem
 
@@ -27,11 +29,17 @@ documented as temporary in design.md.
   x86_64 calls reach 2 GiB. aarch64 adds veneers.
 - 32 MiB of A32 code is large but reachable. A generated program of
   17,000 small functions crosses it (below).
-- The limit was not described as temporary anywhere in the code or
-  design.md. Only the PR text says "arm32 has neither yet"
-  (`notes/incremental-plan/pr-79-body-r6.md:27`).
-- The refusal message today is followed by a second, wrong report that
+- At `552b472acc` the refusal is followed by a second, wrong report that
   calls it a compiler bug (below).
+
+### Changes since then
+
+- design.md "arm32 Limits" now says the limit is a gap, not a design
+  choice. It describes the islands and veneers recommended here.
+- `roc build` now picks the dev backend for arm32 by itself, so
+  `--opt=dev` below is optional.
+- The wrong second report is being fixed in the arm32 PR. The fix is not
+  in yet.
 
 ### Breakages you can run
 
@@ -78,8 +86,8 @@ the same file builds (23,696,586 bytes of text) and the binary prints
   CLI's catch-all sees no output and no recorded problem, and adds the
   "did not say why" report (`src/cli/main.zig:1380-1388`,
   `src/cli/CliProblem.zig:1194-1197`).
-- This second report is a separate bug in the arm32 stack, worth fixing
-  before the arm32 PR lands whatever this RFC decides.
+- This second report is a separate bug, to be fixed in the arm32 PR whatever
+  this RFC decides. The limit itself stays.
 
 The unit tests pin the refusal with filler bytes instead of a real
 program:
@@ -126,8 +134,9 @@ program:
 - **Where it is described:** design.md "arm32 Limits" (lines 33387-33447),
   the `code_limit` doc comment, the CLI text `code_too_large_format`
   (`src/cli/main.zig:13184`), glue (`src/glue/glue.zig:153`, `:649`) and
-  the unit compile (`src/compile/boxy_unit.zig:860`). None said it was
-  temporary. `docs/` does not mention it.
+  the unit compile (`src/compile/boxy_unit.zig:860`). Only design.md says
+  it is temporary. The messages give the limit but not that. `docs/` does
+  not mention it.
 - **Branch island.** A run of veneers placed in the code. A call that
   cannot reach its target branches to its veneer, which jumps the rest of
   the way.
@@ -175,7 +184,8 @@ program:
   Do not add a second mechanism next to it.
 - **No change to code well under the limit.** aarch64 starts islands about
   1/8 of the reach early, as a safety margin. With the same margin, arm32
-  programs below about 27 MiB keep byte-identical output, so snapshots and code-identity tests do not move.
+  programs below about 27 MiB keep byte-identical output, so
+  snapshots and code-identity tests do not move.
 - **No heuristics or fallbacks** (AGENTS.md). Whether a call gets a
   veneer must follow from exact offsets, as on aarch64.
 - **Jumps inside a procedure do not bind.** `b<cond>` reaches as far as
@@ -185,8 +195,8 @@ program:
 - **Islands are still needed inside procedures.** A call near the start of
   a long procedure can move out of reach before the procedure ends. So
   arm32 needs the statement-boundary check too, as aarch64 has.
-- **Review size.** Keep it out of the arm32 PR, which is frozen. Land as
-  its own PR.
+- **Review size.** Keep it out of the arm32 PR, which is already large.
+  Land as its own PR.
 
 ### Alternatives considered
 
@@ -212,7 +222,8 @@ program:
 - **Alternatives:**
   1. **Branch islands, as aarch64**
      - What: record each `bl` site. At procedure and statement
-       boundaries, and before an append, emit an island with a veneer for each open site about to leave reach.
+       boundaries, and before an append, emit an island with a
+       veneer for each open site about to leave reach.
        Patch a known far target through a veneer on demand.
      - Cost: arm32 branch-site tracking in `arm32/CodeGen.zig` (about
        300-500 lines with tests). Fill the empty arms in `LirCodeGen`.
@@ -234,7 +245,8 @@ program:
      - Benefit: no islands.
 - **Recommendation:** Alternative 1.
 - **Consequences:** `CodeTooLarge` stays only for a jump that does not
-  reach, which takes a single procedure of about 32 MiB. The CLI, REPL, glue and evaluator messages narrow to that case.
+  reach, which takes a single procedure of about 32 MiB. The CLI, REPL, glue
+  and evaluator messages narrow to that case.
 
 ### D2. What does a veneer look like?
 
@@ -289,18 +301,18 @@ program:
 ### D4. When?
 
 - **Status:** Proposed
-- **Context:** the arm32 PR is frozen for landing.
+- **Context:** the arm32 PR is large and in its final test round.
 - **Alternatives:**
   1. **A follow-up PR after the arm32 PR lands**
      - Cost: the limit ships for a while.
-     - Benefit: no new risk in the frozen PR.
+     - Benefit: no new risk in the arm32 PR.
   2. **Inside the arm32 PR**
      - Cost: a larger PR, another full test round.
      - Benefit: no limit at all at release.
-- **Recommendation:** Alternative 1. Meanwhile design.md says the limit
-  is temporary and names the fix.
-- **Consequences:** the "unreported error" bug above should still be
-  fixed in the arm32 PR, since it affects the message users see now.
+- **Recommendation:** Alternative 1.
+- **Consequences:** until the follow-up lands, users meet the limit. So
+  design.md says it is temporary and names the fix, and the arm32 PR
+  fixes the wrong second report.
 
 ## Risks
 
@@ -347,7 +359,10 @@ zig build run-check-snapshots
   exercise veneers: open sites, a known far target, an excerpt placed past
   the reach, a call into a stub.
 - The filler tests flip: `NativeProcCompiler.zig:658` builds a buffer over
-  `code_limit`. The single-procedure jump test stays.
+  `code_limit`. The single-procedure jump test stays. Any test that builds
+  a real program over the limit and expects the refusal flips too.
+- design.md "arm32 Limits" is rewritten: the islands become a description
+  of what is there, not of what is missing.
 - A real program: the generated `big.roc` above, built with
   `--target=arm32musl --opt=dev` and run under `qemu-arm`. Its output
   must match the `x64musl` build of the same file. Add it to the arm32
@@ -359,8 +374,8 @@ zig build run-check-snapshots
 - D1: branch islands at the same places as aarch64's, for calls only.
 - D2: 12-byte `movw ip` / `movt ip` / `add pc, pc, ip` veneers.
 - D3: a shared branch-site module, aarch64 moved onto it first.
-- D4: a follow-up PR after the arm32 PR. Document the limit as temporary
-  now.
+- D4: a follow-up PR after the arm32 PR. design.md already says the limit
+  is temporary.
 
 Commits:
 
