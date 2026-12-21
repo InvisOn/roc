@@ -64,8 +64,9 @@ Items marked **round 6** are not in the pushed branch yet.
    - Fix: `ef8f9850ca`, "Fix u64 and usize mixes a 32-bit host build
      reaches", and `419db13686`, "Compile two unit tests on 32-bit targets"
      (round 6).
-   - The nightly job for 32-bit Arm has not passed on our branch yet. The one
-     for 32-bit x86 was not tried.
+   - On our branch, everything in the 32-bit Arm job now compiles with
+     `-Dno-bin`, which skips linking. The full job and the 32-bit x86 one
+     have not run yet.
 10. **Compile-time constants were read at the wrong width** on a 32-bit
     machine, which stopped the compiler.
     - Fix: `76ee4ebd31`, "Read a stored constant's image at the 64-bit
@@ -82,6 +83,14 @@ Items marked **round 6** are not in the pushed branch yet.
 13. **The `fx` test host used 64-bit layouts** for handles and `Try` results.
     - Fix: `2668ac7ae7`, "Read 32-bit handles and Try results correctly in
       the fx test host".
+
+### Found while adding optimised builds
+
+14. **The debugger script's section type can't be assembled for Arm.** `@`
+    starts a comment there, so `@progbits` broke `--debug` builds. No upstream
+    target shows it, because upstream has no 32-bit Arm target.
+    - Fix: `8f580506a9`, "Spell the gdb script's section type so Arm assembles
+      it" (round 6).
 
 ## 2. Fixed upstream by others, after we reported them
 

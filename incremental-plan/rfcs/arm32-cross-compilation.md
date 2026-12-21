@@ -13,13 +13,28 @@
 
 The text below is the RFC as proposed. What was decided since:
 
-- **F1, the faulty `memset`:** fixed in `edd0837f89`.
-- **F2, no optimised builds for arm32:** the owner chose to do it in the arm32
-  PR, not in a follow-up. The code is written, but not compiled or tested yet.
-- **Default level:** once it works, `roc build` for arm32 defaults to `speed`,
-  like the other targets.
-- **Open:** LLVM does not check for stack overflow in large frames on 32-bit
-  Arm Linux. How likely that is to matter is being measured.
+- **F1, the faulty `memset`:** implemented in `edd0837f89`, with a test that
+  runs on arm32.
+- **F2, no optimised builds for arm32:** implemented, in the arm32 PR as the
+  owner chose, not in a follow-up. The commits, on `arm32-r6-llvm`:
+  - `937b0d66d7` Pass arm32 procedure arguments by the AAPCS32 rules
+  - `8f580506a9` Spell the gdb script's section type so Arm assembles it
+  - `4cb9a9c839` Build arm32 programs with the LLVM backend
+- **Default level:** `roc build` for arm32 now defaults to `speed`, like the
+  other targets (D4, alternative 1).
+- **LLVM inside `roc` on an arm32 machine:** still refused for `roc test`,
+  `roc repl` and `roc glue` (D3, alternative 1). `roc install` builds a glue
+  spec with the dev backend there.
+- **Unwinder names:** an arm32 LLVM object may leave the two
+  `__aeabi_unwind_cpp_*` names undefined (D5, alternative 1).
+- **F5, constants:** design.md says that bytes can differ (D8, alternative 1).
+- **F3 and F4:** not done.
+- **Open:** LLVM has no stack probes for 32-bit Arm Linux.
+  - A stack overflow on a thread other than the main one can overwrite memory
+    below the thread's guard, when a frame is larger than the guard.
+  - One such call was seen to return normally after overwriting 16 bytes.
+  - design.md states the limit. The owner has not chosen yet between that and
+    another answer.
 
 ## Abstract
 
