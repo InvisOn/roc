@@ -38,8 +38,11 @@ says the limit is temporary.
   choice. It describes the islands and veneers recommended here.
 - `roc build` now picks the dev backend for arm32 by itself, so
   `--opt=dev` below is optional.
-- The wrong second report is being fixed in the arm32 PR. The fix is not
-  in yet.
+- The wrong second report is fixed in the arm32 PR. The program below now
+  gets one message, "program too large", that names the module and the
+  limit. A CLI test builds such a program and pins the message:
+  "roc build names the module over the arm32 code limit"
+  (`src/cli/test/parallel_cli_runner.zig`).
 
 ### Breakages you can run
 
@@ -62,7 +65,7 @@ python3 gen.py 17000 8 big.roc
 roc build --opt=dev --target=arm32musl --output=big big.roc
 ```
 
-Output you get:
+Output you get at `552b472acc`:
 
 ```
 error: Module big has more code than arm32's branches reach: at most 33554428 bytes.
@@ -86,8 +89,8 @@ the same file builds (23,696,586 bytes of text) and the binary prints
   CLI's catch-all sees no output and no recorded problem, and adds the
   "did not say why" report (`src/cli/main.zig:1380-1388`,
   `src/cli/CliProblem.zig:1194-1197`).
-- This second report is a separate bug, to be fixed in the arm32 PR whatever
-  this RFC decides. The limit itself stays.
+- This second report was a separate bug, now fixed (see "Changes since
+  then"). The limit itself stays.
 
 The unit tests pin the refusal with filler bytes instead of a real
 program:
@@ -359,8 +362,9 @@ zig build run-check-snapshots
   exercise veneers: open sites, a known far target, an excerpt placed past
   the reach, a call into a stub.
 - The filler tests flip: `NativeProcCompiler.zig:658` builds a buffer over
-  `code_limit`. The single-procedure jump test stays. Any test that builds
-  a real program over the limit and expects the refusal flips too.
+  `code_limit`. The single-procedure jump test stays. The CLI test
+  that builds a real program over the limit flips too: the build must
+  then succeed.
 - design.md "arm32 Limits" is rewritten: the islands become a description
   of what is there, not of what is missing.
 - A real program: the generated `big.roc` above, built with
