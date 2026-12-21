@@ -1,5 +1,13 @@
 # Part 6: the arm32 code generator, frames and register roles
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 16 and its restacks 39 and 60 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Done
 - **Scope:** Branch
 - **Plan row:** 6, arm32 code generator, frames, register roles
@@ -175,6 +183,9 @@ parts 8 to 14 (Q-5).
   The compile errors list, in the code, exactly what parts 8 to 14 still owe,
   and the build proves none is reached. A reviewer sees about 230 small
   arms in the driver diff; the commit that adds them does nothing else.
+- **Changed since (2026-12-21):** the driver has no "is not written yet"
+  arms left. The remaining "not written for an arm32 host yet" arms are in
+  `src/backend/dev/ExecutableMemory.zig`.
 
 ### D2. Which `CC` roles part 6 answers
 
@@ -202,6 +213,13 @@ parts 8 to 14 (Q-5).
 - **Consequences:** part 6's planning settles every arm32 register role in
   one place; a test checks that no role register is also in the
   allocatable pool.
+- **Changed since (2026-12-21):**
+  - Part 21 changed the frame, so some roles in
+    `src/backend/dev/arm32/Emit.zig` differ.
+  - `INCOMING_STACK_ARG_BASE_OFFSET` is 0, counted from the entry sp, not 8
+    from fp.
+  - New: `ENTRY_SP_SLOT`, the slot at `[fp, #8]` that holds the entry sp.
+  - `ROC_RET_REGS` lists r0 to r3.
 
 ### D3. The frame layout
 
@@ -224,6 +242,12 @@ parts 8 to 14 (Q-5).
 - **Consequences:** a few unused slots in small functions. VFP
   callee-saved registers (d8-d15) are never allocated (D2's pool), so the
   frame saves none.
+- **Changed since (2026-12-21):**
+  - Part 21 realigns every arm32 frame to 16 bytes. The prologue saves the
+    entry sp at `[fp, #8]`, and stack arguments are read through it.
+  - r4 to r10 still have fixed slots below fp.
+  - See `rfcs/part-21-frame-align/frame-align-rfc.md` and
+    `emitPrologueArm32` in `src/backend/dev/FrameBuilder.zig`.
 
 ### D4. What moves from part 7 into part 6
 
@@ -377,3 +401,8 @@ oracle ran on each (results below).
   `git add -N`'d before every check run.
 - **Oracle:** all seven commits passed. `linux-core` on the head passed
   (71 passed, 69 min). Pushed and opened as fork PR 16.
+- **Changed since (2026-12-21):**
+  - Everything under "Owed by parts 8 to 14" is done. The limit is
+    `code_limit` in `src/backend/dev/arm32/mod.zig`, 4 bytes under 32 MiB.
+  - E-21: code over the limit is still refused. Branch islands, which lift
+    the limit, are in progress and not in the PR.

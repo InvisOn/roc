@@ -1,6 +1,8 @@
 # Draft: Generated exit code mixes `exit` and `exit_group`
 
-> **Upstream or ours:** Upstream. Our `dispatch/isa` (fork PR #9 after its next push) uses `exit_group` for the 32-bit ARM glibc stub's `abort` (decided 2026-10-26, after fold step 7's reference check), so the inconsistency now shows on our branch too.
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `src/build/glibc_stub.zig:91-92` and `src/backend/llvm/MonoLlvmCodeGen.zig:1122`. No issue or PR found. On our arm32 branch the arm stub's `abort` uses `exit` (syscall 1) too.
+
+> **Upstream or ours:** Upstream. Our `dispatch/isa` (fork PR #9 after its next push) uses `exit_group` for the 32-bit ARM glibc stub's `abort` (decided 2026-10-26, after fold step 7's reference check), so the inconsistency now shows on our branch too. Corrected 2026-12-21: on the arm32 PR branch the stub's `abort` uses `exit` (`mov r7, #1`).
 
 > **Relevance to our arm32 work:** The 32-bit ARM glibc stub's `abort` is ours. Making the x86_64 and aarch64 cases match it is a change of its own, separate from arm32.
 

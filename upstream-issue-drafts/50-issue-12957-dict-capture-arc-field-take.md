@@ -1,5 +1,7 @@
 # Draft: issue 12957's dict-capture test panics in ARC at `--opt=size`/`speed`
 
+> **Status 2026-12-21:** the panic is fixed by PR 14034 (merged 2026-12-19), and 13722, the same panic, is closed. The test still fails in the Nightly Gate of 2026-12-20 (run 50668546404), now on allocations: "twice 100, deep 100" where 0 is expected. No open issue found for that.
+
 > **Upstream or ours:** Upstream. Upstream `main` at `444f83c5ba` fails both cases with the same panic.
 
 > **Relevance to our arm32 work:** None. LLVM paths only. Found by the phase A test run at our tip `5cf6e24bc6` (2026-12-15).

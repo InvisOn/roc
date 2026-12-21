@@ -1,10 +1,18 @@
 # Part 14: turn arm32 on
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 26 and its restacks 47 and 68 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted (2026-12-05). D1 to D5 decided (2026-12-05).
 - **Scope:** Step
 - **Plan row:** 14, turn arm32 on
-- **Branch:** `arm32/turn-on` (not created yet)
-- **Fork PR:** not yet. It goes on top of part 13's PR 25.
+- **Branch:** `arm32/turn-on`
+- **Fork PR:** 26, on top of part 13's PR 25.
 - **Parent:** `wide-values-rfc.md`
 - **Base:** part 13's head, `a1b932e888`
 
@@ -216,6 +224,8 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   not carry `holds_vector`, and their fast link skips composition; arm32
   has no unit images (`imageKind` is `.none`), and any part that gives
   it some must carry the mark.
+- **Changed since (2026-12-21):** part 18 lowered SIMD and removed this
+  refusal. `UnsupportedSimd` and `vector_procs` no longer exist.
 
 ### D2. How code past A32's ±32 MiB is refused
 
@@ -259,6 +269,12 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   sum counts them. The size check also runs when every procedure is
   kept; only the vector refusal is skipped then, and in a composition
   with no roots.
+- **Changed since (2026-12-21):**
+  - The limit is `code_limit` in `src/backend/dev/arm32/mod.zig`. Jumps and
+    calls are also checked one by one when they are patched.
+  - The CLI, `roc test`, the REPL, glue and compile-time evaluation all
+    report `CodeTooLarge` (`src/cli/main.zig`).
+  - Branch islands, which lift the limit, are in progress and not in the PR.
 
 ### D3. How a `switch` compares a condition wider than a word
 
@@ -335,6 +351,11 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   - It runs under `qemu-arm-static -cpu cortex-a9`, like the cases.
   - It must exit 0 and print exactly the smoke message, then
     `roc_link_smoke returned 42` (the smoke tool's `expected_stdout`).
+- **Changed since (2026-12-21):**
+  - The linked cases are written as expressions only (part 20), so they run
+    on arm32.
+  - `zig build build-arm32-linked` keeps the executables for running on
+    hardware.
 
 ### D5. Whether part 14 is split
 

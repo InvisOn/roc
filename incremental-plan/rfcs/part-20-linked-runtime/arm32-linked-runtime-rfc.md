@@ -1,13 +1,18 @@
 # Make the two module cases of the arm32 linked tests run on arm32
 
-- **Status:** Draft
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 34 and its restacks 54 and 75 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+- **Status:** Done (2026-12-08; see "Outcome")
 - **Scope:** Branch
 - **Plan row:** 20 (folded into part 20: docs and the required lane)
-- **Branch:** part 20's branch (not yet created)
-- **Fork PR:** not yet
+- **Branch:** part 20's branch, `arm32/docs`
+- **Fork PR:** 34
 - **Parent:** none
-- **Base:** part 19's head (`arm32/switch`, not yet committed)
-- **Head:** not yet
+- **Base:** part 19's head (`arm32/switch`, `76fa8b345d`)
+- **Head:** `05951a6a30`
 
 ## Abstract
 

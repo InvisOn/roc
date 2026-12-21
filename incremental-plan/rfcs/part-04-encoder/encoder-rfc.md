@@ -1,5 +1,13 @@
 # Part 4: the A32 encoder and its assembler oracle
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 13 and its restacks 37 and 58 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted (all decisions, 2026-11-21)
 - **Scope:** Branch
 - **Plan row:** 4, A32/VFP encoder and its assembler oracle (was A32/NEON
@@ -206,6 +214,8 @@ file; the third runs the generated tests.
   ranges, so a later Thumb code generator changes those in its own file.
   The shared driver's A32-only calls (`ModImm`, conditional moves) are the
   known cost the follow-up pays.
+- **Changed since (2026-12-21):** there is no Thumb code. A32 is still the
+  only instruction set the arm32 backend emits.
 
 ### D2. Which assembler the oracle uses
 
@@ -280,6 +290,8 @@ file; the third runs the generated tests.
 - **Recommendation:** Alternative 1.
 - **Consequences:** part 4's `Emit` is only an encoder; part 6's planning
   doc lists arm32's answer for each role.
+- **Changed since (2026-12-21):** `CC` arrived with part 6, in
+  `src/backend/dev/arm32/Emit.zig`.
 
 ### D6. What the coverage check counts
 
@@ -324,6 +336,9 @@ file; the third runs the generated tests.
   and `neonLogicQ` come with part 17, and part 6 calls `vmovQ` where the
   reference calls `neonLogicQ(.vorr, ...)`. The NEON emitters share
   `VfpField` with VFP; there is no `NeonField`.
+- **Changed since (2026-12-21):** the rest of the NEON encoder arrived with
+  part 18 (`neonThreeSameQ`, `vtbl`, `vextQ` and others in
+  `src/backend/dev/arm32/Emit.zig`), with its oracle lines.
 
 ### D8. Where the oracle's build step runs in CI
 

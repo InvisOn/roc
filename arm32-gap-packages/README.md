@@ -234,4 +234,6 @@ expected value needed a recheck.
 - `ROC_LIR_DUMP` on the desktop shows the literal rewrites in the run
   program: DE3's multiply by 1.5 has the fast path and the cold general
   multiply; W16's division by 10^18 is a multiply-high.
-- Not yet run on the Pis.
+- Rerun 2026-12-17 at `fb7384cee9`: all 154 pass again, natively and under
+  qemu, dev and interpreter.
+- Not yet run on the Pis (2026-12-21).

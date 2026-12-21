@@ -1,5 +1,16 @@
 # Roc packages on GitHub with tests, for arm32
 
+> **Update 2026-12-21:** the tables below are the survey of 2026-10-20. Newer runs:
+> - 2026-12-16 and 2026-12-17: 22 packages, 249 commands, natively and under qemu.
+> - At `fb7384cee9` no expect fails with a wrong value.
+> - 78 commands differ under qemu, all because the 32-bit address space runs out
+>   (draft 55). They pass with `--jobs=4` in the draft's runs.
+> - roc-toml, roc-time, roc-graph-layout and roc-parser now build and pass.
+> - roc-openapi got much slower to compile and run, from upstream (draft 59).
+> - Not run on the Pis yet.
+> - Reports: `incremental-plan/reviews/packages/packages.md` and
+>   `incremental-plan/reviews/upstream-rebase-2/packages-fb7384cee9.md`.
+
 Surveyed 2026-10-20. Clones (shallow, read only)
 in the session scratchpad `pkgs/`; baseline results there in `pkg-baseline.txt`.
 
@@ -8,8 +19,9 @@ in the session scratchpad `pkgs/`; baseline results there in `pkg-baseline.txt`.
 - `roc test --opt=dev <file>` runs every top-level `expect` with the dev
   backend of the machine the compiler runs on. It has no `--target`.
 - **On arm32 (the direct route):** build `roc` for arm32
-  (`zig build roc -Dtarget=arm-linux-musleabihf -Doptimize=ReleaseSmall`;
-  heavy, up to ~18 GB, run alone), copy it and the packages to the Pi 5 and
+  (`zig build -j2 roc -Dtarget=arm-linux-musleabihf
+  -Dcpu=generic+v7a+vfp3+neon -Doptimize=ReleaseSafe`; heavy, up to ~17 GB,
+  run alone), copy it and the packages to the Pi 5 and
   Pi 3, and run `roc test --opt=dev`. Every `expect` is then compiled by our
   arm32 backend and run on the board. Compare the pass counts with the
   x86_64 baseline below; `--opt=interpreter` on the Pi is a second reference.
@@ -95,8 +107,9 @@ built 2026-10-09; with it roc-time panics the same way and roc-toml passes
 ## Next steps
 
 1. After the current sync chain: build `roc` for arm32 (alone, under the
-   memory limit).
+   memory limit). **Done (see the update at the top).**
 2. Copy it and the 27 passing packages to the Pi 5; run `roc test --opt=dev`
    on each; compare counts with the table. Then the Pi 3.
+   **Done under qemu 2026-12-16; the Pis are still open.**
 3. Any difference from x86_64 is a candidate arm32 bug: reduce it to a
    small `expect`, then an eval or fx case.

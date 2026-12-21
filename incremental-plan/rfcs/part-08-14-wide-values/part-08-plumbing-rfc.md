@@ -1,5 +1,13 @@
 # Part 8: scalar and control-flow plumbing
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 19 and its restacks 41 and 62 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted (2026-11-29)
 - **Scope:** Step
 - **Plan row:** 8, 64-bit and 128-bit values on 32-bit registers
@@ -333,6 +341,11 @@ These are numbered within this step: "part 8's D1" is not the branch RFC's D1.
   An out-of-range program must be reported to the user
   before arm32 is turned on (part 14, N-51). Until then no target can
   select arm32. `inline_call` stays aarch64-only.
+- **Changed since (2026-12-21):**
+  - Arm32 still has no veneers. A jump out of reach is refused when it is
+    patched (`patchJump`), and a call by `checkCallReaches` in
+    `src/backend/dev/LirCodeGen.zig`.
+  - Branch islands, which lift the limit, are in progress and not in the PR.
 
 ## Risks
 

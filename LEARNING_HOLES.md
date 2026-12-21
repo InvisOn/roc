@@ -1,5 +1,12 @@
 # Learning the arm32 dev backend: the reference with holes
 
+> **Outdated as a whole (2026-12-21); candidate for removal.** The handoff is of 2026-10-18; the branch `arm32-holes` is still on the fork.
+> - What goes upstream now is `arm32-ARMv7-A` (upstream draft PR 14096); see
+>   `incremental-plan/README.md`.
+> - The `projects/big/arm32-dev-backend-*.md` files are only on the fork branch
+>   `claude/arm32-dev-backend-reference`.
+> - Of `.git/verify-tools/`, only `git-hooks` is on this PC.
+
 A faster route to the same learning as
 `LEARNING.md` (the full rebuild by hand, kept as it was). Chosen 2026-10-01.
 
@@ -11,7 +18,7 @@ implementation matters less than that.
 
 For a new conversation, on my second PC (two monitors). The order I chose:
 these holes first, to learn the ropes and the workflow; then the clean
-branch (`NICE_BRANCH.md`).
+branch (`NICE_BRANCH.md`, deleted 2026-12-21, last in commit `57daaee73c`).
 
 - **The reference** is `claude/arm32-dev-backend-reference` on the fork
   InvisOn/roc (PR InvisOn/roc#2; it was `32-bit-backend` and PR #1 until

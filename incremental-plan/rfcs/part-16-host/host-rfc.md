@@ -1,13 +1,19 @@
 # Parts 16, 17 and 19: arm32 as a host
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PRs 28, 29 and 31 (parts 16, 17 and 19), and their restacks 49, 50,
+    52, 70, 71 and 73, are superseded by PR 79. The branches, worktrees and
+    hashes below are from the first stack.
 - **Status:** Accepted
 - **Scope:** Branch
 - **Plan row:** 16 the run shim, 17 the host runtime, 19 the switch (renumbered 2026-12-06; this RFC was written as part 16)
-- **Branch:** `arm32/run-shim` (part 16, in progress); parts 17 and 19 not created yet
-- **Fork PR:** not yet
+- **Branches:** `arm32/run-shim` (16), `arm32/host-runtime` (17), `arm32/switch` (19)
+- **Fork PRs:** 28 (16), 29 (17), 31 (19)
 - **Parent:** none
 - **Base:** `arm32/targets` (`50c3114b0d`, fork PR 27)
-- **Head:** none yet
+- **Head:** `7630e36eb7` for part 16, `12ae3ae10c` for part 17, `76fa8b345d` for part 19
 
 ## Abstract
 
@@ -288,6 +294,9 @@ values, so `roc check` evaluates them at compile time.
 - **Recommendation:** Alternative 1.
 - **Consequences:** the eval and REPL test runners skip the wasm backend
   on 32-bit hosts.
+- **Changed since (2026-12-21):** still so: `src/eval/mod.zig` turns the
+  wasm backend off on 32-bit hosts. A bytebox change that would allow it is
+  being tried locally and is not in the PR.
 
 ### D5. How the eval corpus runs on arm32
 
@@ -349,6 +358,8 @@ values, so `roc check` evaluates them at compile time.
   and its test would be skipped on arm32. The libcall test named above
   is Windows-only and does not apply. The stub lands in part 19 with its
   first caller.
+- **Changed since (2026-12-21):** the stub landed with part 19
+  (`src/backend/dev/HostSplice.zig`). arm32 still has no unit images.
 
 ### D7. Hosted calls from the interpreter on arm32
 
@@ -455,6 +466,9 @@ values, so `roc check` evaluates them at compile time.
   - The probe that turned the switch on found part 19 work: a `u64` and
     `usize` mix in `src/cli/run_image_link.zig`, and compile-time
     evaluation paths that do not handle a `CodeTooLarge` error.
+- **Changed since (2026-12-21):** the "nothing runs it end to end yet" note
+  is out of date. The interpreter's hosted calls (part 17) and dev runs
+  (part 19) work on arm32.
 
 ### D9. Loading cached modules on an arm32 host
 
@@ -518,6 +532,14 @@ values, so `roc check` evaluates them at compile time.
 - **Later:** alternative 2 would make dev builds for arm32 targets
   faster (README, "After 20: possible later items"). Alternative 1 does
   not block it.
+- **Changed since (2026-12-21):**
+  - Arm32 objects now have unwind tables. The loader also applies
+    `R_ARM_REL32`, `R_ARM_PREL31` and `R_ARM_NONE`
+    (`vendor/relocatable_loader/elf.zig`).
+  - The open question on unwind registration: the loader registers only
+    Windows `.pdata`, so it does nothing for an arm32 object.
+  - `roc test`, `roc repl` and glue refuse only an LLVM `--opt` on an arm32
+    host. Without `--opt` they use the dev backend.
 
 ### D10. Dev runs on an arm32 host
 
@@ -577,6 +599,8 @@ values, so `roc check` evaluates them at compile time.
     cannot proceed says why.
   - Before that commit, dev runs on an arm32 host are not reached: the
     switch comes after it.
+- **Changed since (2026-12-21):** landed with part 19
+  (`src/backend/dev/RunImage.zig`, `src/machine_code_shim/main.zig`).
 
 ## Found while implementing part 17 (2026-12-06)
 
@@ -684,6 +708,11 @@ hello world runs print "Hello, world!" and `abi_call_shapes.roc` prints
 what it prints on x86_64. Breakage 2 reports a stack overflow, 5 and 6
 print "Hello, world!", and 8 reports "Decimal division by 0!", each as
 on x86_64. The oracle shows no change on x86_64 and aarch64.
+
+- **Changed since (2026-12-21):**
+  - `run-test-arm32-unit` also runs the machine-code shim's tests.
+  - The `arm32-host` worktree is gone. Run the commands from any checkout of
+    the arm32 branch.
 
 ## Recommendation
 

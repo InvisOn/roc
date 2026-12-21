@@ -1,24 +1,33 @@
 # Roc apps that can be tested on arm32
 
-As of 2026-10-20 (reference `9b6c2041d4`).
+As of 2026-12-21 (round 6 at `3d15f7daf5`, not pushed). First written 2026-10-20
+from the reference at `9b6c2041d4`.
 
-Two test platforms build for arm32: `test/int` and `test/fx`. Every app on them is
-cross-built with the dev backend from x86_64 and run under qemu, on the Pi 5 and on
-the Pi 3 by the arm32 checks of every upstream sync. The other test platforms
-(`str`, `fx-open`, and the rest of `test/`) have no arm32 runtime objects, so their
-apps cannot be built for arm32.
+Three test platforms build for arm32: `test/int`, `test/fx` and `test/fx-open`.
+`test/fx` and `test/int` build for arm32musl and arm32linux (glibc). Some
+`test/glue` platforms list arm32 too, for the glue tests. `test/str` and the
+other platforms in `test/` do not.
+
+Newest full run: 2026-12-21 at `552b472acc`, under qemu and on a Pi 3 and a Pi 5.
+All fx specs passed (154 of 154, musl and glibc), as did the int app and the 15
+extra cases per target. Results: `incremental-plan/reviews/rebased6-tests/`.
 
 ## How to run them
 
 ```sh
-# every fx app, qemu (arm32musl)
-zig build run-test-cli -- --suite platforms --filter test/fx/ --cross-target=arm32musl \
-    --cross-opt=dev --cross-run --cross-runner=qemu-arm-static
-# the same on a Pi over ssh
-ROC_CROSS_SSH_HOST=<user>@<aarch64-device> zig build run-test-cli -- --suite platforms --filter test/fx/ \
-    --cross-target=arm32musl --cross-opt=dev --cross-run --cross-runner=ci/ssh_cross_runner.sh --threads 3
-# one app: add its name to --filter, e.g. --filter test/fx/hello_world.roc
+# build every fx app for arm32, without running them
+zig build run-test-cli -- --suite platforms --filter test/fx/ --cross-target=arm32musl
+# small programs the arm32 backend compiles, under qemu
+zig build run-check-arm32-linked
+# the arm32 unit tests, under qemu
+zig build run-test-arm32-unit
 ```
+
+- arm32 builds use the dev backend when `--opt` is left out (round 6). Before
+  that, add `--cross-opt=dev`.
+- The runner no longer has `--cross-run`, and `ci/ssh_cross_runner.sh` is gone.
+- The fx apps are run by `incremental-plan/reviews/rebased6-tests/bundle.sh`
+  (qemu) and `run-pi.sh` next to it (on a Pi).
 
 ## int platform (`test/int`)
 
@@ -26,12 +35,12 @@ ROC_CROSS_SSH_HOST=<user>@<aarch64-device> zig build run-test-cli -- --suite pla
 |---|---|---|
 | `test/int/app.roc` | arm32musl, arm32linux (glibc) | Integer operations across widths; its stdout must equal the x64musl build's (54 lines, heap addresses masked) |
 
-## fx platform (`test/fx`): 132 apps, arm32musl
+## fx platform (`test/fx`): 153 apps, arm32musl and arm32linux
 
 Effectful apps (stdout, stderr, stdin) with expected output, from `io_spec_tests`
 in `src/cli/test/fx_test_specs.zig` (descriptions are its own, shortened).
 `stdin_while_uaf.roc` runs twice (a short and a 24-character input), so the
-runner reports 133 tests.
+runner reports 154 tests. The last 23 rows were added 2026-12-21.
 
 | App | What it checks |
 |---|---|
@@ -58,8 +67,6 @@ runner reports 133 tests.
 | `test/fx/runtime_conversion_wrap_widths.roc` | Wrapping conversions sign-extend a negative source and reduce modulo the destination range |
 | `test/fx/runtime_conversion_try_widths.roc` | Fallible conversions return an error when the value does not fit the destination |
 | `test/fx/runtime_conversion_trunc_widths.roc` | Float-to-integer conversions discard the fractional part toward zero |
-| `test/fx/runtime_float_arith_widths.roc` | Float arithmetic at both widths and signed and float comparisons on runtime values |
-| `test/fx/runtime_tail_call_arg_blocks.roc` | Tail calls between functions with argument blocks of different sizes run in constant stack |
 | `test/fx/runtime_conversion_to_str_widths.roc` | Every number type renders as text the same way on every backend |
 | `test/fx/runtime_i128_div_rem_mod.roc` | Runtime 128-bit division, remainder and modulo agree across backends and keep the operands' full width |
 | `test/fx/runtime_i128_to_float.roc` | Runtime 128-bit integer to float conversions agree across backends and keep the operand's full width |
@@ -167,6 +174,32 @@ runner reports 133 tests.
 | `test/fx/hosted_list_str_ownership.roc` | Regression test for : a hosted function owns a List(Str) argument whose elements the caller still holds, so the caller's retain must cover the element strings the host's release drops |
 | `test/fx/tailcc_stack_args.roc` | Regression test for : an AArch64 spill reload right after a call that passes arguments on the stack reads the right slot |
 | `test/fx/tailcc_stack_args_tail_group.roc` | Regression test for : calls into a tail group whose members take more arguments than fit in AArch64 registers keep the caller's values intact |
+| `test/fx/callable_iterator_result_host_round_trip.roc` | Functions and iterator items whose types hold produced iterators cross boxes, containers, generics, adapters and the host, then run |
+| `test/fx/control_flow_iterator_join_host_round_trip.roc` | Control-flow joins and early returns of a host-held public iterator, bare or inside a nominal, with a produced one iterate both sides |
+| `test/fx/record_literal_iterator_field_host_round_trip.roc` | Record literals with unpinned field kinds keep their iterator fields through a hosted Box(a) round trip |
+| `test/fx/issue_12953_host_held_state.roc` | A boxed app state whose fields hold functions survives a host round trip |
+| `test/fx/host_constant_boxed_iter_stream.roc` | Constant boxed iterators and streams survive storage and host round trips |
+| `test/fx/host_release_boxed_iter_stream.roc` | Host release destroys boxed iterator and stream captures exactly once |
+| `test/fx/host_boxed_iter_stream_boundary.roc` | Boxed iterators and streams retain captured state across a shared host round trip |
+| `test/fx/boxy_boxable_field_take.roc` | Generic functions move fields and tag payloads out of slots that are recursion boxes, releasing the boxes |
+| `test/fx/string_pattern_captures.roc` | String patterns with captures, from small and heap sources |
+| `test/fx/stack_alignment.roc` | A Dec record result comes back through a hidden result pointer at every call depth; only on arm32 does the host check that its slot is 16-aligned |
+| `test/fx/host_interop_generic_padding.roc` | Generic nominal records with unnamed padding match the host C struct layout |
+| `test/fx/boxy_procedure_aliases.roc` | Exact procedure aliases forward across modules while computed callables retain their evaluated values |
+| `test/fx/reexported_closure_constant/app.roc` | Regression test: constants re-exporting another module's constants whose stored function values hold lambdas written in those constants' bodies (bare, in a record field, in a tag payload, or a callable-binding method reached through a where-clause dictionary), read by compile-time evaluation through the defining module's object, in a module and in the app |
+| `test/fx/leak_list_str_keep_in_place.roc` | Leak coverage for List.keep_if, keep_oks, and keep_errs compacting a unique List(Str) in place |
+| `test/fx/issue_12438_input_list_overfree.roc` | Regression test: a list passed through cursor records into helper calls is not decremented more often than it is owned |
+| `test/fx/issue_12945_field_names_iter_leak.roc` | Regression test: iterating a derived record parser's field names releases or reuses each step's erased callable |
+| `test/fx/issue_13217_cbor_value_drop.roc` | Regression test: extracting a recursive value from a generic intermediate result releases its stored box |
+| `test/fx/issue_12692_handle_shape.roc` | Regression test: a record argument returned to its caller on a switched result outcome keeps the field its callee passed to a hosted call |
+| `test/fx/where_method_try_question_hosted_wrapper.roc` | a where-method served by a Roc method that rebuilds a hosted error has its Try error row composed into a wider one with `?` |
+| `test/fx/issue_12746_single_field_handle.roc` | Regression test: an argument returned to its caller on a switched result outcome keeps the handle its callee reads through an ownership-complete projection and passes to a hosted call |
+| `test/fx/issue_12746_connection_handle.roc` | Regression test: a record of a handle and scalar settings returned to its caller on a switched result outcome keeps the handle its callee passes to a hosted call alongside a method call on a sibling field |
+| `test/fx/issue_12706_shared_case_arm.roc` | Regression test: a case-of-case arm shared through a join keeps the arms of the code after a match whose result reaches that code along several paths |
+| `test/fx/issue_12707_try_split_first_map_err_not_found.roc` | Regression test: an unannotated function whose `?` on Str.split_first and whose map_err both produce NotFound builds and runs |
+
+Removed from the list 2026-12-21, no longer in the repo:
+`runtime_float_arith_widths.roc` and `runtime_tail_call_arg_blocks.roc`.
 
 ### fx apps not in the arm32 run
 
@@ -184,8 +217,11 @@ on arm32 too, but nothing runs them there today.
 | `test/fx/take_binding_alias_owned_variant.roc` | Regression test: a taken field passed to an owned variant is released exactly once |
 | `test/fx/inline_list_slow_arms.roc` | Inline list fast paths and their builtin slow arms leave the same bytes |
 
+Also outside the arm32 run since 2026-10-20: `issue_13026_shared_prefix`,
+`join_param_release`, `record_field_release` and `unwind_through_roc`.
+
 ## Not apps, but also run on arm32
 
-- The eval corpus (`src/eval/test/eval_tests.zig`, 2,625 cases): small expressions run by the
-  interpreter and the arm32 dev backend under qemu (`-s 64M`).
-- The host-effects corpus (106 cases), also under qemu.
+- The eval corpus (`src/eval/test/eval_tests.zig`, 2,899 cases: 2,796 pass and 103 are skipped on arm32): small expressions run by the
+  interpreter and the arm32 dev backend under qemu (`-s 64M`) and on both Pis.
+- The host-effects corpus (106 cases on 2026-10-20), also under qemu.

@@ -1,5 +1,11 @@
 # Incremental Plan: handoff
 
+> **2026-12-21: for the current state and next steps, read
+> [STATE.md](STATE.md).** "Where things stand", "Next: part 19" and the
+> October sections are records. Still in use here: the machine setup, the
+> relative oracle, the reminders under "Open decisions", and "Rules for the
+> PRs".
+
 Written 2026-10-24, for picking the plan up on another machine. The plan
 itself is in `README.md`. The review findings for each fork PR are in
 `pr-review.md`. This page says where things stand, what to do next, and how
@@ -139,6 +145,9 @@ The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 
 ## Where things stand (2026-12-08)
 
+(2026-12-21: a record. All parts are now one branch, `arm32-ARMv7-A`, fork
+PR #79 and upstream draft PR 14096. It supersedes stack 32.)
+
 Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
 merged 2026-12-04 as `698526b43b`). Parts 4 to 20, and one fix PR between 19 and 20, are a stack of fork PRs,
 stack 32 (https://github.com/InvisOn/roc/stack/32; stack 18 until
@@ -170,7 +179,8 @@ integration branch `arm32-dev-backend`, cut from upstream `main` at
 | fix | [#33](https://github.com/InvisOn/roc/pull/33) | `lir/known-tag-jump-scratch` | `fbc4b44fde` |
 | 20 | [#34](https://github.com/InvisOn/roc/pull/34) | `arm32/docs` | `05951a6a30` |
 
-Fork PRs off the plan, still open: #10 (`fix/runtime-page-size`), #7
+Fork PRs off the plan, still open (also on 2026-12-21): #10
+(`fix/runtime-page-size`; upstream has since made the same fix), #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
 #2 (the reference, `claude/arm32-dev-backend-reference`).
 
@@ -178,6 +188,9 @@ Each part's RFC is in `rfcs/`; the README's sequence table links them, and
 its Progress section records what each part's checks found.
 
 ## Next: part 19
+
+(2026-12-21: done, and so are part 20, the review and the first test runs on
+both Pis.)
 
 Part 18 is fork PR 30 (`arm32/simd`, eight commits on `12ae3ae10c`):
 the N-112 fix (vector locals saved before a crash or failed-expect
@@ -209,6 +222,10 @@ per check run; check `df` before long runs and clear
 
 ## Open decisions
 
+- **2026-12-21, partly done:** the reminder below. rocboy, a Game Boy
+  emulator in Roc, ran on both Pis with the arm32 backend
+  (`reviews/rocboy-pi-results/`). 22 community packages ran natively and
+  under qemu (`reviews/packages/packages.md`), not on the Pis.
 - **Reminder: add a plan step that tests the finished work on a real Roc
   project on arm32** (asked for 2026-10-26). Today's checks use the eval
   corpus, snapshots and the oracle; none builds and runs an actual Roc
@@ -239,9 +256,13 @@ per check run; check `df` before long runs and clear
   aarch64 device's default kernel (upstream issue draft 42). Fold step
   7's aarch64 runs used it. Not part of any plan part. Decided
   2026-10-27: a fork PR, and nothing filed upstream.
+  - 2026-12-21: upstream made the same fix itself (`fdb8322208`,
+    2026-12-05). PR #10 is still open and can be closed.
 - **The ARM devices keep `~/step7`** (the runners, logs and queue scripts
   from fold step 7) until #9 merges (decided 2026-10-27). Run nothing on
   the devices without the owner's say-so.
+  - 2026-12-21: #9 was closed and its work merged upstream as PR 12983, so
+    `~/step7` is no longer needed for it. Removing it needs the owner's OK.
 - **Reminder: after Cortex-A, do Cortex-M** (asked for 2026-10-26). The
   arm32 work targets Cortex-A: `armv7-a`, A32 instructions, NEON and
   VFPv3, Linux user space (`arm-linux-musleabihf`, the 32-bit ARM device
@@ -252,8 +273,8 @@ per check run; check `df` before long runs and clear
   syscalls), and kilobytes to a few megabytes of memory. Plan it as its
   own track once the Cortex-A parts are merged, together with Thumb (T32)
   itself, which is not in the current plan (decided 2026-10-27, see the
-  README and `thumb-plan-review.md`). ARMv6-M's smaller Thumb subset is
-  extra work on top.
+  README and `thumb-plan-review.md`). ARMv6-M was "extra work on top" here
+  until 2026-12-21; it is now its own goal (next reminder).
   - 2026-11-14: the owner narrowed it to **Thumb-2 on ARMv7-M**
     (Cortex-M3, M4, M7), to start when the arm32 parts are done. Not
     now: it would change the current plan too much. Questions its
@@ -274,6 +295,39 @@ per check run; check `df` before long runs and clear
     - What it reuses: ELF32 (with `$t` mapping symbols, Thumb bit 0 and
       the Thumb relocations), AAPCS (base variant); the encoder and code
       generator are new. See also `thumb-plan-review.md` finding 5.
+- **Reminder: ARMv6-M is a goal of its own** (owner, 2026-12-21).
+  ARMv6-M is Cortex-M0, M0+ and M1.
+  - Reason, in the owner's words: "it will basically enable roc to run on
+    every arm chip".
+  - What holds: its instructions run on every Cortex-M. They also run in
+    Thumb state on ARMv7-A, ARMv7-R and 32-bit-capable ARMv8-A cores, if
+    the platform holds the few system instructions.
+  - What does not: 64-bit-only cores cannot run it. ARMv6 and older cores
+    lack some of its instructions. One linked program cannot run
+    everywhere; the Roc object file can be shared.
+  - Full list, "What ARMv6-M code runs on":
+    [cortex-m-testing-platforms.md](cortex-m-testing-platforms.md).
+  - Relation to the 2026-11-14 entry above: that entry stays as history
+    and its questions still need answers. ARMv6-M code also runs on
+    ARMv7-M. Thumb-2 on ARMv7-M is a separate goal: it can use
+    instructions ARMv6-M lacks, such as divide, `CBZ` and `IT`.
+  - Order (owner, 2026-12-21): ARMv6-M comes before Thumb-2 on ARMv7-M,
+    because the same code runs on both.
+  - Separate and still standing: no support for ARMv6 Linux boards (Pi 1,
+    Zero), decided 2026-12-13.
+  - To answer in its planning doc: refcounts without atomic instructions
+    (ARMv6-M has none).
+  - Testing platforms for ARMv6-M (details, prices and sources in the
+    file above):
+    - Every run: `qemu-system-arm -M microbit` (Cortex-M0) with
+      semihosting, qemu 11.2.0 or later. Older versions run `CBZ` and
+      `IT` silently.
+    - Every build: a disassembly scan for instructions outside ARMv6-M.
+    - First board: Raspberry Pi Pico (Cortex-M0+) with a Debug Probe.
+    - Second board: Raspberry Pi Pico 2 (Cortex-M33), with the same Roc
+      object file, to show the reach.
+    - Not for subset checks: Renode and rp2040js accept or skip
+      instructions that ARMv6-M does not have.
 - **Reminder: replace the Python scripts with Roc scripts once Roc 0.1.0
   is released** (asked for 2026-11-30). The scripts tracked here are in
   `tools/` (such as `relative_oracle.py` and `plan_table.py`) and `rfcs/`
@@ -282,10 +336,13 @@ per check run; check `df` before long runs and clear
   version gives the same output before removing the Python one. Decide
   then whether to port one-off scripts from finished steps or leave them
   as records.
+  - 2026-12-21: due. Roc 0.1.0 was released on 2026-11-30. Not started.
 - **The proposal to the maintainers (part 0) is not recorded as sent.** The
   README says nothing else starts until they answer, but #9 is nearly
   ready (found by the Thumb review, 2026-10-27). Decide whether to send
   part 0 before #9 goes upstream.
+  - 2026-12-21: overtaken. Parts 1 to 3 merged upstream without it.
+    `message-to-richard.md` proposes the rest, and is not recorded as sent.
 - **Which A2 commits make up word size (1 of 3).** Decided 2026-10-25:
   option 1, done in fold step 6 (see above and its write-up; `word_size`
   below became upstream's `target_ptr_size`, and the structural equality
@@ -319,7 +376,8 @@ per check run; check `df` before long runs and clear
   line 504 is left. The "Make ... word-relative" commits fit part 1. The
   "Classify ..." commits name widths, and may fit part 3 better. The size
   estimate for part 1 (about 2,150 lines) assumes all of A2 is in it.
-- **#9 review findings** (optional). `FrameBuilder` and `CallingConvention`
+- **#9 review findings** (optional; #9 is closed, so this is a record).
+  `FrameBuilder` and `CallingConvention`
   still branch two-way on cached `is_x86_64` and `is_aarch64`, so a new ISA
   is not caught there. `aarch64_be` maps silently to `aarch64`. `comptime`
   is used on 197 sites and missing on 23.
@@ -370,7 +428,8 @@ so the machine stays usable.
 ## Rules for the PRs
 
 - PRs go only to InvisOn/roc `main`, never upstream. You file upstream
-  yourself.
+  yourself. (2026-12-21: the one exception is the arm32 draft, upstream PR
+  14096. It was opened by mistake and the owner keeps it up.)
 - Sign every commit with `-S`. No Co-Authored-By or Claude-Session lines,
   and no session links in PR descriptions.
 - No upstream references (`#NNNN`, roc-lang links) in commits, in files on

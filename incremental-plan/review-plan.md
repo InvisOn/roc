@@ -1,7 +1,14 @@
 # Review plan: the arm32 fork stack, commit by commit and by ultrareview
 
+- **Status, 2026-12-21:** sections 3 and 5.2 steps 1 to 3 and 6 are done:
+  the per-commit reviews, their fixes and three restacks, the rebase onto
+  upstream and the collapse (now `arm32-ARMv7-A`, fork PR #79). Reports:
+  `reviews/triage.md` and `reviews/restack-*.md`. Current state:
+  [STATE.md](STATE.md).
+  - The ultrareviews (section 4) have not been run. They are optional. Their
+    groups, bases and heads are of the old stack 32: measure again on PR #79
+    before using them.
 - **Written:** 2026-12-09. Revised the same day after a critical review.
-  Nothing in it has run yet.
 - **Scope:** fork stack 32, parts 4 to 22 and fix PR 33: 20 fork PRs,
   89 commits.
 - **Two reviews:**

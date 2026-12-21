@@ -1,5 +1,14 @@
 # Parts 9 and 10: word and 64-bit values
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PRs 20 and 21, and their restacks 42, 43, 63 and 64, are superseded
+    by PR 79. The branches, worktrees and hashes below are from the first
+    stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted (2026-11-29, all decisions, with N-94 to N-118)
 - **Scope:** Step
 - **Plan rows:** 9 and 10, 64-bit and 128-bit values on 32-bit registers
@@ -402,6 +411,11 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
     that F32 is rounded once.
   - The float-to-integer paths read so far need no more `__aeabi_*`
     functions (N-96). If the rest do, the owner decides again.
+- **Changed since (2026-12-21):**
+  - Code run inside the compiler finds the `__aeabi_*` functions through
+    `arm_eabi_routines` in `src/builtins/native_runtime_libcalls.zig`.
+  - The machine-code shim uses its own compiler-rt
+    (`src/machine_code_shim/compiler_rt.zig`).
 
 ### D5. How 64-bit results and arguments stay in memory
 
@@ -483,6 +497,9 @@ These are numbered within this step: "part 9's D1" is not the branch RFC's D1.
   with their own host (D4).
 - **If it happens:** ask the owner to choose again. Do not add a
   fallback.
+- **Answered (2026-12-21):** it did not happen. The `int` and `fx` programs
+  link for arm32, and the arm32 Boxy runtime object carries its own
+  compiler-rt.
 
 ### R3. A 64-bit operation runs out of registers
 

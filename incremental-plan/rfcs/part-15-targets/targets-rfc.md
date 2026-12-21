@@ -1,13 +1,21 @@
 # Part 15: arm32 targets, platforms and CI
 
-- **Status:** Draft
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 27 and its restacks 48 and 69 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
+- **Status:** Done (2026-12-06; see "Outcome")
 - **Scope:** Branch
 - **Plan row:** 15 Targets, platforms and CI
-- **Branch:** `arm32/targets` (not cut yet)
-- **Fork PR:** not yet
+- **Branch:** `arm32/targets`
+- **Fork PR:** 27
 - **Parent:** none
 - **Base:** part 14's branch, `arm32/turn-on`
-- **Head:** not cut yet. Facts below are from `arm32/turn-on` at
+- **Head:** `50c3114b0d`. Facts below are from `arm32/turn-on` at
   `0ab74621a2` and the reference diff `73df27a5bb..e0fa273ebf`.
 
 ## Abstract
@@ -222,6 +230,11 @@ commit shows each once it adds them.
   20 committed x64 and arm64 files stay as they are; replacing them is a
   separate proposal. The same tool builds glibc's start files for
   arm32linux.
+- **Changed since (2026-12-21):**
+  - Glibc's `crti.o` and `crtn.o` are committed in
+    `test/int/platform/targets/arm32linux/`, and the build copies them to
+    `fx` and `fx-open` (`int_start_files` in `build.zig`).
+  - `Scrt1.o` and the musl files still come from the pinned Zig.
 
 ### D3. Which test platforms get arm32 entries
 
@@ -236,6 +249,8 @@ commit shows each once it adds them.
 - **Recommendation:** Alternative 1.
 - **Consequences:** `str`, `fx-open` and the allocation platforms get
   arm32 entries when a lane needs them.
+- **Changed since (2026-12-21):** `int`, `fx` and `fx-open` list `arm32musl`
+  and `arm32linux`.
 
 ### D4. What the glibc target's files are named
 
@@ -275,6 +290,13 @@ commit shows each once it adds them.
 - **Consequences:** the lane is marked optional. Its known-failure list
   is empty in part 15: SIMD programs are refused at compile time, and
   no case in the lane uses SIMD.
+- **Changed since (2026-12-21):**
+  - The lanes are required since part 20, and run nightly
+    (`.github/workflows/ci_cross_compile.yml`).
+  - The lane also runs the unit tests, the glue runtime tests, the SIMD
+    corpus and some `fx` and default-platform programs. The eval corpus is
+    its own job, `arm32-eval-corpus`.
+  - Running the arm32 checks on every PR is in progress and not in the PR.
 
 ### D6. Which optimization levels the lane builds
 
@@ -297,6 +319,10 @@ commit shows each once it adds them.
   arm64 lanes do not change. Making cross cases follow the runner's
   existing backend selection instead was rejected: its default
   (interpreter and dev) would also switch those lanes off LLVM.
+- **Changed since (2026-12-21):**
+  - `roc build` for arm32 without `--opt` now uses `dev`
+    (`src/cli/main.zig`). This is in round 6, which is not pushed yet.
+  - `--opt=size` and `--opt=speed` are still refused for arm32.
 
 ### D7. The ABI shape tests and the Zig arm nested-struct bug
 
@@ -323,6 +349,11 @@ commit shows each once it adds them.
 - **Consequences:** no workaround enters the code base. The bug is
   already reported to Zig (Zig issue 37018); the C file can become Zig
   once a fixed Zig is pinned.
+- **Changed since (2026-12-21):**
+  - The Zig bug is still open (Zig issue 37018).
+    `test/fx/platform/host_greeting.c` is the C function.
+  - The Zig glue now refuses the affected functions with a compile error.
+    This is in round 6, which is not pushed yet.
 
 ## Risks
 
@@ -418,3 +449,11 @@ Found while implementing:
   `fx` cases under qemu in CI needs a runner option to run cross builds.
   The interpreter link fix ran only on Linux here; the PR's CI covers macOS
   and Windows.
+- **Changed since (2026-12-21):**
+  - The default platform now supports arm32 (`LinuxArch` in
+    `src/default_platform/linux_runtime.zig`). A program without a platform
+    header builds and runs there.
+  - The `arm32linux` entry now links `crti.o` and `crtn.o` too (see D2).
+  - The arm32 lane now runs two `fx` programs under qemu,
+    `stack_alignment.roc` and `hosted_effect_opaque_with_data.roc`. It does
+    not run the ABI shape test.

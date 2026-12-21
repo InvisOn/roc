@@ -1,8 +1,10 @@
 # Draft: the LLVM backend segfaults when a string pattern capture outlives its heap source
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): nothing on `main` fixes it. Someone else's draft PR 14038 (open since 2026-12-19) fixes this kind of bug. Check this draft's program against it before filing.
+
 > **Upstream or ours:** Upstream compiler bug, in the LLVM backend (`--opt=size` and `--opt=speed`). It reproduces on upstream `main` `b165e7051f` with the small program below, with no arm32 code involved.
 
-> **Relevance to our arm32 work:** our fx spec `test/fx/string_pattern_captures.roc` (added in our commit `5d0d67be95`, extended in `999c5e1363`) contains this pattern, so it fails the `[speed]` run of the platforms suite. Without its "capture outlives its source" case the spec passes on all four backends on upstream `main` (2 of 2 runs). How to land the spec is the owner's decision (N2 in `reviews/testing-tip/phase-a.md`).
+> **Relevance to our arm32 work:** our fx spec `test/fx/string_pattern_captures.roc` (added in our commit `5d0d67be95`, extended in `999c5e1363`) contains this pattern, so it fails the `[speed]` run of the platforms suite. Without its "capture outlives its source" case the spec passes on all four backends on upstream `main` (2 of 2 runs). How to land the spec is the owner's decision (N2 in `reviews/testing-tip/phase-a.md`). Since then the case moved out of the fx spec into the arm32 linked tests (`b37495cd21`).
 
 Not filed. For roc-lang/roc.
 

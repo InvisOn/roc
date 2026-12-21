@@ -1,5 +1,7 @@
 # Draft: The glibc stub writes `ret` for architectures that have no `ret` instruction
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `src/build/glibc_stub.zig:24`, `93` and `100`. Fixed for `.arm` on our arm32 branch. PR 12513 stayed closed, and no newer PR was found.
+
 > **Upstream or ours:** Upstream. Nothing upstream reaches it today, because the affected architectures don't use the stub. Our arm32 work would have reached it for `.arm`.
 
 > **Relevance to our arm32 work:** `arm32linux` uses the glibc stub, and `ret` is not a 32-bit ARM instruction. Our reference branch gives arm its own stub body.

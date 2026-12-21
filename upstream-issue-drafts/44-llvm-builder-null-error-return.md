@@ -1,5 +1,7 @@
 # Draft: The LLVM backend returns an error when its builder is missing, instead of asserting
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): now 119 `builder` lines, 114 `wip` lines and 102 calls to `builderAndWip` (line 14537). No issue or PR found.
+
 > **Upstream or ours:** Upstream. Found by the automated review of fork PR 23 (2026-12-02), which flagged one new copy of the pattern. PR 23 did not create the problem: it only swapped one copy for another.
 
 > **Relevance to our arm32 work:** None. arm32 does not use the LLVM backend. Worth knowing so that our PRs do not copy the pattern.

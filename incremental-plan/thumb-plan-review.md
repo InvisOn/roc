@@ -1,5 +1,9 @@
 # Review: Thumb (T32) in the Incremental Plan
 
+> **A record.** Its recommendation was taken on 2026-10-27: the plan is A32
+> only. `README.md` line numbers are those of the commit named below. The
+> `rfcs/part-01-dispatch-isa/` files it names are at commit `e98aa36c7a`.
+
 Written 2026-10-27. A skeptical second opinion on option A2 (Thumb as parts
 10 and 11, after the A32 parts), as of notes commit `3b497a0791`. Checked
 against the reference snapshot `e0fa273ebf` and upstream `26436de489`.

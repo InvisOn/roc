@@ -1,5 +1,7 @@
 # Draft: An `abs64` relocation writes 4 bytes when the compiler runs on a 32-bit machine
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `src/backend/dev/Relocation.zig:264`. No issue or PR found. The arm32 branch has the same code (line 369); fork PR 3, the fix, is closed.
+
 > **Upstream or ours:** Upstream's code. It only matters when the compiler itself runs on a 32-bit machine. So far only our arm32 work does that.
 
 > **Relevance to our arm32 work:** It matters for a compiler running on arm32. Our reference branch does not change it.

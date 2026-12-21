@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Relative 64-bit oracle (part 5 of the arm32 verification plan).
+"""Relative 64-bit oracle: x86_64 and aarch64 output must match upstream's.
 
 After merging upstream `main` into the arm32 branch,
 the committed 64-bit golden hashes describe the old base,

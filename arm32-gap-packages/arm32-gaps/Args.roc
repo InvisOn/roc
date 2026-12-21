@@ -7,7 +7,7 @@
 ##
 ## Placements named below are what the arm32 dev backend's code gives
 ## (r0-r3 in order, one word per 4 bytes; a multi-word value that does not
-## fit in the registers left goes by pointer; a result over four words goes
+## fit in the registers left goes by pointer; a result over two words goes
 ## through a hidden result pointer in r0).
 
 Args :: [].{
@@ -54,7 +54,7 @@ Args :: [].{
 	f32_between : U8, F32, F64, F32 -> Str
 	f32_between = |a, b, c, d| "${a.to_str()} ${b.to_str()} ${c.to_str()} ${d.to_str()}"
 
-	## A four-word result, returned in r0-r3.
+	## A four-word result, through the hidden result pointer in r0.
 	four_ret : U32, U32 -> { a : U32, b : U32, c : U32, d : U32 }
 	four_ret = |x, y| { a: x, b: y, c: x + y, d: y - x }
 
@@ -119,7 +119,7 @@ expect Args.f32_between(9, 2.5, -7.75, 0.25) == "9 2.5 -7.75 0.25"
 
 # ---- Results
 
-# R1 a four-word record returned in r0-r3
+# R1 a four-word record through a hidden result pointer
 expect {
 	r = Args.four_ret(10, 32)
 	r.a == 10 and r.b == 32 and r.c == 42 and r.d == 22

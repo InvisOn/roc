@@ -1,5 +1,7 @@
 # Draft: Twenty eval unit tests and 17 wasm backend unit tests assume a 64-bit host
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): the tests have no host gate, and `src/eval/mod.zig:18` still says wasm is available everywhere. Our arm32 branch gates wasm and skips tests on 32-bit hosts. No issue found.
+
 > **Upstream or ours:** Upstream. The tests are upstream code.
 
 > **Relevance to our arm32 work:** None directly. The tests fail only when the eval unit tests are built to run on a 32-bit host, which nothing does today, CI included. The arm32 dev backend is not involved: the failures are in each test's wasm step or in its hard-coded 64-bit layouts. Found while classifying the arm32 eval unit test failures (2026-12-12); the owner chose to note these rather than change upstream's tests in our stack. The 17 wasm backend tests in section 3 were found on 2026-12-15, once the backend unit tests ran on arm32. Our stack skips them on 32-bit hosts.

@@ -2,7 +2,8 @@
 
 The Roc compiler's pipeline today, and with
 the arm32 dev backend added. Written 2026-10-02 from `design.md`, the source
-layout and `src/backend/dev/arm32/DESIGN.md`.
+layout and `src/backend/dev/arm32/DESIGN.md` (now only on the reference branch;
+the PR branch documents arm32 in `design.md`).
 
 ## Today (upstream, without our changes)
 
@@ -59,7 +60,7 @@ flowchart TD
     abi["CallingConvention, layout/abi<br/>adds arm32: AAPCS, hard float"]:::changed -->|where arguments go| driver
     driver -->|x86_64| x86["x86_64<br/>CodeGen, Emit, Registers"]
     driver -->|aarch64| a64["aarch64<br/>CodeGen, Emit, Registers"]
-    driver -->|arm32, open: how much 64-bit-on-32-bit<br/>lowering stays in the driver| a32["arm32<br/>CodeGen, Emit (A32, VFP, NEON), Registers"]:::new
+    driver -->|arm32: 64-bit-on-32-bit<br/>lowering stays in the driver| a32["arm32<br/>CodeGen, Emit (A32, VFP, NEON), Registers"]:::new
     x86 -->|code and relocations| ow["ObjectWriter<br/>adds ELF32 with REL relocations"]:::changed
     a64 -->|code and relocations| ow
     a32 -->|code and relocations| ow

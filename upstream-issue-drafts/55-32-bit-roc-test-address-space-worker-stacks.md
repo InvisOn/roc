@@ -1,5 +1,7 @@
 # Draft: a 32-bit `roc test` runs out of address space with 12 or more CPUs
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): the same 64 MiB budget and the same two pools. The same on our arm32 branch. No issue or PR found.
+
 > **Upstream or ours:** Upstream code: the stack budget (`src/base/stack_budget.zig`), the per-thread evaluation stack (`src/base/eval_stack.zig`) and the two worker pools (`src/compile/coordinator.zig`, `src/eval/inspected.zig`). The sizing is the same on upstream `main` `b165e7051f`. Our only part is the arm32 stack switch, which makes arm32 map evaluation stacks at all.
 
 > **Relevance to our arm32 work:** an arm32 `roc` on a host with about 12 or more CPUs fails `roc test --opt=dev` before running any test. Under qemu on a 16-CPU machine, 70 of 240 package test commands failed this way. The Pis have 4 cores and should not hit it. Our qemu package runs use `--jobs=4` until this is settled.

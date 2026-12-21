@@ -1,5 +1,7 @@
 # Draft: Zig passes a 4-aligned extern struct with a field wider than 4 bytes as 8-aligned on arm32
 
+> **Status 2026-12-21:** already reported: this is the same bug as Zig issue 37018 (Codeberg, open), which we filed 2026-09-30 with a nested struct. Zig `master` still has the code (from reading). Don't file a second issue; the array and union shapes here could be added there.
+
 > **Upstream or ours:** Zig toolchain bug, in the arm C ABI classifier (`src/codegen/arm/abi.zig`). Not Roc code. Reproduces with Zig 0.17.1 alone, no Roc involved.
 
 > **Relevance to our arm32 work:** the fx test host's `PaddedSpacedArgs` (`test/fx/platform/host.zig`) was `extern struct { first: u32, _pad: [2]u32, second: u32 }`. Zig read it from r2 instead of r1, so `test/fx/host_interop_generic_padding.roc` printed `1296236545` instead of `3344` for arm32musl. Our fix writes the padding as two `u32` fields (`reviews/armv7-a/fix-a.patch`).
@@ -9,7 +11,7 @@ Not filed. For Zig (codeberg.org/ziglang/zig).
 | | |
 |---|---|
 | Still an issue? | Yes in Zig 0.17.1 (run 2026-12-15). Zig `master` at `b9bd1ca0be` (2026-12-14) has the same classifier code; not run there. |
-| Already upstream? | No match found. See "Tracker search" below. |
+| Already upstream? | Yes: Codeberg issue 37018, open, filed by us 2026-09-30. The search below missed it. |
 | Fixed on our stack? | Avoided in the test host by using scalar padding fields. The Zig bug stays. |
 | Before filing | Build the repro with a current Zig `master` build. |
 

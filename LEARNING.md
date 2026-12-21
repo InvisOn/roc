@@ -1,5 +1,12 @@
 # Rebuilding the arm32 dev backend by hand
 
+> **Outdated as a whole (2026-12-21); candidate for removal.** Its handoff is of 2026-10-01, when nothing of the rebuild existed.
+> - What goes upstream now is `arm32-ARMv7-A` (upstream draft PR 14096); see
+>   `incremental-plan/README.md`.
+> - The `projects/big/arm32-dev-backend-*.md` files are only on the fork branch
+>   `claude/arm32-dev-backend-reference`.
+> - Of `.git/verify-tools/`, only `git-hooks` is on this PC.
+
 The goal is learning: how the Roc compiler
 works, and how to find my way in a large codebase I did not write. The
 finished branch `32-bit-backend` is the reference, not the thing to copy.

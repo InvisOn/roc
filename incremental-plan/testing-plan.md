@@ -1,8 +1,14 @@
 # Testing plan: the finished arm32 dev backend
 
-- **Status:** started 2026-12-08, revised the same day after a critical
-  review. Part 20 is done except its CI run. The plan below is complete;
-  nothing in it has been run yet.
+- **Status, 2026-12-21:** the repo's suites have run on the desktop, under
+  qemu and on both Pis, last at `552b472acc` (round 6), and pass. One more
+  full round follows once round 6 is combined.
+  - Results: `reviews/testing-tip/phase-a.md` (desktop and qemu),
+    `reviews/phase-b/results.md` (first Pi round),
+    `reviews/pi-timing/results.md` (timings), `reviews/rebased5-tests/` and
+    `reviews/rebased6-tests/`.
+  - Still to do: see "Definition of done".
+- **Written:** 2026-12-08, revised the same day after a critical review.
 - **Hardware:** a Raspberry Pi 3 and a Raspberry Pi 5, running 32-bit Arm
   code. Nothing runs on either without the owner's explicit OK.
 - **Compiler:** `roc` built for arm32 (`-Dtarget=arm-linux-musleabihf
@@ -47,8 +53,9 @@ stale ZigGlue test needle), so the tip run covers everything.
   - the backend unit tests and the arm32 linked tests
   - the fx tests and the eval corpus, native and arm32 under qemu
   - the cross-compile workflow's arm32 steps
-- **Which commit:** the stack's tip (`arm32-v3/glue`), after the last tip
-  fix. A failure is bisected to the first commit it appears at.
+- **Which commit:** the branch's tip (now `arm32-ARMv7-A-rebased6`, was
+  `arm32-v3/glue`), after the last tip fix. A failure is bisected to the
+  first commit it appears at.
 - **Where:** every machine available, sharing one queue:
   - the desktop (builds once, shares the build)
   - the second x86_64 machine
@@ -74,6 +81,8 @@ stale ZigGlue test needle), so the tip run covers everything.
   value.
 
 ## Record each Pi first
+
+(Done 2026-12-16: `reviews/phase-b/pi-record.md`.)
 
 Unknown until checked. Record for each Pi before any test run:
 
@@ -184,7 +193,8 @@ then on each Pi.
    - Run: `eval-runner-arm32/bin/eval-test-runner --threads N
      --verbose` (`--verbose` prints every PASS and SKIP, so results can be
      diffed per test).
-   - Last qemu result: 2,681 pass, 0 fail, 1 crash, 56 skip.
+   - Last qemu result (`552b472acc`, 2026-12-21): 2,796 pass, 0 fail,
+     0 crash, 103 skip. Both Pis give the same.
 2. **fx cases.** CI builds them for arm32 but runs none:
    `zig build run-test-cli -- --suite platforms --filter test/fx/
    --cross-target=arm32musl --cross-opt=dev`. Find where it leaves the
@@ -203,6 +213,8 @@ then on each Pi.
      that builds and keeps the executables without running them, so they
      can be copied to the Pis. That is a small code change; plan it as
      a fork PR before the Pi runs.
+   - Done: `zig build build-arm32-linked` keeps them in
+     `zig-out/arm32-linked`, with a `run.sh` for the Pis.
 5. **SIMD corpus.**
    - `roc build --opt=dev --target=arm32musl
      --output=simd-differential-arm32 test/simd/differential.roc`.
@@ -210,22 +222,27 @@ then on each Pi.
      `PASS simd differential`.
 6. **Unit tests** (`zig build test` built for arm32). Find the build step
    that installs the test binaries without running them; record it.
+   - 2026-12-21: `zig build run-test-arm32-unit` runs four modules' tests
+     (sljmp, base, relocatable loader, machine-code shim). These also run on
+     both Pis. The other modules' tests don't run on arm32.
 
 Known items to check on the way:
 
 - The `SmallStringInterner` CompactWriter round-trip unit test crashed
   on arm32 with "incorrect alignment" under qemu from part 16 on. It
   passes at the tip under qemu, in ReleaseSafe and Debug. Check that it
-  passes on the Pis too.
+  passes on the Pis too. (Done: it passes on both, 2026-12-21.)
 - `roc test --opt=interpreter` on `roc-redis` crashes on arm32 with
   "incorrect alignment", a different bug: the echo platform's allocator
   returns pointers that are 4 mod 8 for alignment 8 requests. Upstream
   fixed it in `6e6394ec94`, which comes with the next rebase. Until
   then, `roc-redis` on arm32 is compared with the desktop only.
+  (The rebase has it now. Not rerun yet.)
 - Issue 11698: the one known eval corpus crash. Expected on every
-  machine; a different crash is a finding.
+  machine; a different crash is a finding. (Fixed: no crash is expected
+  now.)
 - The 56 eval corpus skips: list them once, and check the same 56 skip
-  on every machine.
+  on every machine. (103 skips now; x86_64 skips the same 103.)
 
 ## Pass rule
 
@@ -274,7 +291,8 @@ For each finding:
   14). Add the case to the linked tests; it then runs in CI. Not a Pi
   task.
 - CI builds the arm32 `fx` cases but runs none of them (part 15). Run
-  them as above (suite 2).
+  them as above (suite 2). (Done in each round: 154 of 154 under qemu and
+  on both Pis. CI still runs only two of them.)
 - Upstream `main` fails the same 12 LSP rename tests on the desktop (part
   16). A desktop and upstream issue, not a Pi task.
 - Run the host runtime's other arm32 unit tests (noted 2026-12-12):
@@ -284,7 +302,8 @@ For each finding:
   runs only sljmp, base and the loader. The eval, builtins and backend
   module tests have to build and pass for arm32 first: the eval ones do
   not compile there yet.
-  - Also the machine-code shim's arm32 jump stub and relocation kind
+  - Done: `run-test-arm32-unit` now runs the machine-code shim's tests.
+    Was: also the machine-code shim's arm32 jump stub and relocation kind
     mapping (`src/machine_code_shim/main.zig`, its `.arm32` arm; noted
     2026-12-13). Its tests compile for arm32 but do not link: the shim
     pulls in the `bundle` module, which links the native zstd
@@ -300,6 +319,9 @@ For each finding:
 ## Community packages on the Pis, with the new backend
 
 Run each package's tests with the arm32 `roc` on both Pis.
+
+**2026-12-21:** 22 packages ran natively and under qemu
+(`reviews/packages/packages.md`). None has run on the Pis yet.
 
 ### How
 
@@ -406,8 +428,8 @@ From a survey of the platforms on
 [roc-awesome](https://github.com/lukewilliamboswell/roc-awesome)
 (2026-12-08). None of the 20 ships an arm32 host yet. Most hosts use `roc
 glue` output, which does not compile for 32-bit Arm until part 21 (the glue
-fix) lands. Run each platform's own checks with the arm32 `roc`, on the
-desktop first, then under qemu, then on both Pis, as for the packages
+fix; now part 22) lands. It is in the branch now. Run each platform's own
+checks with the arm32 `roc`, on the desktop first, then under qemu, then on both Pis, as for the packages
 above.
 
 - **Effort:** hours of host and build-script work to make the platform
@@ -439,6 +461,8 @@ above.
      with SDL2 on the Pi (`libsdl2-dev:armhf`).
    - Effort: about 2 to 4 hours, medium risk (the SDL2 link, and speed on
      the Pi 3).
+   - Done, headless, on both Pis: same results as natively
+     (`reviews/rocboy-pi-results/`).
 3. [basic-cli](https://github.com/roc-lang/basic-cli)
    - What: 38 examples and a test suite: files, directories, stdin,
      processes, TCP, TLS, HTTP, SQLite, tty, time, random, threads.
@@ -450,6 +474,13 @@ above.
    - Effort: about 8 to 16 hours, medium-high risk.
 
 ## Definition of done
+
+Still open on 2026-12-21:
+
+- the community packages on both Pis
+- roc-platform-template-zig and basic-cli on both Pis
+- F32 denormals in the SIMD corpus (the linked tests cover scalar ones)
+- the full round on the combined round 6 tip
 
 The testing is done when all of these hold:
 

@@ -1,5 +1,7 @@
 # Draft: The snapshot tool records every dev-backend compile error as `NOT_IMPLEMENTED`
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `src/snapshot_tool/main.zig:4007`. No issue or PR found. Fork PR 7 has a fix and is still open; the arm32 branch has the same code.
+
 > **Upstream or ours:** Upstream. The bug is in upstream's code and has nothing to do with our arm32 work.
 
 > **Relevance to our arm32 work:** While arm32 code generation was unfinished, real arm32 compile errors were recorded as `NOT_IMPLEMENTED`. They looked like "not supported yet" instead of failures. Our reference branch fixes this.

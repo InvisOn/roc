@@ -1,5 +1,13 @@
 # Part 5: ELF32 objects, ARM relocations and 32-bit DWARF
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 14 and its restacks 38 and 59 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Done
 - **Scope:** Branch
 - **Plan row:** 5, ELF32 objects, ARM relocations, 32-bit DWARF
@@ -193,6 +201,9 @@ encoder and this writer and links it with `zig cc` (D2).
   returning `error.UnsupportedDevRunRelocation`, as it does for
   `local_data`. `HostSplice` and `machine_code_shim` do not change; part
   16 starts feeding them arm32 code.
+- **Changed since (2026-12-21):** the run image now carries arm32 calls and
+  `movw`/`movt` addresses (`src/backend/dev/RunImage.zig`), added with the
+  switch (part 19). It no longer reports them unsupported.
 
 ### D2. How the link smoke test is written
 
@@ -244,6 +255,11 @@ encoder and this writer and links it with `zig cc` (D2).
   x86_64 and aarch64 objects are byte-identical before and after; the
   arm32-only pieces (`.ARM.attributes`, `$a`) are switch prongs on the
   architecture.
+- **Changed since (2026-12-21):**
+  - The same writer also writes unwind tables for arm32: `.ARM.exidx` and
+    `.ARM.extab` (`src/backend/dev/object/arm_exidx.zig`), and `.eh_frame`.
+  - They use three more relocations: `R_ARM_REL32`, `R_ARM_PREL31` and
+    `R_ARM_NONE` (`src/backend/dev/object/elf.zig`).
 
 ### D4. What `.ARM.attributes` states
 

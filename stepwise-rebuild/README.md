@@ -1,5 +1,12 @@
 # Stepwise Rebuild: the arm32 backend, step by step
 
+> **Outdated as a whole (2026-12-21); candidate for removal.** No step was started.
+> - What goes upstream now is `arm32-ARMv7-A` (upstream draft PR 14096); see
+>   `incremental-plan/README.md`.
+> - The `projects/big/arm32-dev-backend-*.md` files are only on the fork branch
+>   `claude/arm32-dev-backend-reference`.
+> - Of `.git/verify-tools/`, only `git-hooks` is on this PC.
+
 Written 2026-10-22, and named Stepwise Rebuild the same day. This folder
 plans how I build the arm32 dev backend myself, in eleven steps (0 to
 10), with the reference as the source. Each step has its own file with

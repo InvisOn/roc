@@ -1,7 +1,9 @@
 # arm32 limitations
 
-What the arm32 dev backend and its glue can't do, as of the stack tip
-`arm32/glue` (part 22, PR 36). Checked against the code on 2026-12-09.
+What the arm32 dev backend and its glue can't do, as of round 6
+(`arm32-ARMv7-A-rebased6`, `3d15f7daf5`, not pushed yet). Checked against
+the code on 2026-12-21, by reading. The pushed PR (`26360ec0d7`, round 5)
+differs where an entry says "round 6".
 
 Each item says what the limit is, why, and where it is written down.
 
@@ -16,8 +18,11 @@ Each item says what the limit is, why, and where it is written down.
    - Integer division and 64-bit-integer-to-float conversion call
      compiler-rt's `__aeabi_*` routines.
    - Written down: `design.md`, "arm32 Code Generation"; part 15 RFC.
+   - Below the floor, `roc` and the programs it builds die with SIGILL and
+     no message. Whether to add one is an open question in the PR.
    - Lowering it for the Pi 1, Zero and Zero W (ARMv6, VFPv2, no NEON) is
      scoped in [rfcs/armv6-floor-scope.md](rfcs/armv6-floor-scope.md).
+     Decided 2026-12-13: not supported.
 2. **No `v1` twin of the floor**, unlike x64 and arm64. Left out in
    part 15.
 3. **Linux only, hard-float only, little-endian only.** The targets are
@@ -30,31 +35,50 @@ Each item says what the limit is, why, and where it is written down.
 ## Programs
 
 5. **Dev backend only: no `--opt=speed` or `--opt=size`.** The LLVM
-   backend refuses 32-bit targets: `roc build --target=arm32musl`
-   without `--opt=dev` stops with "roc build --opt=speed requires a
-   64-bit native host target, but arm32musl has 32-bit pointers"
-   (checked at `96bb33f183`, 2026-12-09). `roc build`'s default is
-   `speed`, so arm32 builds must pass `--opt=dev`.
+   backend compiles no Roc procedures for arm32: its argument-register
+   counting (`markRegisterOverflow`) has no arm32 case.
+   - Round 6: with no `--opt`, `roc build` and `roc install` use the dev
+     backend for arm32, as `run`, `test`, `repl` and `glue` already did.
+     An explicit `--opt=size` or `--opt=speed` stops with an error.
+   - The pushed PR still defaults to `speed`, so arm32 builds must pass
+     `--opt=dev` there.
    - The LLVM run shim already knows arm32's data layout and C ABI
      (part 16), which an LLVM arm32 build would reuse.
-   - Written down: README, "`--opt=speed` for arm32" (possible later
-     work); part 15 RFC.
+   - Written down: `design.md`, "arm32 Default Backend"; README,
+     "`--opt=speed` for arm32" (possible later work); part 15 RFC.
 6. **Code size limit: 32 MiB - 4.** `b` and `bl` reach only ±32 MiB.
    A program, unit or compile-time evaluation with more code is refused
    with `error.CodeTooLarge`, reported to the user. Calls to the host
    and to linked builtins go through the linker, which can add range
    thunks, so they don't count.
+   - Code an arm32 compiler runs in its own process gets a little less,
+     because its jump stubs are placed after it.
+   - Round 6: the user gets one error, which names the limit, and the
+     module when it is known.
+   - In progress, not in the code yet: branch islands, which lift the
+     limit (branch `arm32-r6-branch-islands`,
+     [rfcs/arm32-code-size-limit.md](rfcs/arm32-code-size-limit.md)).
    - Written down: `design.md`, "arm32 Limits".
-7. **No default platform.** The default platform has process-entry code
-   for x86_64 and aarch64 only, so a program without a platform header
-   reports `UnsupportedTarget` on arm32.
-   - Written down: `src/cli/main.zig` (`forTarget` doc comment); part
-     15 RFC, "Found while implementing".
+7. **Fixed in round 5: the default platform.** A program without a
+   platform header now builds and runs on `arm32musl` and `arm32linux`
+   ("Run programs without a platform header on 32-bit Arm Linux").
 8. **No unit images on arm32.** Dev builds link without the cached unit
    images x86_64 and aarch64 use, so dev links are slower on a Pi.
    - Written down: part 16 RFC; `LirCodeGen.zig` (`.arm32 =>
      unreachable` with "unit images are built only for x86_64 and
      aarch64").
+
+- **No choice of glibc as the native target.** (Added 21 Dec 2026,
+  unnumbered.) On an arm32 Linux machine `roc` always picks `arm32musl`.
+  x86_64 and aarch64 pick glibc on a glibc system.
+  - Written down: `src/target/mod.zig`; an open question in the PR.
+
+- **`roc run` images are at most 256 MiB on a 32-bit host.** (Added 21 Dec
+  2026, unnumbered.) An existing limit for all 32-bit hosts
+  (`SHARED_MEMORY_SIZE` in `src/cli/main.zig`).
+
+- **Portable SHA-256 and UTF-8 code in the builtins.** (Added 21 Dec 2026,
+  unnumbered.) arm32 has no faster version. Performance only.
 
 ## Glue
 
@@ -77,7 +101,7 @@ Each item says what the limit is, why, and where it is written down.
      describe platform hosts as stable Rust. No Rust code uses
      `#![feature(...)]`.
    - Lifted when Rust stabilises `core::arch::arm`'s NEON types.
-   - Written down: `src/glue/src/RustGlue.roc` (about line 1478);
+   - Written down: `src/glue/src/RustGlue.roc` (about line 1501);
      commit "Give the Rust glue 16-aligned 128-bit types on 32-bit Arm".
 10. **Rust glue: 128-bit integers are wrappers on 32-bit Arm.** Rust
    aligns `i128`/`u128` to 8 there, and Roc to 16. `RocI128` and
@@ -91,17 +115,68 @@ Each item says what the limit is, why, and where it is written down.
     struct of two words, which AAPCS32 passes as Roc does. Host code
     can't use C arithmetic on them directly.
 
+- **Zig glue: some struct arguments are refused.** (Added 21 Dec 2026,
+  unnumbered.) Zig 0.17 passes some structs wrongly on 32-bit Arm (Zig
+  issue 37018).
+  - Round 6: the generated Zig glue stops the build and names the function
+    and the arguments. In the pushed PR the values arrive as garbage.
+  - The way out: write that function in C and list it in
+    `roc_hosted_outside_zig`, or pass the value in a `Box`.
+  - Written down: `src/glue/src/ZigGlue.roc` (about line 3205).
+
+- **Zig hosts from outside this repo must set
+  `std.Options.page_size_max`** to 64 KiB on 32-bit Arm Linux. (Added
+  21 Dec 2026, unnumbered.) Without it they crash on a kernel with 16 KiB
+  pages, such as a Raspberry Pi 5's. Everything in this repo sets it.
+
+- **Fixed in round 5: C++ exceptions and Rust panics cross Roc frames on
+  32-bit Arm Linux.** (Added 18 Dec 2026 as a limit, unnumbered so the
+  items below keep their numbers.)
+  - Objects now carry `.ARM.exidx` and `.ARM.extab` beside `.eh_frame`
+    ("Let exceptions cross arm32 dev backend frames").
+  - Still a limit: code the compiler runs in its own process isn't
+    registered with an unwinder.
+
+- **No scalar locals kept in registers across statements.** (Added 18 Dec
+  2026, unnumbered.)
+  - Upstream's dev backend now keeps 64-bit and 128-bit integers, Dec and
+    pointers in callee-saved registers. arm32 keeps them in stack slots.
+  - Why: a 64-bit value needs two registers there and a 128-bit value
+    four, and only r4-r10 are callee-saved.
+  - Later work: pointers in one register and 64-bit integers in pairs.
+    The gain is not measured.
+
 ## Not yet verified
 
 These are testing gaps, not missing features. The testing plan covers
 them.
 
-13. **No run on real hardware yet.** Every arm32 test so far runs under
-    `qemu-arm-static -cpu cortex-a9`. Pi 3 and Pi 5 runs wait for the
-    testing plan and the owner's OK.
-14. **CI builds the `fx` cases for arm32 but runs none of them.** The
-    optional arm32 lane (`.github/workflows/ci_cross_compile.yml`) runs
-    the linked tests, the glue runtime tests, the SIMD corpus and the
-    stack-alignment check under qemu, all at `--opt=dev`. The fork has
-    no CI, so macOS and Windows coverage of shared changes comes only
-    from upstream CI on the final PR.
+13. **Done: runs on real hardware.** The arm32 suites pass on a Raspberry
+    Pi 3 and a Raspberry Pi 5, last at `552b472acc` (2026-12-21). Every
+    round needs the owner's OK.
+    - The round 6 commits after `552b472acc` have not run there yet.
+    - Not run there: the community packages, and SIMD inputs with F32
+      denormals (see [testing-plan.md](testing-plan.md)).
+14. **CI builds the `fx` cases for arm32 but runs only two of them.** The
+    arm32 lane (`.github/workflows/ci_cross_compile.yml`) runs
+    `stack_alignment.roc` and `hosted_effect_opaque_with_data.roc`, plus
+    the linked, unit and glue runtime tests, the SIMD corpus, headerless
+    apps and the eval corpus, all under qemu.
+    - All 154 `fx` cases do run in our own rounds, under qemu and on both
+      Pis.
+    - The lane runs nightly, not per pull request. In progress, not in the
+      code yet: arm32 shards in MiniCI on every pull request (branch
+      `arm32-r6-ci-lane`). They run the same two `fx` programs.
+    - The fork has no CI. macOS and Windows coverage of shared changes
+      comes only from upstream CI, on the upstream draft PR 14096.
+
+- **No wasm in the eval tests on an arm32 host.** (Added 21 Dec 2026,
+  unnumbered.) They run the interpreter and the dev backend only. bytebox
+  reserves a wasm memory's whole maximum, 4 GiB, which a 32-bit host can't.
+  Building wasm programs works.
+  - In progress on `arm32-bytebox-32-bit-hosts`, not in the coming push
+    ([rfcs/bytebox-32-bit-hosts.md](rfcs/bytebox-32-bit-hosts.md)).
+
+- **Only four modules' unit tests run on arm32:** sljmp, base, relocatable
+  loader and machine-code shim. (Added 21 Dec 2026, unnumbered.) Whether
+  more should is an open question in the PR.

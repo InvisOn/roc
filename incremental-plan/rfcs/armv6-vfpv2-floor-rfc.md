@@ -1,5 +1,7 @@
 # RFC: an ARMv6 + VFPv2 CPU floor for arm32
 
+> **Scope:** ARMv6 Linux boards (Raspberry Pi 1, Zero, Zero W), not ARMv6-M microcontrollers. Those are a goal of their own since 2026-12-21.
+>
 > **Decision (2026-12-13):** the owner decided not to support ARMv6. arm32 stays ARMv7-A + VFPv3-D32 + NEON. Kept for reference.
 
 - **Status:** Draft
@@ -748,7 +750,8 @@ Effort basis: line estimates from the scope note, scaled by the pace
 of parts 21 and 22, plus the full per-commit check list. They are
 rough; none of this was built.
 
-Open questions for the owner:
+Open questions for the owner (answered 2026-12-13: (a) stands, so 2 to 6
+no longer need an answer):
 
 1. Is ARMv6 worth doing at all, or does (a) stand?
 2. Twin (d) or one lower floor (b)?

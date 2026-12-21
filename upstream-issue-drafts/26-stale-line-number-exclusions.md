@@ -1,5 +1,7 @@
 # Draft: The forbidden-pattern check skips lines by number, and 10 of its 11 entries no longer skip anything
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`; the script below was run): 8 of the 10 entries excuse nothing now, not 10 of 11. No issue found. Fork PR 5, the fix, is still open but was written for the old list.
+
 > **Upstream or ours:** Upstream. The bug is in upstream's code and has nothing to do with our arm32 work.
 
 > **Relevance to our arm32 work:** Our changes move lines in the checked files. That moves the skipped lines onto other code, so the check can fail or pass for the wrong reason.

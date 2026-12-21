@@ -1,13 +1,21 @@
 # 64-bit and 128-bit values on 32-bit registers
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PRs 19 to 22 and 24 to 26, and their restacks, are superseded by PR
+    79. The branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted
 - **Scope:** Branch
 - **Plan rows:** 8 to 13, 64-bit and 128-bit values on 32-bit registers
 - **Branch:** several, by operation family (D7), on top of fork stack 18
-- **Fork PR:** not yet
+- **Fork PRs:** 19, 20, 21, 22, 24, 25 and 26 (parts 8 to 14)
 - **Parent:** none
 - **Base:** `arm32/aapcs32` (part 7, `248413f978`)
-- **Head:** none yet
+- **Head:** see each part's RFC in this directory
 
 ## Abstract
 
@@ -102,6 +110,9 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 5. The AAPCS32 shape tests and the nested struct probe (part 7's D4).
 6. Tests for every row of "Tests that must cover step 6's sites" in
    `rfcs/part-01-dispatch-isa/step-6-word-size.md` (removed; at commit `e98aa36c7a`).
+- **Changed since (2026-12-21):** items 1, 2, 3 and 5 are done. Item 4
+  stayed as D1 decided: `addRegArgWide64` does not compile for arm32. Item 6
+  was not rechecked.
 
 ## Discussion
 
@@ -199,6 +210,8 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   `emitDynFieldAddr` or makes its arm32 arm a compile error. It must not
   just drop the assert. The bytes it emits on 64-bit targets stay as
   they are.
+- **Changed since (2026-12-21):** both arm32 targets now select the arm32
+  code generator (`src/backend/dev/isa.zig`).
 
 ### D4. What must run before a target selects arm32
 
@@ -255,6 +268,8 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   enter the driver, including constants, copies, calls and returned
   results (N-126), not only the `generateSimd*` functions. The PR that
   turns arm32 on lists them.
+- **Changed since (2026-12-21):** arm32 compiles SIMD since part 18. The
+  refusal and its error are gone.
 
 ### D6. How the driver chooses the pair or word path
 

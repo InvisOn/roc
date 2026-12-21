@@ -1,5 +1,7 @@
 # Draft: The dev backend sizes target data with the compiler's own word size
 
+> **Status 2026-12-21:** mostly fixed (upstream `main` `61b6369956`, from reading): the string check, the erased-call array and the payload offsets are gone. Left: the zero-sized list limit (`LirCodeGen.zig:16243` and `16285`) and wasm availability (`src/eval/mod.zig:18`). Both are fixed on our arm32 branch. No issue found.
+
 > **Upstream or ours:** Upstream's code, but nothing goes wrong today. Upstream's dev backend only builds for 64-bit targets on 64-bit machines, where the two word sizes are the same.
 
 > **Relevance to our arm32 work:** A 64-bit machine compiling for arm32 is exactly the case where the two word sizes differ. Our reference branch fixes these places.

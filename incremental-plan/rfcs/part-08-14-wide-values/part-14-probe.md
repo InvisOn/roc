@@ -1,5 +1,8 @@
 # Part 14 probe: what turning arm32 on needs
 
+- **Now (2026-12-21):** the RFC it fed is `part-14-turn-on-rfc.md`, and part
+  14 is implemented. A record of that day, not of today's code.
+
 Draft input for the part 14 RFC. Measured on 2026-12-05 against
 `arm32/collections` at `a1b932e888`, in a scratch worktree whose edits are
 not kept.

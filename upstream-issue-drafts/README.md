@@ -4,7 +4,32 @@ Drafts of issues for roc-lang/roc, one per problem found during the arm32 work.
 
 **Filed:** 01 (11995), 04 (12200), 05 (12479), 06 (12202), 08 (12198), 09 (12199), 17 (12201), 29 (12176), 30 (12197), 31 (12179), 32 (12207), 10 (12480), 13 (12481), 19 (12483), 11 (12499), 33 (12500), 35 (12520), 36 (12531) and 14 (12532). Someone else filed 39 (12635) and 40 (12636) on 2026-10-26; both closed 2026-10-29. Upstream fixed 21, 22, 28, 34 and 37 (PR 12557, `f6c6cfb3d2`) before we filed them. Once a draft is filed or fixed, it is removed from this folder. Older versions are in this branch's history.
 
-**Last checked:** 2026-11-01, against upstream `main` at `f7bef6b38f`. Every draft's code was read there and upstream's issues and PRs were searched (updated since 2026-10-15). Nothing was run, and the CI drafts (20, 23, 24, 25, 27) were not rechecked against CI runs. Results:
+**Status 2026-12-21 (newest check).** Upstream `main` at `61b6369956`. The code was read and issues and PRs were searched. For 20, 23, 24, 25, 49, 50 and 58 the logs of upstream's Nightly Gate of 2026-12-20 (run 50668546404, `01b14128e8`) were read. Nothing was run, except draft 26's script. Each draft has the detail in its first line. Where this list and older text below disagree, this list is right.
+
+- **Still applies:**
+  - 02, 12, 26, 41, 44, 46, 48, 52, 55, 59: also on our arm32 branch
+  - 16, 45, 47: fixed on our arm32 branch only (16 for `.arm`)
+  - 51: a draft PR by someone else, 14038, is open for this kind of bug
+  - 57 (Zig): Roc works around it on our arm32 branch
+- **Partly fixed:**
+  - 07: two small places are left, both fixed on our arm32 branch
+  - 50 and 58: the panics are fixed by PR 14034; the dict capture test still fails, on allocation counts
+- **Fixed upstream** (drafts deleted 2026-12-21, last in commit `57daaee73c`):
+  - 03: PR 13277
+  - 38: PR 12932
+  - 42: PR 13739
+  - 43: issue 13648, closed; PR 13891
+  - 49: PR 14034
+  - 54: PR 13906
+  - 56: PR 13883
+- **No longer seen in the nightly run** (drafts deleted 2026-12-21, same commit): 20, 23, 24, 25
+- **Already reported:** 53, as Zig issue 37018 on Codeberg, by us
+- **Can't tell without a run:** 27, 60
+- **Probably not a bug:** 15
+
+**Not drafted yet (seen in the same nightly run):** the two 32-bit `zig-cross-compile` jobs fail to compile (`u64` used as `usize`), and `DerivedCodecRepeatedNominals.roc` panics at `speed` ("checked record cursor was missing sealed field label", the test for issue 11563). No issue was found for either.
+
+**Checked before that:** 2026-11-01, against upstream `main` at `f7bef6b38f`. Every draft's code was read there and upstream's issues and PRs were searched (updated since 2026-10-15). Nothing was run, and the CI drafts (20, 23, 24, 25, 27) were not rechecked against CI runs. Results:
 
 - 39 and 40 were filed by someone else (12635, 12636) and closed 2026-10-29. 12635: "No longer reproduces" (rtfeldman). 12636: closed with no comment. Neither links a PR. 12649 (merged 2026-10-27) runs every size and speed CLI case in CI, so the gap that hid both is closed. Both drafts are removed.
 - 16: PR 12513 was closed unmerged on 2026-10-25. Its author said their next, larger PR will include the change. The stub still writes `ret` for `.arm`.
@@ -17,7 +42,7 @@ The 2026-10-20 check read every draft's code too, plus upstream's Nightly Gate r
 
 **New, for the owner to decide (2026-10-24):** 38, static data and the wasm code generator lay out erased callables with the compiler host's constants (`static_data.zig:1404`, `WasmCodeGen.zig:2790` and others). Seems latent: the values agree today because of rounding, and for the wasm metadata offset because the compiler registers the offset it chose. Same family as 07.
 
-**Also new (2026-10-24):** 39, the LLVM backend crashes building wasm32v1 code that passes a vector ("scalar parameter split into 16 register pieces"). 40, a cached wasm32 dev build serves only one of a URL package's exports from its object pack. Both come from CLI tests that CI never runs, because CI filters `--include-llvm` tests to names with `[size]` or `[speed]`. Both were filed by someone else and closed (see "Last checked"), and removed from this folder.
+**Also new (2026-10-24):** 39, the LLVM backend crashes building wasm32v1 code that passes a vector ("scalar parameter split into 16 register pieces"). 40, a cached wasm32 dev build serves only one of a URL package's exports from its object pack. Both come from CLI tests that CI never runs, because CI filters `--include-llvm` tests to names with `[size]` or `[speed]`. Both were filed by someone else and closed (see "Checked before that"), and removed from this folder.
 
 **New (2026-10-26):** 41, generated exit code mixes `exit` and `exit_group`: the glibc stub's `abort` and the LLVM backend's x86_64 `_start` call `exit`, while the aarch64 `_start` and the default Linux runtime call `exit_group`. Found in fold step 7's reference check; `dispatch/isa` (fork PR #9 after its next push) now uses `exit_group` for the 32-bit ARM stub.
 
@@ -118,3 +143,11 @@ Each draft's first lines say which case it is.
 **New (2026-12-16):** 55, a 32-bit `roc test --opt=dev` runs out of address space with 12 or more CPUs: two worker pools each start one thread per CPU, and each thread reserves a 64 MiB stack plus a 65 MiB evaluation stack. Upstream code, same sizing on `b165e7051f`. Found when 70 of 240 package test commands failed under qemu on 16 CPUs; all pass with `--jobs=4`.
 
 **New (2026-12-16):** 56, the signed `mod_by` doc comments say the result is "always in the range `0` up to … the absolute value of the divisor" and also that it takes the divisor's sign; the code follows the second (`I8.mod_by(7, -3) == -2`). Upstream docs only. Found while writing the arm32 gap test package.
+
+**New (2026-12-16):** 57, for Zig, not Roc: `std.heap.page_size_max` is 4 KiB for 32-bit Arm Linux, so on an arm64 kernel with 16 KiB pages (the Pi 5's default) `page_allocator` unmaps a 4 KiB piece, gets `EINVAL`, and hits `unreachable`. Every arm32 `roc` command aborts there; Roc's own binaries are being fixed in our stack by overriding `page_size_max`. Found in phase B on the Pi 5.
+
+**New (2026-12-16):** 58, upstream `main` `0107675934` fails 4 of its own `run-test-cli` tests at `--opt=speed`/`size`: `boxy_padded_records` (certifier "payload read of discriminant 1 on a value proven to hold discriminant 0", like closed 13720) and `app_closure_dict_capture.roc` ("ARC field take reached an absent aggregate resource", like open 13722). Reproduced with upstream alone. Found in the rebased tip's checks.
+
+**New (2026-12-17):** 59, since `7be76061a7` (PR 13917, in `b165e7051f`) a failed JSON primitive runs `skip_json_value` over the whole value to name its kind, so a custom parser that tries kinds in turn (roc-openapi's `JsonValue`) is O(depth × size) and the recursive skip overflows the interpreter's stack. Explains roc-openapi's 20-times slowdown (0.9 to 21 s, ReleaseFast, native) and its new arm32 interpreter stack overflow. Related to open 13918. Not fixed on `main` `24baf3ba40`.
+
+**New (2026-12-21, entry added late):** 60, `roc test` exits 1 and prints nothing when a platform with isolated inputs has no target this machine can run and the file has an `expect!`. The expected report is never printed. Not yet checked with an upstream build.

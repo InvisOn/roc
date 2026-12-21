@@ -1,5 +1,39 @@
 # Roc on 32-bit: upstream changes needed
 
+## Status 2026-12-21
+
+Upstream `main` at `61b6369956`, by reading. The tables below are the state of
+2026-10-26; their line numbers are old. Every row is done on our arm32 branch
+(upstream draft PR 14096), except the `abs64` one.
+
+**Done upstream since:**
+
+- The instruction set and register widths have names: `isa.zig` and `widths.zig`
+  (PRs 12740 and 12983).
+- Small-string flag, Debug string check, erased calls and payload offsets, and
+  `entrypointParamSlotSize` use the target's word.
+- The snapshot tool asks the backend which targets it supports (`isaOfOrNull`).
+- `emitPatchableImm32` is gone.
+- The instruction cache is flushed before JIT code runs (PR 13277).
+- PRs 13275, 13470 and 13557 fixed 32-bit builds.
+
+**Still open upstream, for building 32-bit programs:**
+
+- `isa.zig:38` has no code generator for arm.
+- `LirCodeGen.zig:382` still asserts an 8-byte word.
+- 278 `.w64` lines are left in `LirCodeGen.zig` (811 before).
+- `CallingConvention.zig` still asserts 8-byte addresses (685, 738, 742, 747).
+- `Relocation.zig:264` still uses the compiler machine's word for `abs64`.
+- `glibc_stub.zig` still writes `ret` for arm.
+
+**Still open upstream, for running on a 32-bit computer:**
+
+- No arm version of setjmp/longjmp, the `HostSplice` stub or the shim's `HostArch`.
+- `host_lir_codegen_available` is false for arm.
+- `src/eval/mod.zig:18` still reports wasm as available everywhere.
+- The nightly 32-bit cross-compile jobs fail to compile again (2026-12-20,
+  `u64` used as `usize`, for example `object/macho.zig:504`).
+
 As of 2026-10-26, upstream `main` at `26436de489`.
 
 Upstream Roc's dev backend assumes an 8-byte machine word, and in several
@@ -114,8 +148,8 @@ Raspberry Pi. Run qemu with `-s 64M`.
 ## How the locations were found
 
 Each row matches a change on our arm32 reference branch
-(`projects/big/arm32-dev-backend-existing-code-changes.md` lists every one,
-with its commit). Every file and line above was then looked up again in
+(`projects/big/arm32-dev-backend-existing-code-changes.md`, on that branch only,
+lists every one with its commit). Every file and line above was then looked up again in
 upstream `main` at `9b119d59e4` with `git grep` and `git show`. The counts in
 the whole-file row are raw pattern counts: candidates to review, not all of
 them bugs.

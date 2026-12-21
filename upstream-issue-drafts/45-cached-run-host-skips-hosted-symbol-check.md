@@ -1,5 +1,7 @@
 # Draft: A cached `roc run` host skips the missing hosted symbol check
 
+> **Status 2026-12-21:** still applies upstream (upstream `main` `61b6369956`, from reading): `shimHostExeCacheDigest` (`src/cli/main.zig:2500`) has no hosted-call input. Fixed on our arm32 branch: the called functions are in the cache key. No issue or PR found.
+
 > **Upstream or ours:** Upstream. The check and the cache are upstream code.
 
 > **Relevance to our arm32 work:** None directly: every test host we use defines every hosted function its platform declares. Found while fixing C48-1 (our #48 made the `roc run` link root the hosted functions the app calls); the owner chose to fix only our part and note this one (2026-12-12).

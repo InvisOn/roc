@@ -1,5 +1,7 @@
 # Draft: the glue unit image cache test fails under `--glue-opt size` and `speed`
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `unitImageRunApplies` (`src/cli/main.zig:6916`) and the test are unchanged. Not run on upstream. No issue or PR found.
+
 > **Upstream or ours:** Upstream test. The test body, `unitImageRunApplies` and the `--glue-opt` plumbing are the same at upstream `main` `444f83c5ba` as at our tip (compared with `diff`). Not yet run on upstream.
 
 > **Relevance to our arm32 work:** None. Found by the phase A run at our tip `5cf6e24bc6` (2026-12-15), which runs the glue suite at every `--glue-opt`.

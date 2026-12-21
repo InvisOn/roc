@@ -1,5 +1,7 @@
 # Draft: A hot reload that starts calling a hosted function is not checked against the linked host
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): design.md line 37115 still compares only the host interface identity. No issue or PR found.
+
 > **Upstream or ours:** Upstream. Hot reload and its host check are upstream code.
 
 > **Relevance to our arm32 work:** None directly: `roc --watch` runs the dev backend on the machine itself, and our test hosts define every hosted function they declare. Found while fixing C48-1; the owner chose to fix only our part and note this one (2026-12-12).

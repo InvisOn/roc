@@ -1,8 +1,11 @@
 # After the current work: arm32 CPU floor in the online docs and an announcement
 
-Owner decision (2026-12-13): Roc does not support ARMv6. Do this once the
-current work (upstream rebase, arm32-v3) is done; it is not part of the
-compiler stack.
+Owner decision (2026-12-13): Roc does not support ARMv6 Linux boards. Do
+this once the current work (the arm32 PR: fork PR #79, upstream draft PR
+14096) is done; it is not part of the compiler branch. Not started.
+
+ARMv6-M microcontrollers are a separate goal (owner, 2026-12-21), and this
+page isn't about them.
 
 ## Online docs (roc-lang.org, outside this repo)
 - arm32 needs ARMv7-A with NEON: Raspberry Pi 2 or later on a 32-bit OS.

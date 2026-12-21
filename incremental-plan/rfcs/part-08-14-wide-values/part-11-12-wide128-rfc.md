@@ -1,5 +1,14 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PRs 22 and 24, and their restacks 44, 45, 65 and 66, are superseded
+    by PR 79. The branches, worktrees and hashes below are from the first
+    stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133;
   N-134 to N-141 on 2026-12-01; N-142 and N-143 on 2026-12-02)
 - **Scope:** Step
@@ -362,6 +371,9 @@ wide-values RFC's D1. Both parts use them.
     function needs a compiled procedure. If a unit test cannot build one,
     its pieces go into helpers that can be tested. **Part 14's linked
     tests must run every placement.**
+- **Changed since (2026-12-21):** since part 21, `[fp, #8]` holds the entry
+  sp, not the first stack argument. Stack arguments are read through that
+  saved sp.
 
 ### D5. Whether part 11 is split
 

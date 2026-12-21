@@ -1,5 +1,13 @@
 # Part 13: collections, reference counting and dynamic values
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 25 and its restacks 46 and 67 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Implemented (2026-12-05). D1 to D7 decided (2026-12-02),
   D7's size measured and D8 decided (2026-12-03).
 - **Scope:** Step
@@ -218,6 +226,12 @@ invariant. It is the same value on 64-bit targets, so their output does
 not change. Fork PR 23's `f10a0359de` has the same change for this bound,
 and part 13 takes only that part.
 
+- **Changed since (2026-12-21):**
+  - Upstream issue 13648 is closed (2026-12-13). Growing a zero-sized list
+    past the target's limit now crashes on every backend, arm32 included.
+  - The arm32 limit is `max_zst_capacity` in
+    `src/backend/dev/LirCodeGen.zig`, 2^31 - 1.
+
 ### D4. Dynamic stack space
 
 1. **`sub sp, sp, total`, and no release code.**
@@ -348,6 +362,10 @@ the caller's `fp` and `lr`, and jump.
 **Decided: option 1** (2026-12-03). Part 13 writes the exit in
 `generateTailCall`. The patch arms in `compileProcSpec` are part 14's.
 
+- **Changed since (2026-12-21):** part 21 changed the frame, so the exit
+  differs. It saves r0, fp, lr and the entry sp before the argument block
+  moves, and uses r0 for the block's base.
+
 ## Carried forward
 
 - N-72 (`static_data.zig` word size), N-82 (read only a discriminant's
@@ -371,6 +389,7 @@ the caller's `fp` and `lr`, and jump.
   option 1 removes the second copy. Tests must compare the two.
 - **64-bit output changes.** The relative oracle must find no
   differences for every commit.
+- **Changed since (2026-12-21):** the "known gap" is closed (see D3).
 
 ## Testing
 

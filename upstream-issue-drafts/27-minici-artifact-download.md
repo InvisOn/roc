@@ -1,5 +1,7 @@
 # Draft: A MiniCI job sometimes fails at "Download MiniCI build artifact" before running any test
 
+> **Status 2026-12-21:** can't tell without a run: the step is now in `.github/actions/minici-shard/action.yml:34`. No issue found.
+
 > **Upstream or ours:** Upstream's CI workflow, but so far seen only on our fork's runs.
 
 > **Relevance to our arm32 work:** It occasionally fails our PR's CI run before any test has run. A rerun passes.

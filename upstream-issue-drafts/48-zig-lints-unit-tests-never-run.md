@@ -1,5 +1,7 @@
 # The unit tests in `ci/zig_lints.zig` never run
 
+> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `build.zig:2885` builds the lint only as an executable. The same on our arm32 branch. No issue or PR found.
+
 ## What happens
 - `ci/zig_lints.zig` has its own `test` blocks. For example:
   - "raw .w64 lint allows only code for one instruction set"

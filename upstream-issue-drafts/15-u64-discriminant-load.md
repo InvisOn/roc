@@ -1,5 +1,7 @@
 # Draft: Dev backend: is the padding after a tag union's discriminant always zero?
 
+> **Status 2026-12-21:** still probably not a bug (upstream `main` `61b6369956`, from reading): the lowering still reads discriminants into `U32` locals. No issue found.
+
 > **Upstream or ours:** Upstream's code. Probably not a bug: see "What we found" below.
 
 > **Relevance to our arm32 work:** None in particular. We noticed it while reading the backend.

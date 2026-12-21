@@ -1,5 +1,13 @@
 # Part 7: the AAPCS32 calling convention
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 17 and its restacks 40 and 61 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+  - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
+    and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
+    (docs). Text dated 2026-12-06 or later uses today's numbers.
 - **Status:** Accepted (all decisions, 2026-11-28)
 - **Scope:** Branch
 - **Plan row:** 7, AAPCS32 calling convention
@@ -136,6 +144,8 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
 - **Recommendation:** Alternative 1.
 - **Consequences:** `lower` and `assignPhysicalArgs` grow an arm32 path; the
   LLVM backend sees a new `Target` member it never returns (D3).
+- **Changed since (2026-12-21):** the classifier in
+  `src/layout/abi/arm32.zig` is no longer recursive.
 
 ### D2. How I128, U128 and Dec cross the C ABI
 
@@ -168,6 +178,11 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
 - **Recommendation:** Alternative 1; offer 2 upstream separately once the
   dev backend's arm32 calls are proven.
 - **Consequences:** recorded as a follow-up in the README.
+- **Changed since (2026-12-21):**
+  - `abiTarget` returns `.arm32` (`src/backend/llvm/MonoLlvmCodeGen.zig`),
+    because the run shim needs it (part 16, D8).
+  - LLVM still compiles no Roc procedures for arm32: `compilesProceduresFor`
+    in the same file refuses it.
 
 ### D4. Where the ABI shape tests that run programs go
 
@@ -186,6 +201,8 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
   2026-11-29 (the wide-values RFC's D4):** the C shape tests and the nested struct
   probe run in part 14's linked-object test; the `fx` program moves to
   part 15, where the `fx` platform gets its arm32 entry.
+- **Changed since (2026-12-21):** the program is
+  `test/fx/abi_call_shapes.roc`.
 
 ### D5. How `CallBuilder` takes a 64-bit argument on arm32
 
@@ -273,3 +290,5 @@ oracle.
   and shape tests against `zig cc`-compiled C (R1).
 - **Oracle:** all four commits passed. `linux-core` on the head passed
   (71 passed, 74 min). Pushed and opened as fork PR 17.
+- **Changed since (2026-12-21):** N-57 is done:
+  `src/eval/host_trampoline.zig` and the CLI support arm32.

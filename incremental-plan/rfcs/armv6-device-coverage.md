@@ -1,5 +1,7 @@
 # ARMv6 device coverage: who an ARMv6 floor would add
 
+> **Scope:** ARMv6 Linux boards (Raspberry Pi 1, Zero, Zero W), not ARMv6-M microcontrollers. Those are a goal of their own since 2026-12-21.
+>
 > **Decision (2026-12-13):** the owner decided not to support ARMv6. arm32 stays ARMv7-A + VFPv3-D32 + NEON. Kept for reference.
 
 - **Status:** Research note. No code changed, nothing built, nothing run

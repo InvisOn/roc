@@ -1,7 +1,12 @@
 # Part 20: arm32 docs and the required lane
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 34 and its restacks 54 and 75 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
 - **Plan row:** 20
-- **Branch:** `arm32/docs` (not yet created), on part 19's `arm32/switch`
+- **Branch:** `arm32/docs`, on part 19's `arm32/switch`
   (`76fa8b345d`)
 - **Status:** decided 2026-12-08: D1 option 1, D2 option 1. The
   linked-test fix is decided
@@ -85,6 +90,9 @@ is real.
    - Cost: about 250 to 350 lines in two places.
    - Benefit: follows `src/backend/llvm/README.md`'s precedent; keeps
      command lines out of `design.md`.
+- **Changed since (2026-12-21):** `design.md` has four sections, not one:
+  "arm32 Code Generation", "arm32 Default Backend", "arm32 Testing" and
+  "arm32 Limits".
 
 ### D2. Which arm32 lanes become required
 
@@ -102,6 +110,12 @@ is real.
 
 Note: whether the nightly gate's result blocks anything is the
 maintainers' setting, not this file's.
+
+- **Changed since (2026-12-21):**
+  - Done: `ci_cross_compile.yml` has no `continue-on-error` left. These
+    lanes run nightly.
+  - MiniCI runs the encoding oracle and the link smoke on every PR. Moving
+    more arm32 checks there is in progress and not in the PR.
 
 ## Testing
 

@@ -1,13 +1,18 @@
 # Part 21: 16-aligned stack frames on 32-bit Arm
 
-- **Status:** Implemented, uncommitted, for review (2026-12-09)
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 35 and its restacks 55 and 76 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
+- **Status:** Done (2026-12-09)
 - **Scope:** Branch
 - **Plan row:** 21
 - **Branch:** `arm32/frame-align`
-- **Fork PR:** not yet
+- **Fork PR:** 35
 - **Parent:** none
 - **Base:** `arm32/docs` (`05951a6a30`, fork PR 34)
-- **Head:** not yet
+- **Head:** `0ef20ecc76`
 
 ## Abstract
 
@@ -100,6 +105,8 @@ Commit `05951a6a30` plus part 22's diff. Run from the part 22 worktree.
      - Benefit: no realignment in Roc-to-Roc calls.
 - **Recommendation:** Alternative 1.
 - **Consequences:** a few instructions per call on arm32. The dev backend is for fast compiles, not fast code, so this is acceptable.
+- **Changed since (2026-12-21):** the code has no base register for incoming
+  arguments. "Found while implementing" below describes what it does.
 
 ### D2. Which frames realign
 

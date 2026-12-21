@@ -1,5 +1,9 @@
 # Scope: an ARMv6 floor for arm32 (Raspberry Pi 1, Zero, Zero W)
 
+> **Scope:** ARMv6 Linux boards (Raspberry Pi 1, Zero, Zero W), not ARMv6-M microcontrollers. Those are a goal of their own since 2026-12-21.
+>
+> **Decision (2026-12-13):** the owner decided not to support ARMv6. arm32 stays ARMv7-A + VFPv3-D32 + NEON. Kept for reference.
+
 - **Status:** Scoping only. No code changed.
 - **Code checked at:** `arm32/glue`, commit `96bb33f183` (part 22). Every
   `path:line` below is at that commit unless it says otherwise.
@@ -697,6 +701,9 @@ New ones needed:
 - The testing plan would gain an ARMv6 board run, if one is available.
 
 ## 8. Open decisions for the owner
+
+**Answered (2026-12-13):** none of these need an answer. ARMv6 Linux boards
+are not supported.
 
 1. **One floor or a twin?** Recommended: the twin (3.5, A).
 2. **Target names.** Proposed: `arm32v1linux` and `arm32v1musl`, after

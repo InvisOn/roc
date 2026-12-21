@@ -1,5 +1,9 @@
 # Incremental Plan PR reviews
 
+> **A record from October 2026.** PRs #3, #6, #8 and #9 are closed; #5 and #7
+> are still open. Later reviews are in `reviews/`; the current state is in
+> [STATE.md](STATE.md).
+
 ## 2026-10-24, correction: #9's oracle did not check the eval cases
 
 The step-2 recheck said the relative oracle passed for #9 against

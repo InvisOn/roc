@@ -1,5 +1,10 @@
 # Part 18: NEON SIMD
 
+- **Now (2026-12-21):**
+  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
+    fork PR 79 and upstream draft PR 14096.
+  - Fork PR 30 and its restacks 51 and 72 are superseded by PR 79. The
+    branches, worktrees and hashes below are from the first stack.
 - **Status:** Done (fork PR 30, 2026-12-07)
 - **Scope:** Branch
 - **Plan row:** 18
@@ -57,6 +62,12 @@
      - Benefit: no inherited choices.
 - **Recommendation:** 1.
 - **Outcome:** alternative 1.
+- **Changed since (2026-12-21):**
+  - The NEON lowering now sits in the arm32 arms of the shared `switch
+    (isa)` code in `src/backend/dev/LirCodeGen.zig`. The separate
+    `generateSimd...Neon` functions are gone.
+  - Some helpers remain, such as `emitBasicSimdVectorNeon` and
+    `emitSimdClmulNeon`.
 
 ### D2. How the part is split
 
@@ -106,6 +117,8 @@
      - Benefit: all SIMD checks in one place.
 - **Recommendation:** 1. Part 20 can move it when the lane becomes required.
 - **Outcome:** alternative 1.
+- **Changed since (2026-12-21):** the job is required since part 20. The
+  corpus still runs there, not in `ci/check_simd_codegen.sh`.
 
 ### D5. Storing vector results (N-126)
 
