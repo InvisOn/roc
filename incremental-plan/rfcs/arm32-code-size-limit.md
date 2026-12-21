@@ -15,9 +15,9 @@ The arm32 dev backend refuses a program with more than 32 MiB - 4 bytes
 of code. This is a gap, not a design choice. A32 `b` and `bl` reach only
 32 MiB, and arm32 has no branch islands yet. aarch64 has them for its
 128 MiB `bl`. This RFC recommends the same shape for arm32: islands
-between procedures, holding 12-byte position-independent veneers
+holding 12-byte position-independent veneers
 (`movw ip` / `movt ip` / `add pc, pc, ip`) for calls that do not reach.
-Code under 32 MiB gets no veneers, so its bytes stay the same. The work
+Code well under 32 MiB gets no veneers, so its bytes stay the same. The work
 should land as a follow-up after the arm32 PR. Until then the limit is
 documented as temporary in design.md.
 
@@ -84,7 +84,7 @@ the same file builds (23,696,586 bytes of text) and the binary prints
 The unit tests pin the refusal with filler bytes instead of a real
 program:
 
-- `src/backend/dev/NativeProcCompiler.zig:661`: a buffer of exactly
+- `src/backend/dev/NativeProcCompiler.zig:658`: a buffer of exactly
   `code_limit` bytes passes, one word more is `error.CodeTooLarge`.
 - `src/backend/dev/HostSplice.zig:549`: stubs out of reach of a `bl` at
   the first code byte.
@@ -134,8 +134,11 @@ program:
 - **How aarch64 does it** (`src/backend/dev/aarch64/CodeGen.zig:480-560`,
   `:715-990`):
   - Every branch site is recorded as it is emitted (`BranchSite`).
-  - At procedure boundaries, `maybeEmitBranchIsland` gives veneers to
-    open sites about to age out of reach.
+  - At procedure and statement boundaries, `maybeEmitBranchIsland` gives
+    veneers to open sites about to age out of reach. A `b` jumps over
+    the island.
+  - `prepareForAppend` does the same before a finished region is
+    appended, using the region's exact length.
   - `patchCall` and `patchJump` place a veneer on demand when a known
     target is too far.
   - A veneer is `adr`, `movz`, `movk`, `add`, `br` (20 bytes).
@@ -147,8 +150,10 @@ program:
   arms:
   - `LirCodeGen.emitBranchIslandIfNeeded` and `logBranchIsland`
     (`src/backend/dev/LirCodeGen.zig:27896`, `:28409`).
-  - Its call sites at procedure boundaries, each with
-    `.arm32, .x86_64 => {}` (`:15309`, `:23039`, `:25218`, `:28695`).
+  - Its call sites, each with `.arm32, .x86_64 => {}`: before a
+    procedure or helper (`:15309`, `:23039`, `:28695`) and before a
+    statement (`:25218`).
+  - The append and end-of-image hooks (`:27950-27957`, `:28394-28402`).
   - The `.branch_island` region kind (`src/backend/dev/CodeExcerpt.zig:148`).
   - Veneer offsets on excerpt references (`CodeExcerpt.zig:61`, `:85`),
     and `codeRefVeneer` / `registerAssembledRefVeneer`, which today assert
@@ -168,14 +173,18 @@ program:
 
 - **Acceptable upstream.** Follow aarch64's existing shape and hooks.
   Do not add a second mechanism next to it.
-- **No change to code under the limit.** Programs below 32 MiB must keep
-  byte-identical output, so snapshots and code-identity tests do not move.
+- **No change to code well under the limit.** aarch64 starts islands about
+  1/8 of the reach early, as a safety margin. With the same margin, arm32
+  programs below about 27 MiB keep byte-identical output, so snapshots and code-identity tests do not move.
 - **No heuristics or fallbacks** (AGENTS.md). Whether a call gets a
   veneer must follow from exact offsets, as on aarch64.
 - **Jumps inside a procedure do not bind.** `b<cond>` reaches as far as
   `bl`. A procedure needs over 8 million instructions to break it, which
-  is not realistic. So islands are needed only between procedures, and a
-  single procedure over 32 MiB can stay refused.
+  is not realistic. So jumps need no veneers, and a jump that does not
+  reach can stay refused.
+- **Islands are still needed inside procedures.** A call near the start of
+  a long procedure can move out of reach before the procedure ends. So
+  arm32 needs the statement-boundary check too, as aarch64 has.
 - **Review size.** Keep it out of the arm32 PR, which is frozen. Land as
   its own PR.
 
@@ -202,15 +211,15 @@ program:
     arm32 leaves empty.
 - **Alternatives:**
   1. **Branch islands, as aarch64**
-     - What: record each `bl` site. At procedure boundaries, emit an
-       island with a veneer for each open site about to leave reach.
+     - What: record each `bl` site. At procedure and statement
+       boundaries, and before an append, emit an island with a veneer for each open site about to leave reach.
        Patch a known far target through a veneer on demand.
      - Cost: arm32 branch-site tracking in `arm32/CodeGen.zig` (about
        300-500 lines with tests). Fill the empty arms in `LirCodeGen`.
        Drop the arm32 "no veneers" assertions. Relax
        `NativeProcCompiler.run` and `HostSplice.placeStubs`.
      - Benefit: one mechanism for every path (unit compile, whole
-       program, composition, in-process). No bytes change under 32 MiB.
+       program, composition, in-process). No bytes change below about 27 MiB.
        3 extra instructions only on far calls.
   2. **Every call is a long call**
      - What: `movw ip` / `movt ip` / `add ip, pc` / `blx ip` for every
@@ -224,8 +233,8 @@ program:
        offsets need patching again. Same as the rejected two-pass layout.
      - Benefit: no islands.
 - **Recommendation:** Alternative 1.
-- **Consequences:** `CodeTooLarge` stays only for a single procedure over
-  32 MiB. The CLI, REPL, glue and evaluator messages narrow to that case.
+- **Consequences:** `CodeTooLarge` stays only for a jump that does not
+  reach, which takes a single procedure of about 32 MiB. The CLI, REPL, glue and evaluator messages narrow to that case.
 
 ### D2. What does a veneer look like?
 
@@ -302,10 +311,11 @@ program:
 - **How we'd notice:** a reduced-reach test that calls with live values
   across a veneered call; a run of the big program.
 - **Mitigation:** r12 is never allocated (design.md "arm32 Code
-  Generation"). Islands sit only between procedures.
+  Generation"). But argument setup and the frame-replacing tail call use
+  it as scratch, so check that no value is live in r12 at any `bl`.
 - **If it happens:** treat it as an invariant breach in the allocator.
 
-### R2. Output under 32 MiB changes
+### R2. Output well under 32 MiB changes
 
 - **Likelihood:** Low
 - **Impact:** Medium
@@ -336,7 +346,7 @@ zig build run-check-snapshots
 - Unit tests lower the reach, as aarch64's do, so a few KiB of code
   exercise veneers: open sites, a known far target, an excerpt placed past
   the reach, a call into a stub.
-- The filler tests flip: `NativeProcCompiler.zig:661` builds a buffer over
+- The filler tests flip: `NativeProcCompiler.zig:658` builds a buffer over
   `code_limit`. The single-procedure jump test stays.
 - A real program: the generated `big.roc` above, built with
   `--target=arm32musl --opt=dev` and run under `qemu-arm`. Its output
@@ -346,7 +356,7 @@ zig build run-check-snapshots
 
 ## Recommendation
 
-- D1: branch islands between procedures, as aarch64 has.
+- D1: branch islands at the same places as aarch64's, for calls only.
 - D2: 12-byte `movw ip` / `movt ip` / `add pc, pc, ip` veneers.
 - D3: a shared branch-site module, aarch64 moved onto it first.
 - D4: a follow-up PR after the arm32 PR. Document the limit as temporary
