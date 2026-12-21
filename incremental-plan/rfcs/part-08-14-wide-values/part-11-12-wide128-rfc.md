@@ -1,8 +1,13 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PRs 22 and 24, and their restacks 44, 45, 65 and 66, are superseded
     by PR 79. The branches, worktrees and hashes below are from the first
     stack.
@@ -433,7 +438,7 @@ This is a rough estimate with low confidence. Parts 9 and 10 used about
 - **Likelihood:** Medium
 - **Impact:** High (wrong results)
 - **How we'd notice:** byte tests, short sequences run under qemu on the
-  desktop, and part 14's linked tests. They use four different words and
+  build machine, and part 14's linked tests. They use four different words and
   values that carry across each word.
 - **Mitigation:** shared helpers for each pattern. Nothing may change
   the flags between the words of a carry chain.
@@ -508,7 +513,7 @@ This is a rough estimate with low confidence. Parts 9 and 10 used about
   - every hash operation, with different high and low words.
 - **Independence:** expected instructions are written out where
   possible. Where a test must use a driver helper, the review lists it.
-- **qemu on the desktop:** new arithmetic sequences run with expected
+- **qemu on the build machine:** new arithmetic sequences run with expected
   results worked out another way. Swapping some sequences on purpose
   must make the check fail. This does not test builtin calls or whole
   Roc programs.
@@ -547,7 +552,7 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    result covers a new local and one that already has a slot, and checks
    that registers are freed.
 
-   The generated code for 28 sequences ran under qemu on the desktop.
+   The generated code for 28 sequences ran under qemu on the build machine.
    All 574,812 cases were right. This does not cover builtin calls,
    crash code, constants, stores through a pointer, Dec or whole Roc
    programs. The tests caught 27 of 28 deliberate mistakes. The other
@@ -574,7 +579,7 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    - **N-133 (option 1):** a test checks that Dec math calls free their
      registers on 64-bit targets.
 
-   The generated code for 39 sequences ran under qemu on the desktop,
+   The generated code for 39 sequences ran under qemu on the build machine,
    with C versions of the builtins. All 141,071 cases were right, and
    every shift count was extended. This does not cover Roc's own
    builtins, the results of Dec multiply or divide, Dec math functions,
@@ -599,7 +604,7 @@ Commits 1 to 4 are in part 11, and 5 and 6 are in part 12:
    - **N-139 (option 1):** correct two comments that no longer matched
      the code.
 
-   The generated code for 170 sequences ran under qemu on the desktop,
+   The generated code for 170 sequences ran under qemu on the build machine,
    with C versions of the builtins. All 378,930 cases were right. Only
    comments and tests changed after that run. This does not cover Roc's
    own builtins or whole Roc programs. The tests caught 28 of 36

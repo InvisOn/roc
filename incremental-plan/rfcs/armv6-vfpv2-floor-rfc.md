@@ -20,6 +20,17 @@
 - **Toolchain checked:** Zig 0.17.1 (its LLVM), GCC 13
   (`arm-linux-gnueabihf-gcc`), `qemu-arm-static` with `-cpu arm1176`.
 - **Date:** 2026-12-13.
+- **Re-checked:** 2026-12-22, against the arm32 PR at rebased tip
+  `831cf1bfae` (fork PR #79, upstream draft PR 14096; 150 commits on
+  upstream `c77e6c6827`). Line numbers below were not moved to it.
+  - The floor is unchanged: `.v7a, .vfp3, .neon`
+    (`src/target/mod.zig:886`), contract test at `:1387`.
+  - The C glue still stops with `#error` without NEON
+    (`src/glue/src/CGlue.roc:1805`).
+  - The arm32 PR is dev backend only. On arm32, `roc build` uses `dev`
+    by default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+  - LLVM for arm32 is a follow-up branch, `arm32-llvm-follow-up`
+    (`ff7a8b9f81`), not built or tested yet.
 
 ## Abstract
 
@@ -67,8 +78,8 @@ about 22 to 32 working days, as three parts after part 22.
 
 ### Breakages you can run
 
-Commit `2c0d056d06`. No arm32 build was run for this RFC (the desktop
-is reserved tonight). These use only `zig cc` and qemu, from any
+Commit `2c0d056d06`. No arm32 build was run for this RFC (no build
+machine was free that day). These use only `zig cc` and qemu, from any
 directory.
 
 1. A `movw` is illegal on ARMv6:
@@ -135,8 +146,10 @@ directory.
 - Alpine's and Raspberry Pi OS's ARMv6 hard-float userlands as targets
   (follows directly, untested). Alpine's own page refused automated
   reads (HTTP 403), so its armhf baseline is not verified here.
-- An `arm32v1` C-ABI target in `layout.abi` that `--opt=speed` for arm32
-  could reuse later (possible later, not planned).
+- An `arm32v1` C-ABI target in `layout.abi` that LLVM builds for arm32
+  could reuse later (possible later, not planned). The arm32 PR has no
+  LLVM build for arm32; that is the follow-up branch
+  `arm32-llvm-follow-up`.
 - Running `roc` itself on a Pi Zero (possible later, not planned; scope
   note 3.9 found it likely impractical at 512 MB).
 
@@ -359,6 +372,9 @@ Each item: where, the ARMv6 replacement, cost, test impact.
       (`src/backend/llvm/MonoLlvmCodeGen.zig:229`). It doesn't depend on
       the CPU. No change. The run shim's C ABI for vectors does change
       at `v1` (D6).
+    - In the arm32 PR (`831cf1bfae`) the LLVM backend compiles no arm32
+      procedures (`MonoLlvmCodeGen.compilesProceduresFor`), so only the
+      run shim uses this layout. Same line there.
 
 ## Discussion
 

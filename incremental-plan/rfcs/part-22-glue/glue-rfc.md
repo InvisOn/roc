@@ -1,8 +1,13 @@
 # Part 22: `roc glue` output for 32-bit Arm
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 36 and its restacks 56 and 77 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
 - **Status:** Done (2026-12-09)
@@ -136,14 +141,15 @@ Found by the platform survey (2026-12-08), reproduced today with the `roc` from 
 
 - **Zig's arm32 C ABI.** Zig 0.17 mislowers one aggregate argument on arm64 (the existing skip, upstream issue 10392). If it mislowers one on arm32, the runtime test will show it. A skip like arm64's is the precedent; the alternative is reporting it to Zig and waiting.
 - **Rust's `improper_ctypes` lint:** checked 2026-12-08; it does not fire for `i128` on `armv7` (rustc 1.100.1).
-- **Changed since (2026-12-21):**
+- **Changed since (2026-12-22):**
   - The "Zig's arm32 C ABI" risk happened. Zig 0.17 puts some struct
     arguments in the wrong registers on 32-bit Arm (Zig issue 37018).
   - The Zig glue now stops with a compile error for the affected functions
     (`src/glue/src/ZigGlue.roc`). A host writes them in C and lists them in
     `roc_hosted_outside_zig`.
-  - The tests are in `test/glue/arm32-zig-struct-args/`. This is in round 6,
-    which is not pushed yet.
+  - ZigGlue places each argument both as the C ABI does and as Zig does, and
+    refuses only a function where they differ.
+  - The tests are in `test/glue/arm32-zig-struct-args/`.
 
 ## Checks
 

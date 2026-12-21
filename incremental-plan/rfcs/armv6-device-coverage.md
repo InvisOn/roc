@@ -13,6 +13,11 @@
   for a Raspberry Pi they already own?
 - **Date:** 2026-12-13. Every web source below was read on that date.
   Each citation also gives the source's own date where it has one.
+- **Re-checked:** 2026-12-22, against the arm32 PR at rebased tip
+  `831cf1bfae`, 150 commits on upstream `c77e6c6827` (fork PR #79,
+  upstream draft PR 14096). The floor is unchanged:
+  ARMv7-A + VFPv3-D32 + NEON (`src/target/mod.zig:886`). Web sources
+  were not re-read.
 
 How to read this note:
 
@@ -378,7 +383,7 @@ Rough model (estimate; every input is from sections 2 and 3):
 
 - Pis in active hobby use that Roc can target today:
   - 64-bit OS on Pi 3 and later: aarch64 (upstream).
-  - 32-bit OS on Pi 2 and later: arm32 (this fork).
+  - 32-bit OS on Pi 2 and later: arm32 (the arm32 PR, not merged yet).
   - Together: about 95 to 99% of active hobby Pis.
 - Added by ARMv6: about 1 to 5% of active hobby Pis (central 2 to 3%).
 - Counting every Pi ever sold, drawers and factories included: ARMv6
@@ -433,7 +438,11 @@ In people (judgement, wide error):
     the main arm32 PR, or the testing plan) reaches more people.
 - **Revisit C if:** users ask for Pi Zero or Pi 1 support in issues or
   chat; or upstream asks for it when reviewing arm32; or a cheap path
-  appears (for example the LLVM `--opt=speed` route for arm32, which
-  the RFC lists as possible later).
+  appears (for example LLVM building arm32 code, which the RFC lists as
+  possible later).
+  - The arm32 PR is dev backend only: on arm32, `roc build` uses `dev`
+    by default and refuses `--opt=size` and `--opt=speed`.
+  - LLVM for arm32 is a separate follow-up branch,
+    `arm32-llvm-follow-up`, not built or tested yet.
 - Keep the RFC as the ready plan for that day; this note is its
   "is it worth it" answer.

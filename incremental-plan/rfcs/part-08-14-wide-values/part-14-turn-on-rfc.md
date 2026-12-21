@@ -1,8 +1,13 @@
 # Part 14: turn arm32 on
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 26 and its restacks 47 and 68 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -134,7 +139,7 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   object with the encoder and `ElfWriter`, links it with a C `main`
   through `zig cc -target arm-linux-musleabihf`, and reads the result
   back. It does not run it; since 2026-12-12 the linked tests do (D4).
-  `qemu-arm-static` is installed on the desktop.
+  `qemu-arm-static` is installed on the build machine.
 - **The reference** (`e0fa273ebf`) has `emitSwitchCondCompare`, a pair
   compare for a condition wider than the word.
 
@@ -269,12 +274,14 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   sum counts them. The size check also runs when every procedure is
   kept; only the vector refusal is skipped then, and in a composition
   with no roots.
-- **Changed since (2026-12-21):**
-  - The limit is `code_limit` in `src/backend/dev/arm32/mod.zig`. Jumps and
-    calls are also checked one by one when they are patched.
+- **Changed since (2026-12-22):**
+  - The whole-program limit is gone. A call that does not reach goes
+    through a veneer in a branch island, as on aarch64 (design.md "arm32
+    Limits").
+  - `CodeTooLarge` now means only a jump inside one procedure of about
+    32 MiB (`CodeGen.patchJump` in `src/backend/dev/arm32/CodeGen.zig`).
   - The CLI, `roc test`, the REPL, glue and compile-time evaluation all
-    report `CodeTooLarge` (`src/cli/main.zig`).
-  - Branch islands, which lift the limit, are in progress and not in the PR.
+    report it as a function that is too large (`src/cli/main.zig`).
 
 ### D3. How a `switch` compares a condition wider than a word
 
@@ -351,11 +358,13 @@ Part 14's linked tests therefore drive `ObjectFileCompiler` directly (D4).
   - It runs under `qemu-arm-static -cpu cortex-a9`, like the cases.
   - It must exit 0 and print exactly the smoke message, then
     `roc_link_smoke returned 42` (the smoke tool's `expected_stdout`).
-- **Changed since (2026-12-21):**
+- **Changed since (2026-12-22):**
   - The linked cases are written as expressions only (part 20), so they run
     on arm32.
   - `zig build build-arm32-linked` keeps the executables for running on
     hardware.
+  - `run-check-arm32-linked` is in MiniCI now. It runs on every pull
+    request, in the `linux-arm32` shard.
 
 ### D5. Whether part 14 is split
 

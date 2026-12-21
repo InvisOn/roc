@@ -1,6 +1,6 @@
 # Review: Compile whole procedures for arm32
 
-- **Now (2026-12-21):** every recommended fix was taken (see the Outcome in
+- **Now (2026-12-22):** every recommended fix was taken (see the Outcome in
   `part-14-turn-on-rfc.md`). A record of that review, not of today's code.
 
 Commit: `3e9e88863d` (parent `a1d8dd39f9`)

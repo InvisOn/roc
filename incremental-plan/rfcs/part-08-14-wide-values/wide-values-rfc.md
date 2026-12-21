@@ -1,8 +1,13 @@
 # 64-bit and 128-bit values on 32-bit registers
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PRs 19 to 22 and 24 to 26, and their restacks, are superseded by PR
     79. The branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -220,7 +225,7 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
   README asks for eval cases in CI, but parts 15 and 16 come later. The
   `fx` platform has no arm32 entry until part 15, so part 7's D4 shape
   tests cannot run through it in parts 8 to 14 either. `qemu-arm-static` is
-  installed on the desktop.
+  installed on the build machine.
 - **Alternatives:**
   1. **A linked-object test in part 14:** build LIR procedures into an
      arm32 object, link it with a small C host through the pinned

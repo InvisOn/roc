@@ -1,8 +1,13 @@
 # Part 13: collections, reference counting and dynamic values
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 25 and its restacks 46 and 67 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -96,6 +101,9 @@ Line numbers are for `720b9f88eb`. The ones in `sites.tsv` and
 - **Branch range.** arm32's `B` and `BL` reach ±32 MiB, so it needs no
   branch islands, the same as x86_64. Code past that range is part 14's
   user-facing error (N-51).
+  - **Changed since (2026-12-22):** arm32 now has branch islands. Far calls
+    go through veneers, so only a jump inside one procedure of about 32 MiB
+    is refused (design.md "arm32 Limits").
 
 ## Where each width use goes
 

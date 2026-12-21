@@ -1,8 +1,13 @@
 # Part 7: the AAPCS32 calling convention
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 17 and its restacks 40 and 61 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -182,7 +187,12 @@ shown is the gap: `isa.zig`'s `Abi.cAbi` returns `unreachable` for
   - `abiTarget` returns `.arm32` (`src/backend/llvm/MonoLlvmCodeGen.zig`),
     because the run shim needs it (part 16, D8).
   - LLVM still compiles no Roc procedures for arm32: `compilesProceduresFor`
-    in the same file refuses it.
+    in the same file refuses it. So `dev` is arm32's default, and
+    `--opt=size` and `--opt=speed` are refused there (design.md "arm32
+    Default Backend").
+  - `layout.abi.markRegisterOverflow` now has an arm32 rule (r0 to r3 and
+    s0 to s15, as AAPCS32's VFP variant spends them). LLVM procedures for
+    arm32 are the follow-up branch `arm32-llvm-follow-up`, not this PR.
 
 ### D4. Where the ABI shape tests that run programs go
 

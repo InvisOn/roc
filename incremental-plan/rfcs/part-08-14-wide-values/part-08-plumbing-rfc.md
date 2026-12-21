@@ -1,8 +1,13 @@
 # Part 8: scalar and control-flow plumbing
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 19 and its restacks 41 and 62 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -341,11 +346,12 @@ These are numbered within this step: "part 8's D1" is not the branch RFC's D1.
   An out-of-range program must be reported to the user
   before arm32 is turned on (part 14, N-51). Until then no target can
   select arm32. `inline_call` stays aarch64-only.
-- **Changed since (2026-12-21):**
-  - Arm32 still has no veneers. A jump out of reach is refused when it is
-    patched (`patchJump`), and a call by `checkCallReaches` in
-    `src/backend/dev/LirCodeGen.zig`.
-  - Branch islands, which lift the limit, are in progress and not in the PR.
+- **Changed since (2026-12-22):** reversed.
+  - arm32 now has veneers. A call that does not reach goes through a
+    12-byte veneer in a branch island, using aarch64's bookkeeping
+    (`BranchIslands.zig`; design.md "arm32 Limits").
+  - Only a jump inside one procedure is still refused when it is patched
+    (`patchJump` returns `CodeTooLarge`). `checkCallReaches` is gone.
 
 ## Risks
 

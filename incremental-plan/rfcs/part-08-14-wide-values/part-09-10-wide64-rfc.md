@@ -1,8 +1,13 @@
 # Parts 9 and 10: word and 64-bit values
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PRs 20 and 21, and their restacks 42, 43, 63 and 64, are superseded
     by PR 79. The branches, worktrees and hashes below are from the first
     stack.
@@ -600,7 +605,7 @@ The order is:
      crash checks. **Part 14's linked tests must cover both limits.**
 
    The generated code for 21 sequences each for U64 and I64 ran under
-   qemu on the desktop. All 883,008 cases were right. This does not
+   qemu on the build machine. All 883,008 cases were right. This does not
    cover crash code, narrow types or whole Roc programs.
 4. Add division, remainder and modulo, with their checks (D4). Compile
    `generateIntBinop` whole. **Test each operation through
@@ -628,7 +633,7 @@ The order is:
    - N-113 (option 1): the tests also compare symbol scopes.
 
    The generated code for 64 sequences (8 operations on 8 integer types)
-   ran under qemu on the desktop. All 1,329,115 cases were right. The
+   ran under qemu on the build machine. All 1,329,115 cases were right. The
    division functions came from the cross-compiler's library, **not
    Zig's compiler-rt**. This does not cover whole Roc programs. The
    tests caught 28 of 29 deliberate mistakes. N-113 catches the other.
@@ -643,7 +648,7 @@ The order is:
      a signed conversion for unsigned integers of at most 32 bits.
    - N-117 (option 1): an arm32 test covers `signExtendGeneral`.
 
-   The generated code for 116 sequences ran under qemu on the desktop.
+   The generated code for 116 sequences ran under qemu on the build machine.
    All 2,505,702 cases were right. In 54 of them, rounding an F32 twice
    would give the wrong answer. The `__aeabi_*` functions came from the
    cross-compiler's library, **not Zig's compiler-rt**. This does not
@@ -655,7 +660,7 @@ The order is:
    test checks that registers are freed. `generateNumFromStr` needs no
    change, because copying its result uses the size from the layout.
 
-   The generated code for 25 sequences ran under qemu on the desktop.
+   The generated code for 25 sequences ran under qemu on the build machine.
    All 764,992 cases were right, including comparisons with NaN on the
    left, the right and both sides. This does not cover builtin calls,
    float to string, number parsing or whole Roc programs. **Part 14's

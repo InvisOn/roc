@@ -1,8 +1,13 @@
 # Part 6: the arm32 code generator, frames and register roles
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 16 and its restacks 39 and 60 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -401,8 +406,9 @@ oracle ran on each (results below).
   `git add -N`'d before every check run.
 - **Oracle:** all seven commits passed. `linux-core` on the head passed
   (71 passed, 69 min). Pushed and opened as fork PR 16.
-- **Changed since (2026-12-21):**
-  - Everything under "Owed by parts 8 to 14" is done. The limit is
-    `code_limit` in `src/backend/dev/arm32/mod.zig`, 4 bytes under 32 MiB.
-  - E-21: code over the limit is still refused. Branch islands, which lift
-    the limit, are in progress and not in the PR.
+- **Changed since (2026-12-22):**
+  - Everything under "Owed by parts 8 to 14" is done.
+  - E-21 is reversed: far calls go through veneers in branch islands, so a
+    program's code has no size limit. `code_limit` is gone.
+  - Only a jump inside one procedure of about 32 MiB is refused
+    (`CodeTooLarge`; design.md "arm32 Limits").

@@ -1,6 +1,7 @@
 # Lift the arm32 32 MiB code limit
 
-- **Status:** Accepted (2026-12-21), with D4 changed: it goes into the arm32 PR
+- **Status:** Implemented in the arm32 PR (accepted 2026-12-21, with D4
+  changed: it goes into the arm32 PR)
 - **Scope:** Branch
 - **Plan row:** none; part of the arm32 PR
 - **Branch:** `arm32-ARMv7-A`
@@ -10,6 +11,9 @@
 - **Head:** `552b472acc`. Every `path:line` below is at this commit. The
   arm32 PR has moved on since: "Changes since then" lists what matters
   here.
+- **arm32 PR now:** rebased tip `831cf1bfae` (branch `arm32-r7-fix`, for
+  fork branch `arm32-ARMv7-A`), 150 commits on upstream `c77e6c6827`, the
+  fork's `main`. Hashes below are the rebased ones.
 
 ## Abstract
 
@@ -20,7 +24,7 @@ of code. This is a gap, not a design choice. A32 `b` and `bl` reach only
 holding 12-byte position-independent veneers
 (`movw ip` / `movt ip` / `add pc, pc, ip`) for calls that do not reach.
 Code well under 32 MiB gets no veneers, so its bytes stay the same. The work
-goes into the arm32 PR.
+is done, in the arm32 PR.
 
 ## Problem
 
@@ -33,15 +37,31 @@ goes into the arm32 PR.
 
 ### Changes since then
 
-- design.md "arm32 Limits" now says the limit is a gap, not a design
-  choice. It describes the islands and veneers recommended here.
-- `roc build` now picks the dev backend for arm32 by itself, so
-  `--opt=dev` below is optional.
-- The wrong second report is fixed in the arm32 PR. The program below now
-  gets one message, "program too large", that names the module and the
-  limit. A CLI test builds such a program and pins the message:
-  "roc build names the module over the arm32 code limit"
+- The limit is lifted in the arm32 PR. Calls that do not reach go
+  through veneers in branch islands, as recommended here. The commits:
+  - `82dfeca86f` Share branch-site bookkeeping between instruction sets
+  - `60f9bbe2a0` Send far arm32 calls through veneers
+  - `3e909597a4` Build arm32 programs of any size
+  - `94e9f76023` Build and run a large arm32 program in the CLI tests
+  - `7dfa9324a0` Fix lint failures in the branch island and glue code
+  - `ef54f98a2d` Place branch islands in time for an excerpt's early calls
+- design.md "arm32 Limits" now describes the islands and veneers as
+  built. It no longer calls the limit a gap.
+- `roc build` with no `--opt` picks the dev backend for arm32
+  (`defaultBuildOpt`). So `--opt=dev` below is optional. An explicit
+  `--opt=size` or `--opt=speed` is refused for arm32.
+- The wrong second report was fixed first (`3143869f73`). The program
+  below now builds. The CLI test "roc build for arm32 builds a program
+  with more code than a call reaches" builds it and runs it on an arm32
+  host, or under `qemu-arm-static` where installed
   (`src/cli/test/parallel_cli_runner.zig`).
+- `CodeTooLarge` now means only a jump inside one procedure of about
+  32 MiB. Its messages say a function is too large and should be split.
+- `code_limit` and the whole-code checks in `NativeProcCompiler.run`,
+  `ObjectFileCompiler` and `HostSplice.placeStubs` are gone.
+- A new developer-diagnostic variable, `ROC_ARM32_BRANCH_REACH_BYTES`,
+  lowers the reach the island decisions assume, so small programs
+  exercise islands. Release compilers don't read it.
 
 ### Breakages you can run
 
@@ -89,7 +109,7 @@ the same file builds (23,696,586 bytes of text) and the binary prints
   "did not say why" report (`src/cli/main.zig:1380-1388`,
   `src/cli/CliProblem.zig:1194-1197`).
 - This second report was a separate bug, now fixed (see "Changes since
-  then"). The limit itself stays.
+  then"). The limit itself is now lifted too.
 
 The unit tests pin the refusal with filler bytes instead of a real
 program:
@@ -188,6 +208,9 @@ program:
   1/8 of the reach early, as a safety margin. With the same margin, arm32
   programs below about 27 MiB keep byte-identical output, so
   snapshots and code-identity tests do not move.
+  - As built, arm32 keeps 4 MiB for the code between two checks and a
+    quarter of a MiB for prologues. design.md: "A program well under
+    28 MiB has no islands."
 - **No heuristics or fallbacks** (AGENTS.md). Whether a call gets a
   veneer must follow from exact offsets, as on aarch64.
 - **Jumps inside a procedure do not bind.** `b<cond>` reaches as far as
@@ -216,7 +239,8 @@ program:
 
 ### D1. How does a far call reach its target?
 
-- **Status:** Accepted (2026-12-21)
+- **Status:** Accepted (2026-12-21); implemented in `60f9bbe2a0` and
+  `3e909597a4`
 - **Context:**
   - Calls between procedures are the only branches that bind.
   - aarch64 already solves this with branch islands, through hooks that
@@ -252,7 +276,7 @@ program:
 
 ### D2. What does a veneer look like?
 
-- **Status:** Accepted (2026-12-21)
+- **Status:** Accepted (2026-12-21); implemented in `60f9bbe2a0`
 - **Context:**
   - Excerpts are moved between programs, so a veneer must not hold an
     absolute address.
@@ -282,7 +306,8 @@ program:
 
 ### D3. Share the branch-site bookkeeping with aarch64?
 
-- **Status:** Accepted (2026-12-21)
+- **Status:** Accepted (2026-12-21); implemented in `82dfeca86f`
+  (`src/backend/dev/BranchIslands.zig`)
 - **Context:**
   - aarch64's site list, open-site scan and "island needed" test are the
     same math for any reach. Only the encodings differ.
@@ -302,7 +327,7 @@ program:
 
 ### D4. When?
 
-- **Status:** Accepted (2026-12-21): alternative 2
+- **Status:** Accepted (2026-12-21): alternative 2; done, in the arm32 PR
 - **Context:** the arm32 PR is large and in its final test round.
 - **Alternatives:**
   1. **A follow-up PR after the arm32 PR lands**
@@ -347,6 +372,9 @@ program:
 - **Mitigation:** calls to compiler functions take `extern_call` veneers
   like aarch64's, which reach the stubs from anywhere.
 - **If it happens:** keep the `placeStubs` refusal until it is covered.
+- **Outcome:** in-process code calls the compiler through stubs that the
+  bookkeeping keeps in reach. The `placeStubs` refusal is gone
+  (`60f9bbe2a0`).
 
 ## Testing
 
@@ -371,6 +399,13 @@ zig build run-check-snapshots
   `--target=arm32musl --opt=dev` and run under `qemu-arm`. Its output
   must match the `x64musl` build of the same file. Add it to the arm32
   cross-compile lane, since it is slow to build.
+  - As built: a CLI test builds a program of about 37 MB of code and
+    runs it on an arm32 host, or under `qemu-arm-static` where
+    installed. It checks how many of its functions ran, not a match
+    with `x64musl` (`94e9f76023`).
+  - A second CLI test lowers the reach with
+    `ROC_ARM32_BRANCH_REACH_BYTES` and checks an island comes in time
+    for a call at the start of a large function (`ef54f98a2d`).
 - Full `zig build minici` before the PR.
 
 ## Recommendation
@@ -392,3 +427,12 @@ Commits:
 4. Drop the whole-code checks in `NativeProcCompiler.run` and composition.
    Narrow `CodeTooLarge` and its messages to one procedure over 32 MiB.
 5. Add the generated big program to the arm32 cross-compile lane.
+
+As built, in the arm32 PR:
+
+1. `82dfeca86f`
+2. and 3. `60f9bbe2a0`
+4. `3e909597a4`
+5. `94e9f76023`, as a CLI test rather than a cross-compile lane step.
+6. Follow-up fixes: `7dfa9324a0` (lints) and `ef54f98a2d` (an island
+   placed too late for an excerpt's early calls, on arm32 and aarch64).

@@ -10,6 +10,14 @@
 - **Toolchain checked:** Zig 0.17.1 (its LLVM), GCC 13
   (`arm-linux-gnueabihf-gcc`), qemu-arm 8.2.2, rustup's target list.
 - **Date:** 2026-12-09.
+- **Re-checked:** 2026-12-22, against the arm32 PR at rebased tip
+  `831cf1bfae`, 150 commits on upstream `c77e6c6827` (fork PR #79,
+  upstream draft PR 14096). Line numbers below were not moved to it.
+  - The floor is unchanged: `.v7a, .vfp3, .neon`
+    (`src/target/mod.zig:886`).
+  - The arm32 PR is dev backend only: on arm32, `roc build` uses `dev`
+    by default and refuses `--opt=size` and `--opt=speed`. LLVM for arm32 is the follow-up branch
+    `arm32-llvm-follow-up`, not built or tested yet.
 
 ## 1. The floor that is actually needed
 
@@ -93,7 +101,9 @@ ARMv7-A can't do that: those boards are ARMv6.
   The comment at `:646-650` explains why.
 - `llvmPrivateRuntimeTarget` returns null for arm32
   (`src/target/mod.zig:739`). Unchanged by this work: 32-bit targets have
-  no LLVM build.
+  no LLVM build. Still so in the arm32 PR (`831cf1bfae`,
+  `src/target/mod.zig:706-745`). The follow-up branch
+  `arm32-llvm-follow-up` gives arm32 one.
 - `cpuContract`:
   - The arm32 arm uses `std.Target.arm.cpu.generic` with an empty
     baseline (`src/target/mod.zig:846-850`).
@@ -517,8 +527,8 @@ twin pattern.
 - Two more embedded target sets would grow `.rodata` further.
 - The compiler's own build for the Pi Zero needs
   `-Dtarget=arm-linux-musleabihf -Dcpu=arm1176jzf_s`. Not tried.
-  Building `roc` for arm32 already ran a 31 GiB desktop out of memory
-  once with too many parallel jobs.
+  Building `roc` for arm32 already ran a 31 GiB build machine out of
+  memory once with too many parallel jobs.
 - **Conclusion:**
   - Cross-compiling from another machine (`--target=arm32v1musl
     --opt=dev`) is the realistic path.
@@ -690,7 +700,10 @@ New ones needed:
 - This order needs no temporary code: nothing is user-visible until
   every operation works at `v1`.
 - **Before or after the collapse.** The collapsed branch is already about
-  24,000 lines (README "Ultrareviews").
+  24,000 lines (README "Ultrareviews", as of 2026-12-09).
+  - Since then: the main arm32 PR is upstream draft PR 14096 (fork PR
+    #79), dev backend only, without ARMv6. If ARMv6 is ever revisited,
+    only "after" is left.
   - Before: one upstream PR covers all of arm32. It gets bigger, and the
     review plan (5 review PRs) has to grow.
   - After: a follow-up upstream PR once the main one merges. Upstream

@@ -1,8 +1,13 @@
 # Part 18: NEON SIMD
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 30 and its restacks 51 and 72 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
 - **Status:** Done (fork PR 30, 2026-12-07)
@@ -117,8 +122,9 @@
      - Benefit: all SIMD checks in one place.
 - **Recommendation:** 1. Part 20 can move it when the lane becomes required.
 - **Outcome:** alternative 1.
-- **Changed since (2026-12-21):** the job is required since part 20. The
-  corpus still runs there, not in `ci/check_simd_codegen.sh`.
+- **Changed since (2026-12-22):** the corpus runs in MiniCI on every pull
+  request, through `ci/check_arm32_programs.sh` in the `linux-arm32` shard.
+  It is still not in `ci/check_simd_codegen.sh`.
 
 ### D5. Storing vector results (N-126)
 

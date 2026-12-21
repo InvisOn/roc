@@ -1,8 +1,13 @@
 # Part 15: arm32 targets, platforms and CI
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
   - Fork PR 27 and its restacks 48 and 69 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
@@ -290,13 +295,15 @@ commit shows each once it adds them.
 - **Consequences:** the lane is marked optional. Its known-failure list
   is empty in part 15: SIMD programs are refused at compile time, and
   no case in the lane uses SIMD.
-- **Changed since (2026-12-21):**
-  - The lanes are required since part 20, and run nightly
-    (`.github/workflows/ci_cross_compile.yml`).
-  - The lane also runs the unit tests, the glue runtime tests, the SIMD
-    corpus and some `fx` and default-platform programs. The eval corpus is
-    its own job, `arm32-eval-corpus`.
-  - Running the arm32 checks on every PR is in progress and not in the PR.
+- **Changed since (2026-12-22):**
+  - The arm32 checks run in MiniCI on every pull request, in the
+    `linux-arm32`, `linux-arm32-unit` and `linux-arm32-eval-1` to `-3`
+    shards (`.github/workflows/ci_manager.yml`).
+  - They cover the linked tests, the unit tests, the glue runtime tests,
+    the SIMD corpus, the eval corpus and a set of example programs
+    (`ci/check_arm32_programs.sh`).
+  - The nightly cross-compile job (`ci_cross_compile.yml`) keeps only the
+    macOS and Windows cross builds, and runs their `int` apps under qemu.
 
 ### D6. Which optimization levels the lane builds
 
@@ -319,10 +326,14 @@ commit shows each once it adds them.
   arm64 lanes do not change. Making cross cases follow the runner's
   existing backend selection instead was rejected: its default
   (interpreter and dev) would also switch those lanes off LLVM.
-- **Changed since (2026-12-21):**
-  - `roc build` for arm32 without `--opt` now uses `dev`
-    (`src/cli/main.zig`). This is in round 6, which is not pushed yet.
-  - `--opt=size` and `--opt=speed` are still refused for arm32.
+- **Changed since (2026-12-22):**
+  - On arm32, `roc build` with no `--opt` uses the dev backend
+    (`defaultBuildOpt` in `src/cli/main.zig`). An explicit `--opt=size`
+    or `--opt=speed` is refused (`requireLlvmBuildTarget`), never turned
+    into `dev`.
+  - `roc build --fuzz` needs LLVM, so it is refused for arm32.
+  - So no arm32 build goes through LLVM in this PR. LLVM support for arm32
+    is the follow-up branch `arm32-llvm-follow-up`.
 
 ### D7. The ABI shape tests and the Zig arm nested-struct bug
 
@@ -352,8 +363,8 @@ commit shows each once it adds them.
 - **Changed since (2026-12-21):**
   - The Zig bug is still open (Zig issue 37018).
     `test/fx/platform/host_greeting.c` is the C function.
-  - The Zig glue now refuses the affected functions with a compile error.
-    This is in round 6, which is not pushed yet.
+  - The Zig glue now refuses the affected functions with a compile error
+    (`src/glue/src/ZigGlue.roc`).
 
 ## Risks
 
@@ -449,11 +460,11 @@ Found while implementing:
   `fx` cases under qemu in CI needs a runner option to run cross builds.
   The interpreter link fix ran only on Linux here; the PR's CI covers macOS
   and Windows.
-- **Changed since (2026-12-21):**
+- **Changed since (2026-12-22):**
   - The default platform now supports arm32 (`LinuxArch` in
     `src/default_platform/linux_runtime.zig`). A program without a platform
     header builds and runs there.
   - The `arm32linux` entry now links `crti.o` and `crtn.o` too (see D2).
-  - The arm32 lane now runs two `fx` programs under qemu,
-    `stack_alignment.roc` and `hosted_effect_opaque_with_data.roc`. It does
-    not run the ABI shape test.
+  - CI now runs the ABI shape test under qemu, with the `int` app, the SIMD
+    corpus, `stack_alignment.roc`, `hosted_effect_opaque_with_data.roc` and
+    a headerless program (`ci/check_arm32_programs.sh`).

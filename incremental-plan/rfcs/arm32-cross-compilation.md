@@ -1,40 +1,99 @@
 # Cross-compile to and from 32-bit Arm at every optimization level
 
-- **Status:** Accepted, in progress
+- **Status:** Accepted, in progress. Split: F1, F4 and the arm32 register
+  count are in the arm32 PR. LLVM builds for arm32 are on a follow-up
+  branch.
 - **Scope:** Branch
 - **Plan row:** none; follow-up to the arm32 PR
-- **Branch:** not yet
-- **Fork PR:** not yet
+- **Branch:** `arm32-llvm-follow-up`, tip `ff7a8b9f81`. Local only. Not
+  built or tested yet. Its base is an arm32 PR commit dropped since; it
+  has not been moved onto the rebased PR.
+- **Fork PR:** not yet. Draft description: `pr-llvm-arm32-body.md`.
 - **Parent:** none
 - **Base:** `d1a3d3376b`
 - **Head:** `3d15f7daf5`. Every `path:line` below is at this commit.
 
-## Update, 2026-12-21
+## Update, 2026-12-22
 
-The text below is the RFC as proposed. What was decided since:
+The text below is the RFC as proposed. What was decided and done since:
 
-- **F1, the faulty `memset`:** implemented in `edd0837f89`, with a test that
-  runs on arm32.
-- **F2, no optimised builds for arm32:** implemented, in the arm32 PR as the
-  owner chose, not in a follow-up. The commits, on `arm32-r6-llvm`:
-  - `937b0d66d7` Pass arm32 procedure arguments by the AAPCS32 rules
-  - `8f580506a9` Spell the gdb script's section type so Arm assembles it
-  - `4cb9a9c839` Build arm32 programs with the LLVM backend
-- **Default level:** `roc build` for arm32 now defaults to `speed`, like the
-  other targets (D4, alternative 1).
-- **LLVM inside `roc` on an arm32 machine:** still refused for `roc test`,
-  `roc repl` and `roc glue` (D3, alternative 1). `roc install` builds a glue
-  spec with the dev backend there.
-- **Unwinder names:** an arm32 LLVM object may leave the two
-  `__aeabi_unwind_cpp_*` names undefined (D5, alternative 1).
-- **F5, constants:** design.md says that bytes can differ (D8, alternative 1).
-- **F3 and F4:** not done.
-- **Open:** LLVM has no stack probes for 32-bit Arm Linux.
-  - A stack overflow on a thread other than the main one can overwrite memory
-    below the thread's guard, when a frame is larger than the guard.
-  - One such call was seen to return normally after overwriting 16 bytes.
-  - design.md states the limit. The owner has not chosen yet between that and
-    another answer.
+- **The split.** The arm32 PR is dev backend only: rebased tip
+  `831cf1bfae`, 150 commits on upstream `c77e6c6827` (fork branch
+  `arm32-ARMv7-A`, fork PR #79, upstream draft PR 14096). LLVM builds for
+  arm32 moved to the follow-up branch `arm32-llvm-follow-up`. This
+  reverses the 2026-12-21 choice to put F2 in the arm32 PR (D9).
+- **Hashes:** arm32 PR hashes below are the rebased ones.
+- **F1, the faulty `memset`:** in the arm32 PR, `4dc985e010`. Its test
+  runs under qemu in ReleaseFast (`zig build run-test-arm32-unit`).
+- **F2, in the arm32 PR:**
+  - `e854a51dac` Pass arm32 procedure arguments by the AAPCS32 rules.
+    `markRegisterOverflow` has its arm32 arm, sharing the rules with the
+    dev backend (`Arm32ArgumentRegisters`).
+  - `compilesProceduresFor` still says no for arm32, so LLVM compiles no
+    arm32 procedures there.
+  - `roc build` with no `--opt` uses `dev` for arm32 (`defaultBuildOpt`
+    in `src/cli/main.zig`). `--help` says so.
+  - An explicit `--opt=size` or `--opt=speed` is refused for arm32
+    (`requireLlvmBuildTarget`). It is never turned into `dev`.
+  - `roc test` and `roc repl` refuse them on an arm32 machine
+    (`requireLlvmProcedureHost`); `roc glue` too
+    (`requireLlvmPluginHost` in `src/glue/glue.zig`).
+  - `roc build --fuzz` is refused for arm32.
+  - design.md: "arm32 Default Backend".
+- **F2, on `arm32-llvm-follow-up`:**
+  - `1389104473` Build arm32 programs with the LLVM backend. It includes
+    the `%progbits` spelling for `--debug` and the `__aeabi_*` private
+    runtime names. It replaces `4cb9a9c839` and `8f580506a9` from the old
+    branch `arm32-r6-llvm`.
+  - `9734eb7281` Test optimized arm32 builds on every pull request.
+  - `ff7a8b9f81` Return I128 and U128 to an 8-aligned slot on arm32.
+- **Default level:** `dev` stays arm32's default, in the follow-up too.
+  `size` and `speed` are used only when `--opt` asks. Reason: LLVM has no
+  stack probes for 32-bit Arm Linux. This is D4 alternative 2, not the
+  alternative 1 chosen on 2026-12-21.
+- **LLVM inside `roc` on an arm32 machine (D3):**
+  - Arm32 PR: refused, as D3 alternative 1 says. `roc test`, `roc repl`
+    and `roc glue` refuse `--opt=size` and `--opt=speed` there.
+  - Follow-up branch (made before this rule): on any 32-bit host,
+    `roc test`, `roc repl` and `roc glue` use `dev` at every level
+    (`levelInProcess`). `roc build` and
+    `roc run` use LLVM.
+  - `roc install` builds a glue spec with the dev backend on an arm32
+    machine (`d8643d61b4`, in the arm32 PR).
+- **Unwinder names (D5, alternative 1):** on the follow-up branch.
+- **F5, constants (D8, alternative 1):** the design.md sentence is on the
+  follow-up branch only, not in the arm32 PR.
+- **F4, the headerless interpreter build:** fixed in the arm32 PR,
+  `4fdb0c9e3e`, neither D7 alternative. The interpreter shim uses no
+  thread-local storage and panics through the host. The build checks
+  the archive for thread-local sections.
+- **F3:** the arm32 part is fixed in the arm32 PR (`0e3974109e`). The
+  glibc advice now names `x64musl`, `arm64musl` or `arm32musl`
+  (`src/cli/targets_validator.zig:419-426` at `831cf1bfae`). It lists
+  all three, not the musl target of the same architecture. The refusal
+  itself stays.
+- **A check for building on arm32 (Recommendation item 2):** only the
+  `memset` unit test under qemu. No check builds other targets with an
+  arm32 `roc`.
+- **Open: stack probes.** LLVM has no stack probes for 32-bit Arm Linux.
+  - A stack overflow on a thread other than the main one can overwrite
+    memory below the thread's guard, when a frame is larger than the
+    guard.
+  - One such call was seen to return normally after overwriting 16
+    bytes.
+  - On the follow-up branch, design.md "Stack Probes" states the limit,
+    and `dev` stays the default because of it. The owner has not chosen
+    yet between that and another answer.
+- **Settled (2026-12-22): `size` and `speed` are refused for arm32.**
+  The owner chose refusal, as "Discussion" below says: an explicit
+  `--opt=size` or `--opt=speed` is never turned into `dev`. `dev` is the
+  default. The commit that made them `dev` was dropped from the arm32 PR.
+- **Fixed: the reason given for no arm32 procedures.** The
+  `compilesProceduresFor` doc comment
+  (`src/backend/llvm/MonoLlvmCodeGen.zig:15456-15462` at `831cf1bfae`)
+  and design.md "arm32 Default Backend" now say LLVM's procedure code does
+  not support arm32 and arm32 has no LLVM private runtime. They no longer
+  cite a missing register budget.
 
 ## Abstract
 
@@ -421,6 +480,8 @@ Built on x86_64 and run under qemu as a Cortex-A9:
   aarch64. No arm32-only path through the backend.
 - **No fallbacks** (AGENTS.md). An explicit `--opt=size` or `--opt=speed`
   is built with LLVM or refused. It never becomes `dev`.
+  - Settled: the arm32 PR refuses them for arm32 (see "Update,
+    2026-12-22").
 - **Other targets' output unchanged.** Every change is in an arm32 arm,
   except the debugger section's spelling and one shared list of names.
 - **Review size.** The arm32 PR is large and in its last test round.
@@ -429,6 +490,8 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 - **Treat `--opt=speed` as `dev` for arm32.** Rejected because it is a
   silent fallback, which AGENTS.md forbids.
+  - Settled: rejected. The arm32 PR refuses `--opt=size` and
+    `--opt=speed` for arm32 instead.
 - **Send every arm32 argument through memory, with no register count.**
   Rejected because it makes every call slower and still needs an arm32
   arm.
@@ -439,7 +502,7 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D1. Fix `memset` in the arm32 `roc`?
 
-- **Status:** Proposed
+- **Status:** Alternative 1, done in the arm32 PR (`4dc985e010`)
 - **Context:** F1. LLVM is one user. The linker and any other C code inside
   `roc` use the same `memset`.
 - **Alternatives:**
@@ -466,7 +529,8 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D2. Teach LLVM's lowering the arm32 convention?
 
-- **Status:** Proposed
+- **Status:** Alternative 1. The register count is in the arm32 PR
+  (`e854a51dac`); the rest is on `arm32-llvm-follow-up`
 - **Context:** F2. The missing part is the register count and the small
   gaps around it. The prototype shows there is no large hidden piece.
 - **Alternatives:**
@@ -490,7 +554,9 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D3. What about LLVM code that runs inside `roc` on arm32?
 
-- **Status:** Proposed
+- **Status:** Alternative 1 in the arm32 PR (`requireLlvmProcedureHost`,
+  `requireLlvmPluginHost`). The follow-up branch instead uses `dev` in
+  process (`levelInProcess`)
 - **Context:**
   - `roc test`, `roc repl` and `roc glue` at LLVM levels load the object
     into `roc` itself.
@@ -514,10 +580,14 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 - **Recommendation:** Alternative 1. The second can follow by itself.
 - **Consequences:** the "does not support this 32-bit arm host" message
   stays for `roc test`, `roc repl` and `roc glue`.
+  - As built in the arm32 PR: those commands refuse `--opt=size` and
+    `--opt=speed` on an arm32 machine, and say to leave out `--opt`.
 
 ### D4. What is arm32's default level once LLVM works?
 
-- **Status:** Proposed; the owner decides
+- **Status:** Alternative 2 (`dev` stays the default), because LLVM has
+  no stack probes for 32-bit Arm Linux. Replaces the 2026-12-21 choice of
+  alternative 1.
 - **Context:** `roc build` without `--opt` uses `speed` wherever LLVM
   compiles procedures (`main.zig:8715`). arm32 would switch by itself.
 - **Alternatives:**
@@ -533,7 +603,7 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D5. Which outside symbols may an arm32 LLVM object need?
 
-- **Status:** Proposed
+- **Status:** Alternative 1, on `arm32-llvm-follow-up` (`1389104473`)
 - **Context:**
   - A test says an LLVM object leaves only `roc_*` names for its platform
     (`parallel_cli_runner.zig:18688`, `llvm_runtime_targets`).
@@ -553,7 +623,9 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D6. Allow glibc targets from macOS and Windows?
 
-- **Status:** Proposed
+- **Status:** Alternative 1 in part: the advice now names `arm32musl`
+  too (`0e3974109e`, in the arm32 PR). It lists all three musl targets,
+  not the one of the same architecture
 - **Context:** F3. It affects all glibc targets.
 - **Alternatives:**
   1. **Leave the refusal, fix the advice**
@@ -570,7 +642,8 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D7. Fix the headerless interpreter build on arm32 (F4)?
 
-- **Status:** Proposed
+- **Status:** Done another way, in the arm32 PR (`4fdb0c9e3e`): the
+  interpreter shim no longer uses thread-local storage
 - **Context:**
   - The interpreter's object uses thread-local variables. On arm32 each
     one is reached through a call to `__tls_get_addr`.
@@ -591,7 +664,8 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D8. Make constants the same from every machine (F5)?
 
-- **Status:** Proposed
+- **Status:** Alternative 1. The design.md sentence is on
+  `arm32-llvm-follow-up` (`1389104473`), not in the arm32 PR
 - **Context:** programs behave the same. Only bytes differ.
 - **Alternatives:**
   1. **Leave it and write it down**
@@ -607,7 +681,10 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D9. In the arm32 PR or later?
 
-- **Status:** Proposed; the owner decides
+- **Status:** Alternative 1, close to the recommendation. The owner first
+  chose alternative 2 (2026-12-21), then split LLVM out (2026-12-22). The
+  arm32 PR has F1, F4 and the register count. LLVM builds are on
+  `arm32-llvm-follow-up`.
 - **Context:** F1 is a wrong result in something the arm32 PR ships. The
   others are missing features with clear errors, or rare.
 - **Alternatives:**
@@ -633,6 +710,8 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 - **`--fuzz` with `--opt=dev`.** Fuzzing needs LLVM's instrumentation.
 - **`roc test`, `roc repl` and `roc glue` at LLVM levels on arm32**, until
   the loader is tested (D3).
+  - As built in the arm32 PR: refused. On the follow-up branch they use
+    `dev` at every level there.
 - **glibc targets from macOS and Windows**, until someone runs them (D6).
 
 ## Risks
@@ -706,6 +785,9 @@ zig build run-test-cli -- --suite platforms --filter test/fx/ --cross-target=arm
   expected results on arm32, at `speed` and `size`.
 - **The refusal.** `main.zig:24514` flips: LLVM builds are accepted for
   every target.
+  - The arm32 PR keeps the refusal (`requireLlvmBuildTarget`). Its test
+    "an explicit LLVM roc build is refused for arm32 targets and accepted
+    for the rest" changes in the follow-up.
 - **`--debug`.** Build a headerless app for `arm32musl` with
   `--opt=speed --debug`. The prototype fails this one.
 - **Tail calls.** Two procedures that tail-call each other 3 million times
@@ -719,8 +801,9 @@ zig build run-test-cli -- --suite platforms --filter test/fx/ --cross-target=arm
   and the results run. It also builds F1's program, which is wrong today.
   An arm32 `roc` is slow to build, so it is not for every pull request.
 
-CI today passes `--opt=dev` in the arm32 lane
-(`ci_cross_compile.yml:74`, `:87`). It gains a `speed` run.
+CI in the arm32 PR passes `--opt=dev` in the arm32 lane
+(`ci_cross_compile.yml:80`, `:93`, `:100` at `831cf1bfae`). It gains a
+`speed` run on the follow-up branch (`9734eb7281`).
 
 ## Recommendation
 
@@ -738,6 +821,17 @@ What to do, in order:
 6. **F5, constants** (D8). One sentence in design.md.
 
 Items 2 to 6 are follow-ups (D9).
+
+Where they stand at `831cf1bfae` (the arm32 PR) and `ff7a8b9f81` (the
+follow-up branch):
+
+1. Done, in the arm32 PR.
+2. Not done. Only the `memset` unit test runs under qemu.
+3. Register count in the arm32 PR. The rest on `arm32-llvm-follow-up`,
+   not yet built or tested.
+4. In part: the advice names `arm32musl` (`0e3974109e`).
+5. Done another way, in the arm32 PR.
+6. On `arm32-llvm-follow-up`.
 
 Commits for item 3:
 

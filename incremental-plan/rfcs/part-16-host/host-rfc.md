@@ -1,8 +1,18 @@
 # Parts 16, 17 and 19: arm32 as a host
 
-- **Now (2026-12-21):**
-  - Implemented. It ships in the single arm32 PR, branch `arm32-ARMv7-A`:
-    fork PR 79 and upstream draft PR 14096.
+- **Now (2026-12-22):**
+  - Implemented. It ships in the single arm32 PR: rebased tip
+    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
+    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
+  - The PR is 150 commits on upstream `c77e6c6827`.
+  - The PR is dev backend only. On arm32, `roc build` uses `dev` by
+    default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
+    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
+  - One LLVM use for arm32 stays in this PR: the LLVM backend still
+    generates the run shim (D8) for interpreter builds and runs. The shim
+    compiles no Roc procedures (`compilesProceduresFor` in
+    `src/backend/llvm/MonoLlvmCodeGen.zig`). Dev runs use the machine-code
+    shim instead.
   - Fork PRs 28, 29 and 31 (parts 16, 17 and 19), and their restacks 49, 50,
     52, 70, 71 and 73, are superseded by PR 79. The branches, worktrees and
     hashes below are from the first stack.
@@ -81,7 +91,7 @@ commit. Building it:
 This took 4 minutes and peaked at about 15 GB of RAM: Zig compiles the
 whole compiler through LLVM as one unit for arm, where an x86_64 debug
 build uses Zig's own code generator (7.7 GB). Without `-j3` and a memory
-cap it ran a 31 GB desktop out of memory.
+cap it ran a 31 GB machine out of memory.
 
 The programs are small fx apps; `boom`, `depth`, `x` are top-level
 values, so `roc check` evaluates them at compile time.
@@ -532,14 +542,19 @@ values, so `roc check` evaluates them at compile time.
 - **Later:** alternative 2 would make dev builds for arm32 targets
   faster (README, "After 20: possible later items"). Alternative 1 does
   not block it.
-- **Changed since (2026-12-21):**
+- **Changed since (2026-12-22):**
   - Arm32 objects now have unwind tables. The loader also applies
     `R_ARM_REL32`, `R_ARM_PREL31` and `R_ARM_NONE`
     (`vendor/relocatable_loader/elf.zig`).
   - The open question on unwind registration: the loader registers only
     Windows `.pdata`, so it does nothing for an arm32 object.
-  - `roc test`, `roc repl` and glue refuse only an LLVM `--opt` on an arm32
-    host. Without `--opt` they use the dev backend.
+  - On an arm32 host, `roc test` and `roc repl` refuse `--opt=size` and
+    `--opt=speed` (`requireLlvmProcedureHost` in `src/cli/main.zig`), and
+    `roc glue` does too (`requireLlvmPluginHost` in `src/glue/glue.zig`).
+    With no `--opt` they use `dev` (design.md "arm32 Default
+    Backend").
+  - Code over 32 MiB no longer gives `CodeTooLarge`: far calls go through
+    veneers. Only a jump inside one procedure of about 32 MiB does.
 
 ### D10. Dev runs on an arm32 host
 
@@ -676,6 +691,9 @@ values, so `roc check` evaluates them at compile time.
 - **How we'd notice:** the optional lane takes more than an hour.
 - **Mitigation:** shard the corpus; the lane stays optional.
 - **If it happens:** run the full corpus nightly and a shard per PR.
+- **Changed since (2026-12-22):** the corpus is sharded and required. MiniCI
+  runs it on every pull request in three shards, `linux-arm32-eval-1` to
+  `-3` (`src/build/arm32_eval.zig`).
 
 ## Testing
 
@@ -709,8 +727,14 @@ what it prints on x86_64. Breakage 2 reports a stack overflow, 5 and 6
 print "Hello, world!", and 8 reports "Decimal division by 0!", each as
 on x86_64. The oracle shows no change on x86_64 and aarch64.
 
-- **Changed since (2026-12-21):**
-  - `run-test-arm32-unit` also runs the machine-code shim's tests.
+- **Changed since (2026-12-22):**
+  - `run-test-arm32-unit` now runs every Zig suite `build.zig` registers,
+    not a hand-picked list. `src/build/arm32_unit.zig` gives three large
+    suites steps of their own and lists the suites left out, each with its
+    reason (`module-eval` is one).
+  - MiniCI runs these steps on every pull request, in the
+    `linux-arm32-unit` shard. The nightly cross-compile job no longer runs
+    them.
   - The `arm32-host` worktree is gone. Run the commands from any checkout of
     the arm32 branch.
 
