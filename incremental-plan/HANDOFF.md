@@ -69,7 +69,7 @@ payloads). When `dispatch/isa` moves to an upstream at or past
   pointer accesses are also `.w64`, and erased-call sites are part 3's
   "Classify" work. arm32 cannot build before part 6 lifts the 8-byte
   assert, so nothing breaks in between. They are on the "left for part 3"
-  list in `rfcs/part-01-dispatch-isa/step-6-word-size.md`.
+  list in `rfcs/part-01-dispatch-isa/step-6-word-size.md` (removed; at commit `e98aa36c7a`).
 - The reference branch resolved this in its merge `f7c1244257`, which
   passed every check. One difference: the reference branch still sizes new
   payloads with `compilerPayloadSize` in the Boxy case. Keep step 5's

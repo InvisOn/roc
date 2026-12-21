@@ -101,7 +101,7 @@ command was `zig build run-test-zig-module-backend -j14 --summary failures`.
 4. `addRegArgWide64`'s arm32 answer (part 7's D5).
 5. The AAPCS32 shape tests and the nested struct probe (part 7's D4).
 6. Tests for every row of "Tests that must cover step 6's sites" in
-   `rfcs/part-01-dispatch-isa/step-6-word-size.md`.
+   `rfcs/part-01-dispatch-isa/step-6-word-size.md` (removed; at commit `e98aa36c7a`).
 
 ## Discussion
 

@@ -141,7 +141,7 @@ file; the third runs the generated tests.
   stale or an emitter has no line.
 - **Thumb review** (`thumb-plan-review.md`, 2026-10-27): Thumb left the
   committed plan; how a target would choose it must be recorded here (D1).
-- **Register seams** (`../part-02-03-word-size/register-seams.md`): the
+- **Register seams** (`../part-02-03-word-size/register-seams.md` (removed; at commit `e98aa36c7a`)): the
   roles each architecture's `CC` supplies are now known (D5).
 - **Upstream already uses Python in CI** (`ci/count_aarch64_instructions.py`,
   `ci/test_build_cache.py` and others).

@@ -58,7 +58,7 @@ CI-tested arm32 program by two large PRs.
 ### 3. The order delays the first working, CI-guarded arm32 program (high)
 
 - **Where:** `README.md:76-80` and
-  `rfcs/part-01-dispatch-isa/step-6-word-size.md:221-225`.
+  `rfcs/part-01-dispatch-isa/step-6-word-size.md:221-225` (removed; at commit `e98aa36c7a`).
 - **What:** part 6 lifts the 8-byte assert. The tests guarding it only run
   in CI from part 12, so Thumb adds two big PRs (an estimated 4,500 to
   7,600 lines) to that gap.
@@ -87,7 +87,7 @@ CI-tested arm32 program by two large PRs.
     doesn't get there.
 - Upstream would carry a second encoder, a second oracle and a doubled CI
   lane for a mode with no users.
-- `rfcs/part-01-dispatch-isa/step-8-pr9-description.md:18` already
+- `rfcs/part-01-dispatch-isa/step-8-pr9-description.md:18` (removed; at commit `e98aa36c7a`) already
   promises upstream "The backend will generate both". The plan table at
   `:116-118` shows parts 10 to 12 with Thumb.
 

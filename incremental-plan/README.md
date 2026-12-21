@@ -41,6 +41,11 @@ in its own directory, `rfcs/part-<NN>-<branch>/`: the branch doc
 `<branch>-rfc.md` (the branch name with `/` written as `-`), its step docs,
 and the write-ups of finished steps.
 
+The planning docs for parts 1 to 3 (`rfcs/part-01-dispatch-isa/` and
+`rfcs/part-02-03-word-size/`) were removed on 2026-12-21, after that work
+merged upstream. Read them at commit `e98aa36c7a`, for example with
+`git show e98aa36c7a:incremental-plan/<path>`.
+
 ## Why incremental
 
 - **Review size.** The reference adds about 23,000 lines (127 files). No
@@ -89,7 +94,7 @@ stay out of upstream. They will change as upstream moves.
 | # | Pull request | Where it sits | Size | Changes 64-bit output? | RFC | Fork PR | Branch |
 |---|---|---|---|---|---|---|---|
 | 0 | Proposal to the maintainers (no code) | none | none | no | none | none | none |
-| 1–3 | **One PR, the shared driver for any backend:** architecture dispatch (`isa.zig`, `switch (isa)`), driver register seams, and the driver's word size (`word`, `target_ptr_size`, the 64-bit width names). With the instruction cache flush (draft 03). Which host word-size drafts (07, 12) stay in it is under review | dev backend: shared driver (`LirCodeGen`, `FrameBuilder`, `CallingConvention`) | not measured; the 2,000-line limit does not apply (see below) | no | [1](rfcs/part-01-dispatch-isa/dispatch-isa-rfc.md), [2–3](rfcs/part-02-03-word-size/word-size-2-3-plan.md) | step 1: [#11](https://github.com/InvisOn/roc/pull/11), upstream 12740 (merged); the rest: [#12](https://github.com/InvisOn/roc/pull/12), upstream 12983 (merged 2026-12-04) | `isa-switch` (step 1), `isa-word-size` (the rest) |
+| 1–3 | **One PR, the shared driver for any backend:** architecture dispatch (`isa.zig`, `switch (isa)`), driver register seams, and the driver's word size (`word`, `target_ptr_size`, the 64-bit width names). With the instruction cache flush (draft 03). Which host word-size drafts (07, 12) stay in it is under review | dev backend: shared driver (`LirCodeGen`, `FrameBuilder`, `CallingConvention`) | not measured; the 2,000-line limit does not apply (see below) | no | [1](https://github.com/InvisOn/roc/blob/e98aa36c7a/incremental-plan/rfcs/part-01-dispatch-isa/dispatch-isa-rfc.md), [2–3](https://github.com/InvisOn/roc/blob/e98aa36c7a/incremental-plan/rfcs/part-02-03-word-size/word-size-2-3-plan.md) | step 1: [#11](https://github.com/InvisOn/roc/pull/11), upstream 12740 (merged); the rest: [#12](https://github.com/InvisOn/roc/pull/12), upstream 12983 (merged 2026-12-04) | `isa-switch` (step 1), `isa-word-size` (the rest) |
 | 4 | A32/VFP encoder and its assembler oracle | dev backend: instruction encoder | 2,896 (577 generated) | no | [4](rfcs/part-04-encoder/encoder-rfc.md) | [#13](https://github.com/InvisOn/roc/pull/13) | `arm32/encoder` |
 | 5 | ELF32 objects, ARM relocations, 32-bit DWARF | output: object file | about 1,050 | no | [5](rfcs/part-05-objects/objects-rfc.md) | [#14](https://github.com/InvisOn/roc/pull/14) | `arm32/elf32-objects` |
 | 6 | arm32 code generator, frames, register roles | dev backend: per-architecture code generator | 1,714 | no | [6](rfcs/part-06-codegen/codegen-rfc.md) | [#16](https://github.com/InvisOn/roc/pull/16) | `arm32/codegen` |
