@@ -1,10 +1,10 @@
 # Lift the arm32 32 MiB code limit
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-21), with D4 changed: it goes into the arm32 PR
 - **Scope:** Branch
-- **Plan row:** none yet (a follow-up after the arm32 PR lands)
-- **Branch:** not yet
-- **Fork PR:** not yet
+- **Plan row:** none; part of the arm32 PR
+- **Branch:** `arm32-ARMv7-A`
+- **Fork PR:** #79
 - **Parent:** none
 - **Base:** `d1a3d3376b`
 - **Head:** `552b472acc`. Every `path:line` below is at this commit. The
@@ -20,8 +20,7 @@ of code. This is a gap, not a design choice. A32 `b` and `bl` reach only
 holding 12-byte position-independent veneers
 (`movw ip` / `movt ip` / `add pc, pc, ip`) for calls that do not reach.
 Code well under 32 MiB gets no veneers, so its bytes stay the same. The work
-should land as a follow-up after the arm32 PR. Until then design.md
-says the limit is temporary.
+goes into the arm32 PR.
 
 ## Problem
 
@@ -198,8 +197,8 @@ program:
 - **Islands are still needed inside procedures.** A call near the start of
   a long procedure can move out of reach before the procedure ends. So
   arm32 needs the statement-boundary check too, as aarch64 has.
-- **Review size.** Keep it out of the arm32 PR, which is already large.
-  Land as its own PR.
+- **Review size.** The arm32 PR is already large. Keep these commits
+  separate at its end, so they can be reviewed on their own.
 
 ### Alternatives considered
 
@@ -217,7 +216,7 @@ program:
 
 ### D1. How does a far call reach its target?
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21)
 - **Context:**
   - Calls between procedures are the only branches that bind.
   - aarch64 already solves this with branch islands, through hooks that
@@ -253,7 +252,7 @@ program:
 
 ### D2. What does a veneer look like?
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21)
 - **Context:**
   - Excerpts are moved between programs, so a veneer must not hold an
     absolute address.
@@ -283,7 +282,7 @@ program:
 
 ### D3. Share the branch-site bookkeeping with aarch64?
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21)
 - **Context:**
   - aarch64's site list, open-site scan and "island needed" test are the
     same math for any reach. Only the encodings differ.
@@ -303,7 +302,7 @@ program:
 
 ### D4. When?
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21): alternative 2
 - **Context:** the arm32 PR is large and in its final test round.
 - **Alternatives:**
   1. **A follow-up PR after the arm32 PR lands**
@@ -312,10 +311,11 @@ program:
   2. **Inside the arm32 PR**
      - Cost: a larger PR, another full test round.
      - Benefit: no limit at all at release.
-- **Recommendation:** Alternative 1.
-- **Consequences:** until the follow-up lands, users meet the limit. So
-  design.md says it is temporary and names the fix, and the arm32 PR
-  fixes the wrong second report.
+- **Recommendation:** was alternative 1. The owner chose alternative 2:
+  the arm32 PR should not ship with the limit.
+- **Consequences:** the arm32 PR grows, and its final test round waits
+  for this work. design.md describes the islands instead of calling the
+  limit temporary.
 
 ## Risks
 
@@ -378,8 +378,8 @@ zig build run-check-snapshots
 - D1: branch islands at the same places as aarch64's, for calls only.
 - D2: 12-byte `movw ip` / `movt ip` / `add pc, pc, ip` veneers.
 - D3: a shared branch-site module, aarch64 moved onto it first.
-- D4: a follow-up PR after the arm32 PR. design.md already says the limit
-  is temporary.
+- D4: in the arm32 PR (the owner's choice; this RFC had recommended a
+  follow-up).
 
 Commits:
 
