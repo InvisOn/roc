@@ -1,0 +1,365 @@
+# Lift the arm32 32 MiB code limit
+
+- **Status:** Draft
+- **Scope:** Branch
+- **Plan row:** none yet (a follow-up after the arm32 PR lands)
+- **Branch:** not yet
+- **Fork PR:** not yet
+- **Parent:** none
+- **Base:** `d1a3d3376b`
+- **Head:** `552b472acc`. Every `path:line` below is at this commit.
+
+## Abstract
+
+The arm32 dev backend refuses a program with more than 32 MiB - 4 bytes
+of code. This is a gap, not a design choice. A32 `b` and `bl` reach only
+32 MiB, and arm32 has no branch islands yet. aarch64 has them for its
+128 MiB `bl`. This RFC recommends the same shape for arm32: islands
+between procedures, holding 12-byte position-independent veneers
+(`movw ip` / `movt ip` / `add pc, pc, ip`) for calls that do not reach.
+Code under 32 MiB gets no veneers, so its bytes stay the same. The work
+should land as a follow-up after the arm32 PR. Until then the limit is
+documented as temporary in design.md.
+
+## Problem
+
+- A user with a big program gets a hard stop on arm32 and nowhere else.
+  x86_64 calls reach 2 GiB. aarch64 adds veneers.
+- 32 MiB of A32 code is large but reachable. A generated program of
+  17,000 small functions crosses it (below).
+- The limit was not described as temporary anywhere in the code or
+  design.md. Only the PR text says "arm32 has neither yet"
+  (`notes/incremental-plan/pr-79-body-r6.md:27`).
+- The refusal message today is followed by a second, wrong report that
+  calls it a compiler bug (below).
+
+### Breakages you can run
+
+Commit: `552b472acc`. A Debug `roc` built from it.
+
+Make a program with 17,000 chained functions:
+
+```sh
+cat > gen.py <<'EOF'
+import sys
+n, k = int(sys.argv[1]), int(sys.argv[2])
+out = ["main! = |args| {", f"    echo!(f{n-1}(List.len(args)).to_str())", "    Ok({})", "}", "",
+       "f0 : U64 -> U64", "f0 = |x| x + 1", ""]
+for i in range(1, n):
+    body = " + ".join(f"(x * {i*k+j+3})" for j in range(k))
+    out += [f"f{i} : U64 -> U64", f"f{i} = |x| f{i-1}(({body}) % 1000003)", ""]
+open(sys.argv[3], "w").write("\n".join(out))
+EOF
+python3 gen.py 17000 8 big.roc
+roc build --opt=dev --target=arm32musl --output=big big.roc
+```
+
+Output you get:
+
+```
+error: Module big has more code than arm32's branches reach: at most 33554428 bytes.
+── ✗ unreported error ──────────────────────────────────────────────────────────
+
+The compiler stopped with the error NativeCompilationFailed but did not say why.
+
+This is a bug in the compiler: whatever failed should have explained itself.
+```
+
+Output that's right: a working `big` binary. With `--target=x64musl`
+the same file builds (23,696,586 bytes of text) and the binary prints
+`1`.
+
+- Each function here takes about 2,160 bytes of A32 code. 300 and 600
+  functions give 730,037 and 1,379,237 bytes of text (`size`).
+- The first line comes from the module's unit compile
+  (`src/compile/boxy_unit.zig:859-861`). It logs the limit, then returns
+  `error.NativeCompilationFailed`.
+- That line goes through `std.log`, not the CLI's own writer. So the
+  CLI's catch-all sees no output and no recorded problem, and adds the
+  "did not say why" report (`src/cli/main.zig:1380-1388`,
+  `src/cli/CliProblem.zig:1194-1197`).
+- This second report is a separate bug in the arm32 stack, worth fixing
+  before the arm32 PR lands whatever this RFC decides.
+
+The unit tests pin the refusal with filler bytes instead of a real
+program:
+
+- `src/backend/dev/NativeProcCompiler.zig:661`: a buffer of exactly
+  `code_limit` bytes passes, one word more is `error.CodeTooLarge`.
+- `src/backend/dev/HostSplice.zig:549`: stubs out of reach of a `bl` at
+  the first code byte.
+- `src/backend/dev/LirCodeGen.zig:34994-35139`: entrypoint wrappers,
+  calls back and ahead, reference-count helper calls and tail exits that
+  do not reach.
+- `src/backend/dev/arm32/CodeGen.zig:1029`: a jump out of `b` reach.
+- `src/cli/main.zig:24332-24374`: the CLI messages.
+
+## What this enables
+
+- Programs of any size on arm32 with the dev backend. Follows directly.
+- The same code on Pi-class boards as on x86_64 and aarch64, with no
+  per-target size advice in the docs. Follows directly.
+- `CodeTooLarge` shrinks to one case (one procedure over 32 MiB), so
+  most of its plumbing through the CLI, REPL, glue and compile-time
+  evaluation can go. Follows directly.
+- A shared branch-site module could serve any later ISA with short
+  branches (for example 32-bit RISC-V). Possible later, not planned.
+
+## Background
+
+- **Reach.** `b` and `bl` hold a signed 24-bit word offset. They reach
+  -32 MiB to +32 MiB - 4 from their own address + 8
+  (`src/backend/dev/arm32/mod.zig:36-47`).
+- **`code_limit`.** 32 MiB - 4, the size whose farthest backward branch
+  still reaches (`src/backend/dev/arm32/mod.zig:47`).
+- **Where the limit is enforced:**
+  - A jump inside a procedure: `CodeGen.patchJump`
+    (`src/backend/dev/arm32/CodeGen.zig:456-457`).
+  - A call: `LirCodeGen.checkCallReaches`
+    (`src/backend/dev/LirCodeGen.zig:22857-22859`), called for pending
+    calls, reference-count helpers and tail exits (`:14935`, `:15006`,
+    `:15319`, `:22816`, `:22841`).
+  - A unit's placed buffer before its calls are patched:
+    `NativeProcCompiler.run` (`src/backend/dev/NativeProcCompiler.zig:571-575`).
+  - In-process code: `HostSplice.placeStubs` checks a `bl` at the first
+    code byte reaches the last stub (`src/backend/dev/HostSplice.zig:357-369`).
+- **Where it is described:** design.md "arm32 Limits" (lines 33387-33447),
+  the `code_limit` doc comment, the CLI text `code_too_large_format`
+  (`src/cli/main.zig:13184`), glue (`src/glue/glue.zig:153`, `:649`) and
+  the unit compile (`src/compile/boxy_unit.zig:860`). None said it was
+  temporary. `docs/` does not mention it.
+- **Branch island.** A run of veneers placed in the code. A call that
+  cannot reach its target branches to its veneer, which jumps the rest of
+  the way.
+- **How aarch64 does it** (`src/backend/dev/aarch64/CodeGen.zig:480-560`,
+  `:715-990`):
+  - Every branch site is recorded as it is emitted (`BranchSite`).
+  - At procedure boundaries, `maybeEmitBranchIsland` gives veneers to
+    open sites about to age out of reach.
+  - `patchCall` and `patchJump` place a veneer on demand when a known
+    target is too far.
+  - A veneer is `adr`, `movz`, `movk`, `add`, `br` (20 bytes).
+  - Linked calls in an image at least 128 MiB long take a 12-byte
+    `adrp`/`add`/`br` stub.
+  - Tests lower the reach (`branch_reach_limit`, `:106`) so a few KiB of
+    code exercise veneers (`:1435`, `src/backend/dev/CodeExcerpt.zig:2843`).
+- **The ISA-neutral plumbing already exists.** arm32 only fills in empty
+  arms:
+  - `LirCodeGen.emitBranchIslandIfNeeded` and `logBranchIsland`
+    (`src/backend/dev/LirCodeGen.zig:27896`, `:28409`).
+  - Its call sites at procedure boundaries, each with
+    `.arm32, .x86_64 => {}` (`:15309`, `:23039`, `:25218`, `:28695`).
+  - The `.branch_island` region kind (`src/backend/dev/CodeExcerpt.zig:148`).
+  - Veneer offsets on excerpt references (`CodeExcerpt.zig:61`, `:85`),
+    and `codeRefVeneer` / `registerAssembledRefVeneer`, which today assert
+    arm32 has none (`LirCodeGen.zig:28099-28115`, `:28336`).
+- **Linker range thunks.** For a `bl` with an `R_ARM_CALL` relocation
+  (`src/backend/dev/object/elf.zig:575-577`) the system linker adds a
+  thunk when the target is out of reach. It can only place a thunk
+  between input sections. A Roc object's code is one section whose calls
+  the driver patches itself, with no relocations. So the linker covers
+  calls to the host and builtins, but not Roc-to-Roc calls.
+- **No linker in-process.** `roc run`, the REPL, `roc test`, glue and
+  compile-time evaluation splice code into the compiler's process
+  (`HostSplice.link`) or the run shim (`src/machine_code_shim/main.zig:415-470`).
+  Both reach outside code through stubs placed right after the code.
+
+## Discussion
+
+- **Acceptable upstream.** Follow aarch64's existing shape and hooks.
+  Do not add a second mechanism next to it.
+- **No change to code under the limit.** Programs below 32 MiB must keep
+  byte-identical output, so snapshots and code-identity tests do not move.
+- **No heuristics or fallbacks** (AGENTS.md). Whether a call gets a
+  veneer must follow from exact offsets, as on aarch64.
+- **Jumps inside a procedure do not bind.** `b<cond>` reaches as far as
+  `bl`. A procedure needs over 8 million instructions to break it, which
+  is not realistic. So islands are needed only between procedures, and a
+  single procedure over 32 MiB can stay refused.
+- **Review size.** Keep it out of the arm32 PR, which is frozen. Land as
+  its own PR.
+
+### Alternatives considered
+
+- **Keep the limit for good.** Rejected because it makes arm32 the only
+  target where program size can stop a build.
+- **Emit one section per procedure with relocations and let the system
+  linker add thunks.** Rejected because the in-process paths have no
+  linker, so we would need islands anyway and would then have two
+  mechanisms.
+- **Two-pass layout that grows calls into long calls where needed.**
+  Rejected because a grown call moves every later byte, so offsets
+  already patched must be redone. Islands avoid moving code.
+
+## Decisions
+
+### D1. How does a far call reach its target?
+
+- **Status:** Proposed
+- **Context:**
+  - Calls between procedures are the only branches that bind.
+  - aarch64 already solves this with branch islands, through hooks that
+    arm32 leaves empty.
+- **Alternatives:**
+  1. **Branch islands, as aarch64**
+     - What: record each `bl` site. At procedure boundaries, emit an
+       island with a veneer for each open site about to leave reach.
+       Patch a known far target through a veneer on demand.
+     - Cost: arm32 branch-site tracking in `arm32/CodeGen.zig` (about
+       300-500 lines with tests). Fill the empty arms in `LirCodeGen`.
+       Drop the arm32 "no veneers" assertions. Relax
+       `NativeProcCompiler.run` and `HostSplice.placeStubs`.
+     - Benefit: one mechanism for every path (unit compile, whole
+       program, composition, in-process). No bytes change under 32 MiB.
+       3 extra instructions only on far calls.
+  2. **Every call is a long call**
+     - What: `movw ip` / `movt ip` / `add ip, pc` / `blx ip` for every
+       Roc-to-Roc call.
+     - Cost: 12 more bytes per call site. Slower calls everywhere. Every
+       arm32 snapshot changes.
+     - Benefit: no island bookkeeping.
+  3. **Long calls only where needed, decided after layout**
+     - What: place code, then rewrite far `bl`s into long calls.
+     - Cost: a long call is bigger than `bl`, so code moves and other
+       offsets need patching again. Same as the rejected two-pass layout.
+     - Benefit: no islands.
+- **Recommendation:** Alternative 1.
+- **Consequences:** `CodeTooLarge` stays only for a single procedure over
+  32 MiB. The CLI, REPL, glue and evaluator messages narrow to that case.
+
+### D2. What does a veneer look like?
+
+- **Status:** Proposed
+- **Context:**
+  - Excerpts are moved between programs, so a veneer must not hold an
+    absolute address.
+  - r12 (`ip`) is the scratch register, never allocated. AAPCS lets a
+    veneer clobber it.
+- **Alternatives:**
+  1. **`movw ip, lo` / `movt ip, hi` / `add pc, pc, ip`**
+     - What: ip gets target - (veneer + 16). The `add` reads PC as its
+       own address + 8.
+     - Cost: 12 bytes. Two immediates to repatch when the excerpt is
+       placed, like aarch64's.
+     - Benefit: position-independent. No literal word. Reaches 2 GiB
+       either way. Uses the `movw`/`movt` encoders the backend already has.
+  2. **`ldr ip, [pc, #4]` / `add ip, ip, pc` / `bx ip` / literal**
+     - What: the thunk LLVM's linker uses for position-independent code.
+     - Cost: 16 bytes. A data word inside code.
+     - Benefit: one patched word.
+  3. **`ldr pc, [pc, #-4]` / absolute literal**
+     - Cost: an absolute address needs a dynamic relocation in a PIE, and
+       breaks moving excerpts.
+     - Benefit: 8 bytes.
+- **Recommendation:** Alternative 1.
+- **Consequences:** a linked call from code longer than the reach uses
+  the same pattern with the `arm32_movw_prel` / `arm32_movt_prel`
+  relocations the backend already emits for data
+  (`src/backend/dev/RunImage.zig:177-179`).
+
+### D3. Share the branch-site bookkeeping with aarch64?
+
+- **Status:** Proposed
+- **Context:**
+  - aarch64's site list, open-site scan and "island needed" test are the
+    same math for any reach. Only the encodings differ.
+  - arm32 needs only the `call` and `extern_call` site kinds.
+- **Alternatives:**
+  1. **Lift the ISA-neutral part into a shared module**
+     - What: a first commit moves aarch64 onto it with no change in
+       behaviour. Then arm32 uses it with its own reach and veneer size.
+     - Cost: touches aarch64. A bigger review.
+     - Benefit: one tested implementation. Upstream's usual preference.
+  2. **An arm32-only copy, calls only**
+     - Cost: two versions of the same logic to keep in step.
+     - Benefit: no aarch64 churn. Smaller.
+- **Recommendation:** Alternative 1.
+- **Consequences:** the aarch64 commit must keep aarch64 output
+  byte-identical. Its snapshots prove that.
+
+### D4. When?
+
+- **Status:** Proposed
+- **Context:** the arm32 PR is frozen for landing.
+- **Alternatives:**
+  1. **A follow-up PR after the arm32 PR lands**
+     - Cost: the limit ships for a while.
+     - Benefit: no new risk in the frozen PR.
+  2. **Inside the arm32 PR**
+     - Cost: a larger PR, another full test round.
+     - Benefit: no limit at all at release.
+- **Recommendation:** Alternative 1. Meanwhile design.md says the limit
+  is temporary and names the fix.
+- **Consequences:** the "unreported error" bug above should still be
+  fixed in the arm32 PR, since it affects the message users see now.
+
+## Risks
+
+### R1. A veneer clobbers a live r12
+
+- **Likelihood:** Low
+- **Impact:** High
+- **How we'd notice:** a reduced-reach test that calls with live values
+  across a veneered call; a run of the big program.
+- **Mitigation:** r12 is never allocated (design.md "arm32 Code
+  Generation"). Islands sit only between procedures.
+- **If it happens:** treat it as an invariant breach in the allocator.
+
+### R2. Output under 32 MiB changes
+
+- **Likelihood:** Low
+- **Impact:** Medium
+- **How we'd notice:** arm32 snapshots and the code-identity tests.
+- **Mitigation:** emit an island only when a site is about to leave reach.
+- **If it happens:** fix the decision; never update snapshots for it.
+
+### R3. In-process stubs still out of reach
+
+- **Likelihood:** Medium
+- **Impact:** Medium
+- **How we'd notice:** the `HostSplice` stub test, rewritten for code over
+  the reach.
+- **Mitigation:** calls to compiler functions take `extern_call` veneers
+  like aarch64's, which reach the stubs from anywhere.
+- **If it happens:** keep the `placeStubs` refusal until it is covered.
+
+## Testing
+
+From the repository root:
+
+```sh
+zig build run-test-zig -- --test-filter "island"
+zig build run-test-zig -- --test-filter "CodeTooLarge"
+zig build run-check-snapshots
+```
+
+- Unit tests lower the reach, as aarch64's do, so a few KiB of code
+  exercise veneers: open sites, a known far target, an excerpt placed past
+  the reach, a call into a stub.
+- The filler tests flip: `NativeProcCompiler.zig:661` builds a buffer over
+  `code_limit`. The single-procedure jump test stays.
+- A real program: the generated `big.roc` above, built with
+  `--target=arm32musl --opt=dev` and run under `qemu-arm`. Its output
+  must match the `x64musl` build of the same file. Add it to the arm32
+  cross-compile lane, since it is slow to build.
+- Full `zig build minici` before the PR.
+
+## Recommendation
+
+- D1: branch islands between procedures, as aarch64 has.
+- D2: 12-byte `movw ip` / `movt ip` / `add pc, pc, ip` veneers.
+- D3: a shared branch-site module, aarch64 moved onto it first.
+- D4: a follow-up PR after the arm32 PR. Document the limit as temporary
+  now.
+
+Commits:
+
+1. Move aarch64's ISA-neutral branch-site bookkeeping into a shared
+   module. No output change.
+2. Track arm32 call sites and emit islands with veneers. Tests at a
+   lowered reach.
+3. Give far linked calls and in-process calls `movw`/`movt` stubs. Relax
+   `HostSplice.placeStubs`.
+4. Drop the whole-code checks in `NativeProcCompiler.run` and composition.
+   Narrow `CodeTooLarge` and its messages to one procedure over 32 MiB.
+5. Add the generated big program to the arm32 cross-compile lane.
