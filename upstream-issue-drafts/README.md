@@ -163,3 +163,5 @@ Each draft's first lines say which case it is.
 **New (2026-12-22):** 66, the language server doesn't offer "Annotate with its inferred type" on a type's methods, and shows no inlay hint for their type. It compares the source text `inc` with the stored name `Counter.inc`. Seen on 0.1.0 and `main` `7b23e01d28`.
 
 **New (2026-12-22):** 67, the same action can insert an annotation that `roc check` rejects: `value : _a` on a local value, and `main! : _arg => [Ok({})]` in an app with no header. Seen on 0.1.0 and `main` `7b23e01d28`.
+
+**New (2026-12-22):** `bytebox-memory-init-bounds.md`, for `rdunnington/bytebox`, not Roc. `memory.init` crashes instead of trapping when an offset is near 2 GiB, and `memorySlice` checks its bounds wrongly. Filed: https://github.com/rdunnington/bytebox/issues/92.
