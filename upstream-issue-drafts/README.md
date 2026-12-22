@@ -157,3 +157,7 @@ Each draft's first lines say which case it is.
 **New (2026-12-22):** 63, `roc build --opt=speed` stops with "ownership balance grows without bound" on a valid program that builds at `size` and `dev`. Seen with a Debug compiler on our base, for `x64musl` too. Not tried on newer `main`.
 
 **New (2026-12-22):** 64, the default platform's crash backtrace names `Echo.line!` instead of `main!` at `size` and `speed`. Seen on `x64musl` too. Not tried on newer `main`.
+
+**New (2026-12-22):** 66, the language server doesn't offer "Annotate with its inferred type" on a type's methods, and shows no inlay hint for their type. It compares the source text `inc` with the stored name `Counter.inc`. Seen on 0.1.0 and `main` `7b23e01d28`.
+
+**New (2026-12-22):** 67, the same action can insert an annotation that `roc check` rejects: `value : _a` on a local value, and `main! : _arg => [Ok({})]` in an app with no header. Seen on 0.1.0 and `main` `7b23e01d28`.
