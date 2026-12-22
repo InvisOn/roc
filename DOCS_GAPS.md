@@ -4,8 +4,8 @@ Checked on 2026-12-22 against `roc-lang/roc` main at 7b23e01d28, which was the l
 Every row was then checked again against release 0.1.0, which the live site serves. The results are in `docs-gaps-0.1.0/`.
 Report only: nothing in the Roc repo was changed, and no issues or PRs were opened.
 
-**106 gaps need new or corrected text:** 45 Missing, 41 Partial, 18 Outdated, 2 Example only. By priority: 21 High, 58 Medium, 27 Low.
-101 of them are also gaps for a 0.1.0 reader, 3 partly, and 2 apply to main only.
+**105 gaps need new or corrected text:** 44 Missing, 41 Partial, 18 Outdated, 2 Example only. By priority: 21 High, 57 Medium, 27 Low.
+100 of them are also gaps for a 0.1.0 reader, 3 partly, and 2 apply to main only.
 Another 14 topics are already written but not on the live site. They have their own section.
 
 ## Why the live docs are behind
@@ -19,7 +19,7 @@ Another 14 topics are already written but not on the live site. They have their 
 
 ## Checked against 0.1.0
 
-- 101 rows are also a gap at 0.1.0.
+- 100 rows are also a gap at 0.1.0.
 - 3 rows are a gap at 0.1.0 with a part that applies to main only:
   - Target list: OpenBSD cross-builds (PR 13787).
   - REPL commands: loading a file, imports and effects (PR 14070).
@@ -32,6 +32,8 @@ Another 14 topics are already written but not on the live site. They have their 
   - The rest: the 0.1.0 source and docs were read.
 - Written but not deployed: all 14 rows are absent at 0.1.0 and present on main.
 - The results per row are in `docs-gaps-0.1.0/`.
+- The tutorial's code blocks were also run on 0.1.0. All but 2 of the 107 work, given the context the tutorial assumes. See `docs-gaps-0.1.0/tutorial.md`.
+- Removed after that run: the row "`roc test` without `main!`". The tutorial does document it.
 
 ## The 10 most important gaps
 
@@ -77,8 +79,7 @@ How to read it:
 | `roc fmt` options and rewrites | Partial | Gap | `--check`, `--stdin`; the trailing-comma rule beyond records; that it sorts `exposing` lists, drops a redundant `return` and rewrites old syntax. | `src/cli/cli_args.zig:1078`; `src/fmt/fmt.zig:8035`; `src/fmt/fmt.zig:9166`; `test/snapshots/formatting/trailing_comma_layout.md` | tutorial, records, editors | Short formatting page | Medium |
 | Debugging with gdb or lldb | Missing | Gap | `roc build --debug` adds debug info, and ELF builds embed a gdb pretty-printer. | `src/cli/cli_args.zig:977`; `src/cli/main.zig:10256`; PR 9616 | tutorial "Crashing and debugging" | Same tutorial section | Medium |
 | Language server features | Partial | Gap | Editor setup is covered; what works isn't (hover, rename, inlay hints, code actions), nor that rename covers only the current file. | `src/lsp/README.md:6`; `src/lsp/capabilities.zig:100`; PR 10945, PR 10946 | editors | /editors | Medium |
-| `roc test` options and results | Partial | Gap | Inline `expect`s that run are counted as tests, so one top-level `expect` can report "Ran 3 tests". Also `--verbose`, `--main`, `--no-cache`. | `src/cli/main.zig:19604`; `src/cli/test/parallel_cli_runner.zig:4723`; `src/cli/cli_args.zig:1043`; PR 11141. Ran. | statements, tutorial | statements "Inline `expect`" | Medium |
-| `roc test` without `main!` | Missing | Gap | A file with only functions and `expect`s can be tested, though `roc check` reports an error on it. | `test/cli/no_main_expects_only.roc`; `test/cli/AppWithoutEntrypoint.roc`; PR 10830, PR 10855 | statements, tutorial | statements "Top-level `expect`"; tutorial | Medium |
+| `roc test` options and results | Partial | Gap | Inline `expect`s that run are counted as tests, so one top-level `expect` can report "Ran 3 tests". Also `--verbose`, `--main`, `--no-cache`, and that an app missing the `main!` its platform requires can still be tested (the tutorial covers files with no platform). | `src/cli/main.zig:19604`; `src/cli/test/parallel_cli_runner.zig:4723`; `src/cli/cli_args.zig:1043`; `test/cli/AppWithoutEntrypoint.roc`; PR 11141, PR 10855. Ran. | statements, tutorial | statements "Inline `expect`" | Medium |
 | Cache locations | Missing | Gap | Where compiled output and packages are cached, that `ROC_CACHE_DIR` doesn't move packages, and that there is no clean command. | `src/compile/cache_config.zig:482`; `src/compile/compile_build.zig:147`; PR 13907 | packages, install | New command-line page; packages | Low |
 | `roc bump` usage | Partial | Gap | No example, and nothing says `--old` is required. Changing a field default counts as a major change. | `src/cli/cli_args.zig:1198`; `src/cli/test/parallel_cli_runner.zig:6729`; PR 10320 | packages | packages "Package Versions" | Low |
 | Other flags and commands | Missing | Gap, partly main only | `roc loc`, `roc licenses`, `--timings`, `--output`, `--wasm-memory`, `--wasm-stack-size`, `roc docs --port` and `--search-config`. Most are in `--help`. Main only: `--port` (PR 13964); 0.1.0 has `--serve`. | `src/cli/cli_args.zig:1164`; `src/cli/cli_args.zig:985`; `src/cli/cli_args.zig:1152`; PR 12792, PR 13964 | all pages | New command-line page | Low |
@@ -95,7 +96,7 @@ How to read it:
 | Reserved words | Missing | Gap | No list. Some have no visible use (`has`, `implements`), and `module` or `targets` can't even be record field names. issue 13892 may shrink the list. | `src/parse/tokenize.zig:580`; `src/parse/AST.zig:454`. Ran. | naming, records, tutorial | naming | Medium |
 | Unsetting an optional field | Missing | Gap | `{ ..r, opt: _ }` leaves the field out. It is an error on required and defaulted fields. design.md still heads this "In Progress". | `test/snapshots/record_unset_field.md`; `src/check/report.zig:4493`; PR 10834. Ran. | records, pattern-matching, AllSyntax | records "Optional Fields" | Medium |
 | Doc comment rules | Outdated | Gap | The page says top-level only, a space after `##`, and no blank line before the definition. Nested items, `##` without a space and blank lines all work; `###` never does. | `docs/langref/comments-and-docs.md:36`; `src/base/doc_comment.zig:50` | comments-and-docs, tutorial | comments-and-docs | Medium |
-| Code in doc comments | Partial | Gap | The tutorial says to indent code five spaces after `##`. comments-and-docs uses fenced code blocks instead. | `docs/langref/comments-and-docs.md:65`; live tutorial. Read on 0.1.0. | tutorial, comments-and-docs | Tutorial | Low |
+| Code in doc comments | Partial | Gap | The tutorial says to indent code five spaces after `##`. comments-and-docs uses fenced code blocks instead. | `docs/langref/comments-and-docs.md:65`; live tutorial. Ran on 0.1.0: `roc docs` shows the indented code as a plain paragraph. | tutorial, comments-and-docs | Tutorial | Low |
 | Module doc comments | Missing | Gap | `##` lines at the top of a file document the module. | `src/docs/extract.zig:64`. Ran by agent. | comments-and-docs, modules | comments-and-docs | Medium |
 | `var $x` without a value | Outdated | Gap | naming.md says `var` goes before the first assignment. A bare `var $x` is allowed if every path assigns it before it is read. | `docs/langref/naming.md:125`; `src/canonicalize/ModuleEnv.zig:2411`; PR 9674. Ran. | naming, statements | naming; statements "Reassignment" | Medium |
 | Destructuring an optional field | Missing | Gap | `{ x }` binds an optional field as `Try(U8, [MissingField])`. | `test/snapshots/record_optional_destructure.md` | records, pattern-matching | records "Optional Fields" | Medium |
@@ -239,7 +240,6 @@ These aren't website gaps, but are worth raising with the maintainers. An agent 
 - **Nothing was run on the exact commit.** No matching binary exists, and the compiler wasn't built. Tests used the nightly described above.
 - **Hot reload, CPU failures on old machines, glue, proxies and real hosts** weren't run. Those rows rest on code and tests.
 - **macOS and Windows behaviour** comes from reading code and scripts.
-- **Code in doc comments:** `roc docs` rendered code indented five spaces after `##` as a normal paragraph. This was seen on the nightly only. The table now has a row for the tutorial's wrong advice.
 - **Ignoring a result with `_ =`:** a block line whose value isn't `{}` is an error. Only the loops page mentions it, and no test was found.
 - **I/O on `/fast` and `/functional`:** the pages seem to disagree about whether I/O can block. Which is right wasn't established.
 - **Existing docs work:** open issues and PRs were searched mostly by title and keyword, partly cut short by GitHub's rate limit. An issue or PR covering one of these gaps could have been missed.
@@ -260,7 +260,7 @@ A change with no new message, test, help text or docs could have been missed. Th
 
 **Not reviewed:**
 
-- Most of the tutorial's 107 code blocks, and all of the example programs, weren't run.
+- The example programs weren't run.
 - Doc comments on the smaller integer types, F32 and the SIMD types were only compared by script or sampled.
 - Most syntax error messages were judged by title.
 - VS Code and Zed extension settings, the web playground, Zulip, and platforms' own docs such as basic-cli.

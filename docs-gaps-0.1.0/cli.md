@@ -249,6 +249,7 @@ Verdict counts are at the end.
   - `roc check` reports an error only for an `app` header whose `main!` is missing. That is the `AppWithoutEntrypoint.roc` case.
 - Verdict: Real gap.
 - Correction (added when DOCS_GAPS.md was updated): the `roc check` result above came from a cached run. With `roc check --no-cache`, 0.1.0 reports the "missing `main!` function" error for that file, so the row's original wording is right.
+- Second correction: the row was removed from DOCS_GAPS.md. The live tutorial says "A file run with `roc test` does not need a `main!` function", so the verdict above is wrong. Only the `app` header case is undocumented, and it is now part of row 15.
 - Evidence:
   - Ran `gaps-cli/t/nomain.roc` with both compilers.
   - `0.1.0:test/cli/AppWithoutEntrypoint.roc:1-3`
@@ -323,13 +324,13 @@ Verdict counts are at the end.
 
 ## Verdict counts (19 rows)
 
-- Real gap: 19.
+- Real gap: 18. Row 16 was removed later; see its second correction.
 - Two of those rows also have parts that are "Only on main":
   - Row 9: loading a file into the REPL, imports and effects (PR 14070).
   - Row 19: `roc docs --port` (PR 13964).
 - One row has a part that doesn't apply at 0.1.0:
   - Row 8: cross-building headerless apps for OpenBSD (PR 13787).
-- Not a gap at 0.1.0: 0.
+- Not a gap at 0.1.0: 1 (row 16).
 
 ## Main-branch claims that look wrong
 
