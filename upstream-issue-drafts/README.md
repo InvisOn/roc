@@ -151,3 +151,9 @@ Each draft's first lines say which case it is.
 **New (2026-12-17):** 59, since `7be76061a7` (PR 13917, in `b165e7051f`) a failed JSON primitive runs `skip_json_value` over the whole value to name its kind, so a custom parser that tries kinds in turn (roc-openapi's `JsonValue`) is O(depth × size) and the recursive skip overflows the interpreter's stack. Explains roc-openapi's 20-times slowdown (0.9 to 21 s, ReleaseFast, native) and its new arm32 interpreter stack overflow. Related to open 13918. Not fixed on `main` `24baf3ba40`.
 
 **New (2026-12-21, entry added late):** 60, `roc test` exits 1 and prints nothing when a platform with isolated inputs has no target this machine can run and the file has an `expect!`. The expected report is never printed. Not yet checked with an upstream build.
+
+**New (2026-12-22):** 61, the nightly `zig build -Dtarget=x86-linux-musl` fails because `src/lir/LIR.zig:2202` asserts that `LirProcSpec` is 256 bytes, which isn't so on 32-bit x86. With our PR's `u64`/`usize` fixes it is the only error left there.
+
+**New (2026-12-22):** 63, `roc build --opt=speed` stops with "ownership balance grows without bound" on a valid program that builds at `size` and `dev`. Seen with a Debug compiler on our base, for `x64musl` too. Not tried on newer `main`.
+
+**New (2026-12-22):** 64, the default platform's crash backtrace names `Echo.line!` instead of `main!` at `size` and `speed`. Seen on `x64musl` too. Not tried on newer `main`.
