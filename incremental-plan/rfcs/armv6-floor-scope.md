@@ -3,21 +3,24 @@
 > **Scope:** ARMv6 Linux boards (Raspberry Pi 1, Zero, Zero W), not ARMv6-M microcontrollers. Those are a goal of their own since 2026-12-21.
 >
 > **Decision (2026-12-13):** the owner decided not to support ARMv6. arm32 stays ARMv7-A + VFPv3-D32 + NEON. Kept for reference.
+>
+> **Re-estimate (2026-12-22):** section 9 re-estimates two shapes, ARMv6 *in addition to* ARMv7 (A) and ARMv6 *instead of* ARMv7 (B), at the arm32 PR tip `d42e0d80ea`. It is a re-estimate, not a change of decision. ARMv6-M (Cortex-M0) stays out of scope.
 
 - **Status:** Scoping only. No code changed.
-- **Code checked at:** `arm32/glue`, commit `96bb33f183` (part 22). Every
-  `path:line` below is at that commit unless it says otherwise.
+- **Code checked at:** first `arm32/glue`, commit `96bb33f183`, on
+  2026-12-09. Re-checked on 2026-12-22 at the arm32 PR tip `d42e0d80ea`
+  (branch `arm32-r8-rebase`, 150 commits on upstream `7b23e01d28`).
+  - A `path:line` marked **(tip)** is at `d42e0d80ea`.
+  - Every other `path:line` is still at `96bb33f183`. Section 3.12 lists
+    what moved or changed.
 - **Toolchain checked:** Zig 0.17.1 (its LLVM), GCC 13
   (`arm-linux-gnueabihf-gcc`), qemu-arm 8.2.2, rustup's target list.
-- **Date:** 2026-12-09.
-- **Re-checked:** 2026-12-22, against the arm32 PR at rebased tip
-  `831cf1bfae`, 150 commits on upstream `c77e6c6827` (fork PR #79,
-  upstream draft PR 14096). Line numbers below were not moved to it.
-  - The floor is unchanged: `.v7a, .vfp3, .neon`
-    (`src/target/mod.zig:886`).
-  - The arm32 PR is dev backend only: on arm32, `roc build` uses `dev`
-    by default and refuses `--opt=size` and `--opt=speed`. LLVM for arm32 is the follow-up branch
-    `arm32-llvm-follow-up`, not built or tested yet.
+- **Date:** 2026-12-09; re-checked 2026-12-22.
+- The floor is unchanged at the tip: `.v7a, .vfp3, .neon`
+  (`src/target/mod.zig:886` (tip)).
+- The arm32 PR is dev backend only: on arm32, `roc build` uses `dev` by
+  default and refuses `--opt=size` and `--opt=speed`. LLVM for arm32 is
+  the follow-up branch `arm32-llvm-follow-up`, not built or tested yet.
 
 ## 1. The floor that is actually needed
 
@@ -85,33 +88,36 @@ ARMv7-A can't do that: those boards are ARMv6.
   - vectors live in memory;
   - SIMD lowers to scalar A32 per lane;
   - the C ABI passes vectors by lane, as Zig, Clang and Rust do there.
-- Split the work into three parts after part 22 (section 7).
-- Total: about 3,000 to 4,500 lines (section 6).
+- Split the work into three follow-up PRs after the main arm32 PR
+  merges (section 7).
+- Total: about 3,000 to 4,500 lines (section 6, 2026-12-09).
+- Re-estimated at the tip: about 3,300 to 4,900 lines and 23 to 33
+  working days (section 9).
 
 ## 3. What depends on the current floor
 
 ### 3.1 The CPU contract, targets, the `v1` twin rule and tests
 
 - `CpuLevel` documents arm32 as one level with no `v1` twin, and
-  excludes ARMv6 by name (`src/target/mod.zig:267-302`, arm32 at
-  `:296-301`).
+  excludes ARMv6 by name (`src/target/mod.zig:267-300` (tip), arm32 at
+  `:294-299` (tip)).
 - `RocTarget` has only `arm32linux` and `arm32musl`
-  (`src/target/mod.zig:469-470`).
-- `baselineCpuTarget` returns null for both (`src/target/mod.zig:692`).
-  The comment at `:646-650` explains why.
+  (`src/target/mod.zig:469-470` (tip)).
+- `baselineCpuTarget` returns null for both (`src/target/mod.zig:698`
+  (tip); the function is at `:659`).
 - `llvmPrivateRuntimeTarget` returns null for arm32
-  (`src/target/mod.zig:739`). Unchanged by this work: 32-bit targets have
+  (`src/target/mod.zig:745` (tip)). Unchanged by this work: 32-bit targets have
   no LLVM build. Still so in the arm32 PR (`831cf1bfae`,
   `src/target/mod.zig:706-745`). The follow-up branch
   `arm32-llvm-follow-up` gives arm32 one.
 - `cpuContract`:
   - The arm32 arm uses `std.Target.arm.cpu.generic` with an empty
-    baseline (`src/target/mod.zig:846-850`).
+    baseline (`src/target/mod.zig:854` (tip)).
   - The baseline is filled with `.v7a, .vfp3, .neon`
-    (`src/target/mod.zig:877-881`).
+    (`src/target/mod.zig:886` (tip)).
   - Nothing is added above the baseline (`src/target/mod.zig:925`), so
     `requiredRuntimeCpuFeatures` is empty.
-- The twin rule test (`src/target/mod.zig:1195-1229`) needs a twin only
+- The twin rule test (`src/target/mod.zig:1236` (tip)) needs a twin only
   where Roc's contract goes above Zig's own choice.
   - Zig's arm baseline is `baseline` = `v7a`
     (`lib/std/Target/arm.zig:1947-1953`). `v7a` pulls in `neon`
@@ -122,37 +128,46 @@ ARMv7-A can't do that: those boards are ARMv6.
     for which Roc raises the architecture floor has a `v1` twin") have
     to say why arm32 has one anyway.
 - The test "v1 targets ask LLVM for the architecture baseline"
-  (`src/target/mod.zig:1231-1251`) requires an empty
+  (`src/target/mod.zig:1273` (tip)) requires an empty
   `cpu_features_add` for every `v1` target.
   - With model `generic` (no features, `lib/std/Target/arm.zig:2569-2573`) and baseline
     `{v6kz, vfp2}`, `applyToQuery` would add the missing baseline
-    features (`src/target/mod.zig:334-339`), and that test would fail.
+    features (`src/target/mod.zig:324-339` (tip)), and that test would fail.
   - With model `arm1176jzf_s`, the baseline is the model's own set, so
     the add set should be empty. Not verified: it needs a build.
-- The arm32 contract test (`src/target/mod.zig:1336-1356`) checks
+- The arm32 contract test (`src/target/mod.zig:1378` (tip)) checks
   `v7a, vfp3, d32, neon` and no twin. It splits into one test per level.
 - `CpuLevel.v1`'s doc says "the oldest revision of the architecture"
-  (`src/target/mod.zig:268-270`). ARMv6 isn't arm's oldest revision
+  (`src/target/mod.zig:268-269` (tip)). ARMv6 isn't arm's oldest revision
   (ARMv4T and ARMv5 exist). The wording has to become "the oldest
   revision Roc supports" for arm32.
-- The help text lists the arm32 names (`src/target/mod.zig:1301-1302`).
+- The help text lists the arm32 names (`src/target/mod.zig:1343-1344` (tip)).
 - Host CPU detection (`src/target/host_cpu.zig`):
-  - The compile-time check skips `.arm` (`:110`).
-  - `detect` returns `.v1` for `.arm` (`:187`).
+  - The compile-time check skips `.arm` (`:110` (tip)).
+  - `detect` returns `.v1` for `.arm` (`:187` (tip)).
   - `level()` returns `.default` early for a target with no twin
-    (`:153`).
+    (`:153` (tip)).
   - With a twin, an arm detector must report exactly the default level's
     features: `requiredRuntimeCpuFeatures` would become
     `{v7a, vfp3, d32, neon}` plus dependencies.
   - On Linux that's `getauxval(AT_HWCAP)`: `HWCAP_NEON`, `HWCAP_VFPv3`,
     `HWCAP_VFPD32`. NEON implies ARMv7-A, since Advanced SIMD exists only
-    from ARMv7. The bit numbers are not verified here.
-- The tests run under qemu's `cortex-a9`:
-  - `design.md:31262-31264`;
-  - `ci/arm32_linked_tests.zig:11`, `:322-324`;
-  - `src/cli/test/parallel_cli_runner.zig:20540`;
-  - `.github/workflows/ci_cross_compile.yml:99`, `:133`, `:141`, `:194`,
-    `:203`, `:222-237`.
+    from ARMv7.
+  - Bit numbers, checked in the cross toolchain's `asm/hwcap.h`:
+    `HWCAP_VFP` 6, `HWCAP_NEON` 12, `HWCAP_VFPv3` 13, `HWCAP_VFPv3D16`
+    14, `HWCAP_VFPD32` 19, `HWCAP_IDIVA` 17.
+  - HWCAP has no ARMv6-or-ARMv7 bit. `AT_PLATFORM` (`"v6l"`, `"v7l"`)
+    names the architecture; NEON implies ARMv7.
+- The tests run under qemu's `cortex-a9` (all (tip)):
+  - `design.md:33621-33626` ("arm32 Testing");
+  - `build.zig:1011`, `:1017`, `:3369`;
+  - `ci/arm32_linked_tests.zig:11`, `:836`, `:894-897`;
+  - `ci/check_arm32_programs.sh:26`;
+  - `src/cli/test/parallel_cli_runner.zig:12574`, `:22304`;
+  - `.github/actions/minici-shard/action.yml:86`;
+  - `.github/workflows/ci_cross_compile.yml:129-146`.
+  - The unit and eval lanes also build with
+    `-Dcpu=generic+v7a+vfp3+neon` (`design.md:33650-33660` (tip)).
 - **qemu model for ARMv6:** `qemu-arm-static -cpu arm1176` exists
   (qemu 8.2.2, `-cpu help`).
   - Checked: a static musl program built for `cortex_a9` with a vector
@@ -173,16 +188,20 @@ assembles with no `-mcpu`, which means Zig's `v7a` default
 **ARMv6T2+ base instructions: 6 mnemonics (10 oracle lines rejected
 with "requires: armv6t2").**
 
-1. `movw`: `Emit.movw` (`src/backend/dev/arm32/Emit.zig:558`).
-2. `movt`: `Emit.movt` (`Emit.zig:565`).
-   - Both are used by `movRegImm32` (`Emit.zig:583-593`), which has 135
-     call sites outside `Emit.zig` and the oracle tests, tests included:
-     - `LirCodeGen.zig`: 101;
+1. `movw`: `Emit.movw` (`src/backend/dev/arm32/Emit.zig:592` (tip)).
+2. `movt`: `Emit.movt` (`Emit.zig:599` (tip)).
+   - Both are used by `movRegImm32` (`Emit.zig:617-628` (tip)), which
+     has 147 call sites outside `Emit.zig` and the oracle tests, tests
+     included (was 135):
+     - `LirCodeGen.zig`: 112;
      - `arm32/CodeGen.zig`: 16;
      - `CallingConvention.zig`: 12;
-     - `FrameBuilder.zig`: 6.
-   - Both are used by `pcRelAddress` (`Emit.zig:1018-1025`), the only way
-     arm32 code forms a data or code address:
+     - `FrameBuilder.zig`: 7.
+   - New at the tip: branch-island veneers and extern stubs use them
+     directly (`arm32/CodeGen.zig:599-604` (tip), see 3.12).
+   - Both are used by `pcRelAddress` (`Emit.zig:1062` (tip)), the only way
+     arm32 code forms a data or code address (23 uses at the tip, tests
+     included, was 18):
      - `CodeGen.emitLoadDataAddress` (`arm32/CodeGen.zig:545-550`), with 8
        call sites in `LirCodeGen.zig` (for example `:18065`, `:18876`,
        `:25050`, `:25419`);
@@ -198,13 +217,14 @@ with "requires: armv6t2").**
      - `src/backend/dev/RunImage.zig:171-172`, `:899-900`;
      - `src/machine_code_shim/main.zig:274-275`, `:301-302`;
      - `ci/arm32_link_smoke.zig:8`, `:128`, `:153-154`.
-3. `rbit`: `Emit.rbitRegReg` (`Emit.zig:866`). Used by `emitWordCtz`
-   (`LirCodeGen.zig:11588-11594`) for count-trailing-zeros, and by tests
-   at `LirCodeGen.zig:31140`, `:31142`, `:31168`, `:32808`.
-4. `mls`: `Emit.mlsRegRegRegReg` (`Emit.zig:809`). No callers outside
-   the encoder and oracle (grep, 0 uses).
-5. `ubfx`: `Emit.ubfx` (`Emit.zig:929`). No callers (0 uses).
-6. `sbfx`: `Emit.sbfx` (`Emit.zig:934`). No callers (0 uses).
+3. `rbit`: `Emit.rbitRegReg` (`Emit.zig:900` (tip)). Used by
+   `emitWordCtz` (`LirCodeGen.zig:11859-11868` (tip)) for
+   count-trailing-zeros, and by tests at `LirCodeGen.zig:32561`,
+   `:32563`, `:32589`, `:34310` (tip).
+4. `mls`: `Emit.mlsRegRegRegReg` (`Emit.zig:843` (tip)). No callers
+   outside the encoder and oracle (grep, 0 uses).
+5. `ubfx`: `Emit.ubfx` (`Emit.zig:963` (tip)). No callers (0 uses).
+6. `sbfx`: `Emit.sbfx` (`Emit.zig:968` (tip)). No callers (0 uses).
 
 **ARMv6-legal, checked by the assembler (no change needed):**
 
@@ -250,8 +270,9 @@ with "requires: armv6t2").**
   - `neonShiftRightQ`, `neonShiftLeftQ`, `vshrn`, `neonShiftLeftLong`;
   - `vmovI8Q`, `vextQ`, `vtbl`, `vdupQFromCore`;
   - `vmovCoreFromLane` (8/16-bit forms), `vld1Q`, `vst1Q`.
-- They have 119 call sites outside `Emit.zig` and the oracle tests,
-  tests included.
+- They have 98 call sites outside `Emit.zig` and the oracle tests, tests
+  included, at the tip (88 in `LirCodeGen.zig`, 10 in
+  `arm32/CodeGen.zig`; was 119). The 18 emitters are unchanged.
 - The assembler rejected 41 oracle lines with "requires: NEON", and 47
   more NEON forms as invalid instructions for this CPU.
 - Driver users:
@@ -265,7 +286,8 @@ with "requires: armv6t2").**
 **The compile-time floor check:**
 
 - `arm32.Emit` refuses to compile for an arm `RocTarget` whose floor
-  lacks NEON or D32 (`Emit.zig:366-383`). A `v1` twin fails this at
+  lacks NEON or D32 (`Emit.zig:398-416` (tip)). It also refuses a floor
+  with integer divide. A `v1` twin fails this at
   once. The check has to become per level and move to run-time
   asserts, because the level is run-time data (next bullet).
 
@@ -282,13 +304,13 @@ with "requires: armv6t2").**
 
 ### 3.3 The register model
 
-- `VECTOR_ONLY_FLOAT_MASK = 0x5555_0000`: d16 to d30, that is q8 to q15
-  (`arm32/CodeGen.zig:72-74`).
-- `INITIAL_FREE_FLOAT` includes it (`arm32/CodeGen.zig:77`), and so do
-  `init`/`reset` (`:105`, `:123`).
-- `allocVector` prefers q8 to q15 (`arm32/CodeGen.zig:144-148`).
-- `NUM_FLOAT_REGS = 32` (`arm32/CodeGen.zig:62`).
-- `CALLER_SAVED_FLOAT` lists d16 to d31 (`arm32/Call.zig:59-63`). That's
+- `VECTOR_ONLY_FLOAT_MASK`: d16, d18, ..., d30, that is q8 to q15
+  (`arm32/CodeGen.zig:75-77` (tip)).
+- `INITIAL_FREE_FLOAT` includes it (`arm32/CodeGen.zig:80` (tip)), and so
+  do `init`/`reset` (`:111`, `:131` (tip)).
+- `allocVector` prefers q8 to q15 (`arm32/CodeGen.zig:155` (tip)).
+- `NUM_FLOAT_REGS = 32` (`arm32/CodeGen.zig:64` (tip)).
+- `CALLER_SAVED_FLOAT` lists d16 to d31 (`arm32/Call.zig:71-75` (tip)). That's
   harmless if they are never allocated, because no code saves
   caller-saved float registers. The Call tests at `arm32/Call.zig:118-127`
   check that the two masks cover all 32.
@@ -416,6 +438,8 @@ open question).**
 current Pi to serve boards from 2012 to 2017. A matches the existing
 twin pattern.
 
+Re-estimated at the tip on 2026-12-22: see section 9.
+
 ### 3.6 Builtins, the Boxy runtime and compiler-rt
 
 - `dev_object_targets` lists `arm32musl` and `arm32linux`
@@ -490,7 +514,7 @@ twin pattern.
   ARMv6 query gives ARMv6 start files and `libc.a`. Checked for musl
   (3.6). For glibc only the build is assumed, not verified.
 - ELF build attributes are fixed at ARMv7, Thumb-2, VFPv3-D32 and NEONv1
-  (`src/backend/dev/object/elf.zig:1121-1139`).
+  (`src/backend/dev/object/elf.zig:1310-1329` (tip)).
   - At `v1` they must be what `zig cc` writes for `arm1176jzf_s`
     (Tag_CPU_arch v6, Thumb-1, VFPv2, no Advanced SIMD tag).
   - Otherwise a linker merging attributes marks the program ARMv7.
@@ -500,11 +524,15 @@ twin pattern.
     `ldr rd, [pc]; b +8; .word` (`LirCodeGen.zig:25585-25597`).
   - Add an `add rd, pc, rd` after it, with an `R_ARM_REL32` (type 3) on
     the word.
-  - `DataRelocationKind.rel32` exists for x86_64
-    (`src/backend/dev/Relocation.zig:36`, elf mapping `elf.zig:552`).
-    arm32 needs its mapping, its REL addend check (`elf.zig:1097-1101`),
-    the run-image kind (`RunImage.zig:160-173`), the shim's apply
-    (`machine_code_shim/main.zig:271`) and the in-place patch.
+  - Cheaper at the tip than first thought. Already there (all (tip)):
+    - `Relocation.zig:37`, the `rel32` kind;
+    - `object/elf.zig:383-388`, `pcRel32` maps arm32 to `R_ARM_REL32`
+      (used today by `.eh_frame`);
+    - `vendor/relocatable_loader/elf.zig:311`, `:328`, the loader
+      applies `REL32` with its REL addend;
+    - `RunImage.zig:173`, `linked_data_rel32`.
+  - Still needed: the arm32 code path that emits it, the shim's apply
+    for arm32, and the in-place patch.
 - Constants: replace `movw`/`movt` with `mov` + up to three `orr`. Each
   8-bit chunk at an even rotation is a modified immediate, so four
   instructions always suffice.
@@ -579,9 +607,122 @@ New ones needed:
   ARMv4T/ARMv5T), `R_ARM_CALL` (which the linker may turn into `blx`;
   ARMv5T), and the stub's `ldr pc` (ARMv5T interworking). All work on
   ARM1176.
-- The only Thumb-2 assumption is the build attribute
-  `Tag_THUMB_ISA_use = 2` ("Thumb-2 permitted";
-  `src/backend/dev/object/elf.zig:1132`). It must be 1 (Thumb-1) at `v1`.
+- The build attribute `Tag_THUMB_ISA_use = 2` ("Thumb-2 permitted";
+  `src/backend/dev/object/elf.zig:1321` (tip)) must be 1 (Thumb-1) at
+  `v1`.
+- **New at the tip, and an ARMv7-only assumption:** an extern stub in a
+  branch island ends in `add pc, pc, r12`, and relies on that `add`
+  switching to Thumb for a Thumb symbol (`arm32/CodeGen.zig:599-624`
+  (tip); `design.md:33729-33730` (tip)).
+  - An ALU write to PC interworks only from ARMv7. On ARMv6 it is a
+    plain branch.
+  - Checked: an `add pc, r12, #0` to a Thumb function returned 42 under
+    `qemu-arm-static -cpu cortex-a9` and garbage (0) under `-cpu arm1176`.
+  - So the ARMv6 extern stub needs `bx r12`, not `add pc` (see 3.12).
+
+### 3.12 What changed by the arm32 PR tip (`d42e0d80ea`)
+
+Checked 2026-12-22 through git objects only; nothing built.
+
+**Branch islands and veneers (new ARMv7 users):**
+
+- Calls that don't reach go through veneers in branch islands
+  (`src/backend/dev/BranchIslands.zig`, `design.md:33701-33735` (tip)).
+- A veneer is `movw r12` / `movt r12` / `add pc, pc, r12`, 12 bytes
+  (`emitVeneerPlaceholder`, `arm32/CodeGen.zig:599-604` (tip)).
+  Patched by `patchVeneer` (`:613`).
+- A far call to a placed procedure is `pcRelAddress` + `blx r12` in
+  place (`emitDirectCall`, `arm32/CodeGen.zig:540-550` (tip)).
+- An extern stub is a veneer whose `movw`/`movt` carry the
+  `R_ARM_MOVW_PREL_NC`/`R_ARM_MOVT_PREL` pair (`emitExternStubCode`,
+  `:621-625` (tip)).
+- ARMv6 forms, assembled for `arm1176jzf_s` and run under both
+  `-cpu arm1176` and `-cpu cortex-a9` (scratch test, correct results):
+  - in-image veneer: `ldr r12, [pc, #0]` / `add pc, pc, r12` /
+    `.word target - (word + 4)`. Still 12 bytes; targets are always A32
+    Roc code, so no interworking is needed.
+  - extern stub: `ldr r12, [pc, #4]` / `add r12, pc, r12` / `bx r12` /
+    `.word S - P`. 16 bytes. `bx` interworks on ARMv6.
+  - PC-relative address: `ldr rd, [pc, #4]` / `add rd, pc, rd` / `b`
+    over / `.word S - P`. 16 bytes. The assembler wrote `R_ARM_REL32`
+    for the word.
+- The island bookkeeping (reach, sizes) must use the per-level veneer
+  and stub sizes.
+
+**`.ARM.exidx` unwind tables (no change):**
+
+- `src/backend/dev/object/arm_exidx.zig` (tip) describes only core
+  registers saved by the prologue (r4 to r10, fp, lr), with personality
+  routine `__aeabi_unwind_cpp_pr1`.
+- EHABI32 is the same on ARMv6. Nothing in it names VFPv3, NEON or
+  ARMv7.
+
+**The AAPCS32 register budget (no change for scalars):**
+
+- Allocatable core registers r0 to r10; r11 frame pointer; r12 scratch;
+  LR holds out-of-range addresses and large constants
+  (`design.md:33552-33561` (tip)).
+- Float temporaries d0, d2, d4, d6, callee-saved d8 to d15: all exist on
+  VFPv2-D16. Only the vector-only q8 to q15 need D32.
+- At ARMv6 the SIMD lowering has only r0 to r10 for lanes. The budget
+  is the same as at the old check; it stays the main pressure on a
+  per-lane lowering.
+
+**The NEON SIMD lowering:**
+
+- Still the only arm32 SIMD lowering. 18 NEON emitters, 98 call sites
+  outside the encoder (was 119): the driver was tidied, not shrunk in
+  scope.
+- `LirCodeGen.zig` has 239 `.arm32 =>` arms at the tip, NEON helpers at
+  `:6413`, `:7662-7823` (tip). x86_64 `v1` checks `self.cpu_level == .v1`
+  at 32 sites, so a run-time level in the generator has a precedent.
+
+**Glue:**
+
+- C glue still stops with `#error "Roc on 32-bit Arm needs NEON for its
+  vector types"` (`src/glue/src/CGlue.roc:1805` (tip)). The portable
+  vector typedefs are also guarded off on Arm without NEON (`:1835`).
+- Rust glue still refuses vectors on 32-bit Arm, now with a
+  `compile_error!` (`src/glue/src/RustGlue.roc:1480-1490` (tip)).
+- The Rust glue runtime target is `armv7-unknown-linux-musleabihf`
+  (`build.zig:3791`, `src/cli/test/parallel_cli_runner.zig:9187`,
+  `.github/actions/setup-rust/action.yml:27` (all tip)).
+
+**The machine-code shim's `__aeabi_*` runtime:**
+
+- The shim has its own compiler-rt (`src/machine_code_shim/compiler_rt.zig`
+  (tip)), and code run in the compiler's process uses the compiler's own
+  (`design.md:33579-33586` (tip)).
+- Both are built for the target's LLVM query. At ARMv6 they need the
+  ARMv6 query; no source change expected.
+
+**CI shards and the unit suite:**
+
+- arm32 runs in MiniCI on every pull request, in five shards:
+  `linux-arm32`, `linux-arm32-unit`, `linux-arm32-eval-1` to `-3`
+  (`src/build/minici.zig:183-187`, `.github/workflows/ci_manager.yml:513-525`
+  (tip)).
+- `zig build run-test-arm32-unit` runs the Zig unit tests built for
+  `arm32musl` under qemu (`src/build/arm32_unit.zig` (tip)). Its sljmp
+  helper still uses `movw`/`movt` (`src/sljmp/linux.zig:197-204` (tip)).
+- A second level doubles the qemu shards (five more), unless the second
+  level runs nightly only.
+
+**The CPU-floor check (being added, not on the tip yet):**
+
+- An entry function that reads `AT_HWCAP` and prints a message when the
+  CPU is below the floor. It must know the target's floor:
+  - today: `HWCAP_NEON` (12), `HWCAP_VFPv3` (13), `HWCAP_VFPD32` (19);
+  - at ARMv6: `HWCAP_VFP` (6) only, plus `AT_PLATFORM` if ARMv5 should be
+    refused.
+- Under A it can also tell an ARMv6 user which target to use instead.
+
+**Relocations:** `R_ARM_REL32` is already plumbed through the ELF writer,
+the run image and the loader (3.8). This makes the PC-relative work
+smaller than the 2026-12-09 estimate.
+
+**Snapshots:** 11 snapshot files under `test/snapshots/` mention arm32
+at the tip. Under B every one changes.
 
 ## 4. Invariants and AGENTS.md
 
@@ -691,12 +832,12 @@ New ones needed:
 
 ## 7. How it fits the plan
 
-- Three new parts after part 22, in this order:
-  - **23:** the arm32 CPU level in the backend (group 1). It is tested by
-    unit and oracle tests at `v1`, with no user-visible target.
-  - **24:** SIMD and the C ABI at `v1` (group 2).
-  - **25:** `arm32v1*` targets, detection, objects, glue, CI and docs
-    (group 3). This is where users can reach it.
+- Three follow-up PRs after the main arm32 PR merges, in this order:
+  1. the arm32 CPU level in the backend (group 1). It is tested by unit
+     and oracle tests at `v1`, with no user-visible target;
+  2. SIMD and the C ABI at `v1` (group 2);
+  3. `arm32v1*` targets, detection, objects, glue, CI and docs (group
+     3). This is where users can reach it.
 - This order needs no temporary code: nothing is user-visible until
   every operation works at `v1`.
 - **Before or after the collapse.** The collapsed branch is already about
@@ -744,3 +885,245 @@ are not supported.
 8. **Constant materialization at `v1`.** `mov` + `orr` (no data in code;
    suggested) or literal words (fewer instructions for some values, but
    adds data to the code stream and a relocation-free literal form).
+
+## 9. Re-estimate: ARMv6 in addition to ARMv7 (A) or instead of it (B)
+
+- **Date:** 2026-12-22, at the arm32 PR tip `d42e0d80ea`.
+- **This is a re-estimate, not a change of decision.** The owner's
+  decision of 2026-12-13 ("no ARMv6") stands until the owner changes it.
+- ARMv6-M (Cortex-M0) is a separate goal and is out of scope here.
+- Who an ARMv6 floor would reach is in
+  [armv6-device-coverage.md](armv6-device-coverage.md). This section is
+  only the cost.
+- Nothing was built. Estimates are lines changed (added plus deleted)
+  and working days, including the full per-commit check list and one
+  review round. They are rough.
+
+### 9.1 The options
+
+**A. ARMv6 in addition to ARMv7 (a `v1` twin).**
+
+- What:
+  - keep `arm32linux`/`arm32musl` at ARMv7-A + VFPv3-D32 + NEON;
+  - add `arm32v1linux`/`arm32v1musl` at ARMv6KZ + VFPv2-D16, as
+    `x64v1*`/`arm64v1*`/`wasm32v1` do;
+  - the backend picks ARMv6 forms from the run-time `CpuLevel`, as
+    x86_64 `v1` does (32 `cpu_level == .v1` sites in `LirCodeGen.zig`
+    (tip)).
+- Cost:
+  - about 3,300 to 4,900 lines, 23 to 33 working days (9.2);
+  - two more targets in every table, an arm32 host CPU detector, a
+    second C ABI target;
+  - two more embedded object sets in `roc` (size not measured);
+  - five more qemu CI shards, or the `v1` lane nightly only.
+- Benefit:
+  - ARMv7 programs keep today's code, size and speed exactly;
+  - follows upstream's twin pattern, and `CpuLevel`'s stated purpose
+    for the default level (`src/target/mod.zig:279-283` (tip));
+  - purely additive after the main PR merges: nothing already reviewed
+    is rewritten;
+  - the CPU-floor check can tell an ARMv6 user which target to use.
+
+**B. ARMv6 instead of ARMv7 (one lower floor).**
+
+- What:
+  - `cpuContract` for both arm32 targets becomes `arm1176jzf_s` with
+    `{v6kz, vfp2}`;
+  - every ARMv7 form is replaced in place, with no level switch;
+  - the NEON lowering is replaced by an ARMv6 one and deleted.
+- Cost:
+  - about 3,400 to 5,300 lines touched (2,400 to 3,800 added, 1,000 to
+    1,500 deleted), 17 to 24 working days (9.2);
+  - every 32-bit ARMv7/ARMv8 Pi (Pi 2 to 5) gets slower SIMD and
+    slightly bigger code (9.3);
+  - rewrites code the main PR's reviewers just read (the NEON lowering,
+    veneers, the address sequence);
+  - contradicts `CpuLevel`'s stated purpose for the default level;
+  - all 11 arm32 snapshot files change.
+- Benefit:
+  - one arm32 target that runs on every Pi with a 32-bit OS: the
+    simplest story for a beginner with a Pi Zero;
+  - no new targets, no host detector, no level plumbing, one qemu lane;
+  - matches how Raspberry Pi OS 32-bit itself is built.
+
+**C. Still no ARMv6 (the decision of 2026-12-13).**
+
+- What: no code. Document the floor; the CPU-floor check being added
+  names the Pi 1, Zero and Zero W in its message.
+- Cost: Pi 1, Zero and Zero W owners can't run Roc programs.
+- Benefit: no work, no review, no CI time; the main PR lands as is.
+
+### 9.2 Work and size
+
+**A, as three follow-up PRs after the main PR merges:**
+
+1. The CPU level in the arm32 backend, no user-visible target:
+   - `Emit`/`CodeGen` take the level; the comptime floor check
+     (`Emit.zig:398-416` (tip)) becomes per level;
+   - `movRegImm32` at `v1`: `mov`/`mvn` + up to three `orr`/`bic`;
+   - `pcRelAddress`, its patch, the in-image veneer and the extern stub
+     at `v1` (forms in 3.12); island sizes per level; the code path for
+     `R_ARM_REL32`, which the writer, run image and loader already have;
+   - ctz without `rbit`;
+   - register masks and vector memory ops per level;
+   - ELF attributes per level (`object/elf.zig:1310-1329` (tip));
+   - the sljmp test helper without `movw`/`movt`;
+   - an oracle pass with `-mcpu=arm1176jzf_s`.
+   - About 700 to 1,000 lines; 7 to 10 days. (2026-12-09 estimate:
+     600 to 900. Veneers and stubs add work; `R_ARM_REL32` plumbing
+     already exists and saves some.)
+2. SIMD and the C ABI at `v1`:
+   - vectors in 16-aligned stack slots;
+   - ARMv6 SIMD32 instructions for 8- and 16-bit lanes, per lane
+     elsewhere, for all operations of the SIMD RFC (56 there; not
+     recounted at the tip);
+   - a `layout.abi.Target.arm32v1` placement.
+   - About 1,700 to 2,500 lines; 10 to 14 days. Unchanged. May split
+     at the 2,000-line review limit.
+3. Targets and the rest:
+   - `arm32v1linux`/`arm32v1musl` in `RocTarget` and every switch; the
+     contract; the twin tests and their design text;
+   - an `AT_HWCAP` host detector (`src/target/host_cpu.zig:110`, `:187`
+     (tip));
+   - the CPU-floor check per target;
+   - `dev_object_targets` (`build.zig:371-379` (tip)), the shim's
+     compiler-rt, the test platforms' queries;
+   - glue: a C branch for ARMv6, the Rust ARMv6 triple
+     (`arm-unknown-linux-musleabihf`), Zig glue checks;
+   - CI: the `-cpu arm1176` lanes (five shards today, or nightly only),
+     a floor scan of `v1` binaries;
+   - docs: `design.md` arm32 sections and target floors.
+   - About 900 to 1,400 lines; 6 to 9 days. (Was 800 to 1,300: the
+     CPU-floor check, the shim's compiler-rt and the larger CI shard set
+     are new.)
+- **Total A:** about 3,300 to 4,900 lines; 23 to 33 working days.
+
+**B, as two or three follow-up PRs after the main PR merges:**
+
+1. ARMv6 forms in place: the same items as A's first PR, without a
+   level, plus the D16 register masks. About 500 to 800 lines; 5 to 7
+   days.
+2. SIMD at ARMv6 replacing NEON:
+   - the same ARMv6 lowering as A's second PR: 1,500 to 2,300 lines
+     added;
+   - delete the NEON driver, the 18 emitters and their oracle lines:
+     about 1,000 to 1,500 lines deleted (not counted exactly);
+   - the vector C ABI decision (9.4, risk 2).
+   - 9 to 13 days.
+3. The floor itself: contract `arm1176jzf_s`/`{v6kz, vfp2}`, its test,
+   `CpuLevel`'s doc, the floor check (`HWCAP_VFP`), the qemu lanes moved
+   to `-cpu arm1176` plus one `cortex-a9` smoke lane, the unit and eval
+   `-Dcpu`, the Rust triple, the C glue branch, 11 snapshot files,
+   `design.md`. About 400 to 700 lines; 3 to 4 days.
+- **Total B:** about 3,400 to 5,300 lines touched; 17 to 24 working
+  days.
+- B is cheaper in days mainly because it has no targets, host detector
+  or level plumbing. It isn't smaller in lines, because it deletes the
+  NEON code too.
+
+### 9.3 What each does to ARMv7 programs
+
+**A:** nothing. `arm32linux`/`arm32musl` code is byte-for-byte what it is
+today. Only `roc` itself grows (two embedded object sets; not measured).
+
+**B:** every arm32 program, on every Pi 2 to 5 running a 32-bit OS:
+
+- Code size (from the instruction forms; not measured on real
+  programs):
+  - a PC-relative address: 12 to 16 bytes, plus one taken branch;
+  - an extern stub: 12 to 16 bytes; in-image veneers stay 12;
+  - a constant that is no modified immediate: today 4 or 8 bytes
+    (`movw`, `movt`); at ARMv6 8 to 16 bytes (`mov` + up to three
+    `orr`). How many constants need 3 or 4 instructions is not
+    measured;
+  - ctz: 2 to 4 instructions.
+- Speed:
+  - SIMD: each NEON operation (one to a few instructions on q
+    registers) becomes stack loads, SWAR or per-lane A32 code and
+    stores. Expected several times slower on SIMD-heavy code; not
+    measured;
+  - vectors live in memory, not q registers: more loads and stores;
+  - builtins, the Boxy runtime, compiler-rt and musl get built for
+    ARMv6, so LLVM can't use `movw`/`movt`, NEON or `dmb` in them.
+    Expected a few percent; not measured;
+  - the ARMv6 atomics barrier is `mcr p15, 0, r, c7, c10, 5`. On ARMv8
+    CPUs running 32-bit code (Pi 3 to 5) it is a deprecated
+    instruction. Under a 64-bit kernel it may trap and be emulated,
+    which is slow. Not verified; it affects atomic reference counting
+    only.
+- Scalar float code doesn't change: every VFP form the backend emits is
+  VFPv2 on d0 to d15.
+
+### 9.4 Risks
+
+Both A and B:
+
+1. **The ARMv6 SIMD lowering** is the largest and riskiest item: r0 to
+   r10 for lanes, 64-bit lanes as pairs, every operation exact. The
+   SIMD corpus under `-cpu arm1176` covers it.
+2. **The vector C ABI without NEON is split between compilers**
+   (checked 2026-12-13): GCC passes a 128-bit vector in VFP registers,
+   Clang/Zig/Rust pass it lane by lane in core registers.
+   - Under A, `arm32v1` picks one; hosts from the other compiler
+     mismatch.
+   - Under B it is sharper: keeping today's VFP-register placement
+     keeps NEON-built hosts on Pi 2 to 5 working and matches GCC on
+     ARMv6, but Zig and Clang hosts built for ARMv6 mismatch. Picking
+     the LLVM rule breaks today's NEON-built hosts.
+3. **qemu is not an ARM1176.** It checks instructions, but how it models
+   the VFP11's kernel-assisted subnormal cases and ARMv6 alignment is
+   not verified. Only a Pi 1 or Zero run settles that.
+4. **Upstream acceptance.** Ask before writing code. A adds two targets;
+   B slows every 32-bit Pi.
+
+A only:
+
+5. Binary size of `roc` and CI time (five more qemu shards, or nightly
+   only).
+
+B only:
+
+6. It rewrites merged, reviewed code, and every ARMv7 user pays for it.
+7. The CP15 barrier on ARMv8 CPUs in 32-bit mode (9.3, not verified).
+
+### 9.5 Testing
+
+- **qemu:** `qemu-arm-static -cpu arm1176` exists (qemu 8.2.2) and runs
+  ARMv6 code. Checked at the tip's forms:
+  - `movw` raises SIGILL under `arm1176`;
+  - an `add pc` to a Thumb function interworks under `cortex-a9` but not
+    under `arm1176`;
+  - the proposed veneer, extern stub and PC-relative forms gave the
+    right results under both.
+- **A:** every qemu step twice: `cortex-a9` for the default level,
+  `arm1176` for `v1`. Plus a floor scan of `v1` binaries (no `movw`,
+  `movt`, `rbit`, NEON, d16 to d31, VFPv3-only forms), a second oracle
+  pass, and per-level unit tests.
+- **B:** every qemu step moves to `arm1176`. Keep one `cortex-a9` lane
+  (linked tests, SIMD corpus) for ARMv7's differences (interworking,
+  alignment).
+- **Hardware** (not in any plan; each Pi run needs the owner's OK):
+  - a Pi Zero or Pi 1 on Raspberry Pi OS 32-bit Lite: every arm32
+    suite, `/proc/cpu/alignment`, `dmesg` for undefined instructions, a
+    subnormal-heavy float case;
+  - for B also a Pi 3, 4 or 5 on a 32-bit OS, to measure the slowdown
+    with a ReleaseFast compiler.
+
+### 9.6 Recommendation
+
+- **For the main arm32 PR: still no ARMv6 (C).** The PR is frozen to
+  land; neither A nor B belongs in it.
+- **If ARMv6 is wanted after it merges: A, not B.**
+  - A leaves every ARMv7 program exactly as it is. B makes every 32-bit
+    Pi 2 to 5 pay, in SIMD speed and code size, for the Pi 1 and Zero.
+  - A is additive. B rewrites code upstream has just reviewed and
+    reverses the default level's stated purpose.
+  - B saves about 6 to 9 days, mostly targets and CI, and has a sharper
+    C ABI problem.
+  - Ask upstream before writing code (risk 4).
+- **Cheap now, whatever is decided:** the CPU-floor check being added
+  can name the Pi 1, Zero and Zero W in its message, so an ARMv6 user
+  gets a clear reason instead of SIGILL. Under A it would later point
+  them at `--target=arm32v1musl`.
+- Whether ARMv6 is worth 23 to 33 days at all depends on who it reaches:
+  see [armv6-device-coverage.md](armv6-device-coverage.md).
