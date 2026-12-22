@@ -1,0 +1,9 @@
+big0 0x40135000 offset 1.21 MiB
+big1 0x41b356bc offset 27.21 MiB
+big2 0x43535bd0 offset 53.21 MiB
+big3 0x44f361ac offset 79.21 MiB
+big4 0x469366c0 offset 105.21 MiB
+big5 0x48336bd4 offset 131.21 MiB
+run of stubs from 0x40134928 roc_desc_frame_run_size+0x20910 prev word 12ab168c
+run of stubs from 0x49d3820c roc_default_start_main+0x58 prev word d65f03c0
+9

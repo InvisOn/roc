@@ -1,0 +1,7 @@
+compiler: unfixed 3a0bda0862b8916c88b1a2c083dbd567fdd5d7e7 (Debug) sha256 0b8785aab0a44128
+source: A1-gen.py 3 70200, 54689697 bytes, sha256 fe975fa02d0027c4
+cap: 22G; disk free:  386G; mem available: 21Gi
+command: roc build --no-cache --opt=dev --target=arm64musl --output=<out> <source>
+start: Tue Dec 22 09:01:31 PM NZDT 2026
+--- output
+--- attempt 4 (3 x 70200, unfixed compiler) was stopped from outside at some point after 21:01 NZDT while the machine was low on memory. No result: not a compiler failure. Not restarted; the fixed compiler's 3 x 70200 build never started.

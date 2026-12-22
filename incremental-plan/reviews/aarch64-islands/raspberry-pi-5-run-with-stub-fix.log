@@ -1,0 +1,10 @@
+Tue Dec 22 10:04:58 PM NZDT 2026
+program: 6 x 28400, built by 6871a5fd30's code (Debug compiler), arm64musl
+/dev/mmcblk0p2   58G   22G   35G  39% /
+Mem:            8062         421        1555          20        6321        7640
+16384
+6811f355d0e65cddcb9b0cf3f88641b17b9ed85fe682986730a82fac821f6825  out-stubfix-6-28400
+6 exit 0
+6 exit 0
+6 exit 0
+ls: cannot access '~/islands-test': No such file or directory

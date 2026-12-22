@@ -1,0 +1,16 @@
+Tue Dec 22 09:03:11 PM NZDT 2026
+58G   22G   35G  39% /
+               total        used        free      shared  buff/cache   available
+Mem:            8062         430        1547          20        6321        7631
+aarch64
+16384
+folder made
+9dc9d0f4db7ac89cb9a92710492c6fd340e328cfd2e36d479f7a4b9b204dfb83
+e3a2b430fc6a7c0f32309cd4f839c7ed88d97f14783d782a84bad228e385512f
+9dc9d0f4db7ac89cb9a92710492c6fd340e328cfd2e36d479f7a4b9b204dfb83  control-2-2000
+e3a2b430fc6a7c0f32309cd4f839c7ed88d97f14783d782a84bad228e385512f  fixed-6-28400
+== control-2-2000
+2exit 0
+== fixed-6-28400
+exit 124
+6587408 control-2-2000

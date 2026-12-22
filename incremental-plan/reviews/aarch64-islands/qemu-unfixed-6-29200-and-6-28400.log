@@ -1,0 +1,6 @@
+== 29200
+Roc process terminated by a segmentation fault at address 0x0
+
+exit 1
+217686120
+== 28400

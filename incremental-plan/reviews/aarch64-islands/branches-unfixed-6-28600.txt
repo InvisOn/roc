@@ -1,0 +1,27 @@
+big0 0x401351a4 offset 1.21 MiB
+big1 0x41b644c0 offset 27.39 MiB
+big2 0x4359389c offset 53.58 MiB
+big3 0x44fc2bb0 offset 79.76 MiB
+big4 0x469f2130 offset 105.95 MiB
+big5 0x4842144c offset 132.13 MiB
+BL _p28dadf578d55650ea4e79883844bbf9a+0xb4 (offset 0x1350f4) -> 0x69f2130 104.738 MiB away => big4+0x0
+BL big0+0x50 (offset 0x1351f4) -> 0x69f2140 104.738 MiB away => big4+0x10
+BL big0+0x1a2f268 (offset 0x1b6440c) -> 0x1b644c0 0.000 MiB away => big1+0x0
+BL big0+0x1a2f2b0 (offset 0x1b64454) -> 0x69f214c 78.554 MiB away => big4+0x1c
+BL big1+0x50 (offset 0x1b64510) -> 0x69f20b4 78.554 MiB away via linked stub => roc_crashed
+BL big1+0x1a2f268 (offset 0x3593728) -> 0x842144c 78.554 MiB away => big5+0x0
+BL big1+0x1a2f2b0 (offset 0x3593770) -> 0x69f20c0 52.369 MiB away via linked stub => roc_crashed
+BL _p937d562dc8b7955515a726ed452fbb5a+0x7c (offset 0x3593850) -> 0x69f20cc 52.369 MiB away via linked stub => roc_crashed
+BL big2+0x50 (offset 0x35938ec) -> 0x69f20ec 52.369 MiB away via linked stub => roc_crashed
+BL big2+0x1a2f268 (offset 0x4fc2b04) -> 0x35937d4 -26.184 MiB away => _p937d562dc8b7955515a726ed452fbb5a
+BL big2+0x1a2f2b0 (offset 0x4fc2b4c) -> 0x69f20f8 26.185 MiB away via linked stub => roc_crashed
+BL big3+0x50 (offset 0x4fc2c00) -> 0x69f2118 26.185 MiB away via linked stub => roc_crashed
+BL big3+0x1a2f268 (offset 0x69f1e18) -> 0x359389c -52.369 MiB away => big2+0x0
+BL big3+0x1a2f2b0 (offset 0x69f1e60) -> 0x69f2124 0.001 MiB away via linked stub => roc_crashed
+BL big4+0x50 (offset 0x69f2180) -> 0x9e50914 52.369 MiB away => f_e848ac80a02ffccde6224759a7bff329+0x114
+BL big4+0x1a2f268 (offset 0x8421398) -> 0x9e5087c 26.185 MiB away => f_e848ac80a02ffccde6224759a7bff329+0x7c
+BL big4+0x1a2f2b0 (offset 0x84213e0) -> 0x9e50920 26.185 MiB away => f_e848ac80a02ffccde6224759a7bff329+0x120
+BL big5+0x50 (offset 0x842149c) -> 0x9e508ac 26.185 MiB away via linked stub => roc_crashed
+BL big5+0x1a2f268 (offset 0x9e506b4) -> 0x4fc2bb0 -78.553 MiB away => big3+0x0
+BL big5+0x1a2f2b0 (offset 0x9e506fc) -> 0x9e508b8 0.000 MiB away via linked stub => roc_crashed
+stubs reached by a BL: 22 linked: 22

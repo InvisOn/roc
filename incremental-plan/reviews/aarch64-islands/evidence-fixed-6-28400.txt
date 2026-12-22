@@ -1,0 +1,26 @@
+fixed 3b58b6b634, 6 x 28400
+-- first big function's call to the crash symbol
+0x40135048 mov	x0, x4
+0x4013504c mov	x1, #33                         // =0x21
+0x40135050 bl	#109058608
+0x40135054 brk	#0x1
+-- where it goes
+0x46936a78 str	d2, [x29, #176]
+0x46936a7c ldr	d0, [x29, #112]
+0x46936a80 ldr	d1, [x29, #112]
+0x46936a84 fmul	d2, d0, d1
+0x46936a88 str	d2, [x29, #144]
+-- small procedures and their calls
+roc__p37621513 0x41b35514 0x140
+   BL 0x41b355a4 -> 0x46936aac big4+0x3ec None
+   BL 0x41b355c8 -> 0x48336bd4 big5+0x0 None
+   BL 0x41b355f0 -> 0x46936acc big4+0x40c None
+   BL 0x41b35618 -> 0x41b35680 _p7824a0bebd341b90b2c4d38646e96156 None
+   BL 0x41b3563c -> 0x46936aec big4+0x42c None
+roc__p7824a0be 0x41b35680 0x3c
+   BL 0x41b356a4 -> 0x46936a40 big4+0x380 None
+roc__pbb8e77f5 0x44f360e4 0xac
+   BL 0x44f36160 -> 0x46936a18 big4+0x358 None
+roc__p5988022d 0x49d38000 0xd4
+   BL 0x49d3804c -> 0x49d3820c roc_default_start_main+0x58 ('linked', 1102271764)
+   BL 0x49d38060 -> 0x49d380d8 f_96db7d76679a80424909efe40c0e6059 None

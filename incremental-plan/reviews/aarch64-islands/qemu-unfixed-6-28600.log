@@ -1,0 +1,4 @@
+attempt 3, unfixed, under qemu-aarch64 (60 s limit):
+Roc process terminated by signal 4
+
+exit 1

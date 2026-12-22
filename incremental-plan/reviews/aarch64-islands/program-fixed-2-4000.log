@@ -1,0 +1,38 @@
+compiler: fixed 3b58b6b634ac41913bc5182dc02b09111562941c (Debug) sha256 f24739897d09f400
+source: A1-gen.py 2 4000, 2059848 bytes, sha256 68a14f77cb2953c3
+cap: 20G; disk free:  387G; mem available: 24Gi
+command: roc build --no-cache --opt=dev --target=arm64musl --output=<out> <source>
+start: Tue Dec 22 07:51:53 PM NZDT 2026
+--- output
+0 errors and 0 warnings found in 52.9s while successfully building:
+
+    ../../../..<scratch>/out-fixed-2-4000
+	Command being timed: "<workspaces>/islands-fixed/zig-out/bin/roc build --no-cache --opt=dev --target=arm64musl --output=<scratch>/out-fixed-2-4000 <scratch>/gen-2-4000.roc"
+	User time (seconds): 59.05
+	System time (seconds): 2.27
+	Percent of CPU this job got: 113%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:53.84
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1429060
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 67
+	Minor (reclaiming a frame) page faults: 939280
+	Voluntary context switches: 4118
+	Involuntary context switches: 763
+	Swaps: 0
+	File system inputs: 8
+	File system outputs: 27344
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+--- exit 0
+end: Tue Dec 22 07:52:47 PM NZDT 2026
+cgroup memory.peak: 1435885568
+cgroup memory.events: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+-rwxrwxr-x 1 11546032 Dec 22 19:52 <scratch>/out-fixed-2-4000
+5b0b46fd7d65542f2b151700532de74b6ea721dca8c516cc9c6dd8a9abc1b97c  <scratch>/out-fixed-2-4000

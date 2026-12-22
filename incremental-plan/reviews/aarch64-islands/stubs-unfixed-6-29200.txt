@@ -1,0 +1,12 @@
+big0 0x40135040 offset 1.21 MiB
+big1 0x41bf0d54 offset 27.94 MiB
+big2 0x436aca68 offset 54.67 MiB
+big3 0x4516877c offset 81.41 MiB
+big4 0x46c24930 offset 108.14 MiB
+big5 0x486e0644 offset 134.88 MiB
+run of stubs from 0x40134928 roc_desc_frame_run_size+0x20910 prev word 12ab168c
+run of stubs from 0x46c246c8 _pc6e1d564b82b5ef60257bc485e3771ef+0x168 prev word 1400009b
+run of stubs from 0x4a19c4ac f_e848ac80a02ffccde6224759a7bff329+0xac prev word 14000016
+run of stubs from 0x4a19d20c roc_default_start_main+0x58 prev word d65f03c0
+run of stubs from 0x4a19e054 _p0c148772bf5c0f020f98d2757833941e+0x54 prev word 00000000
+53

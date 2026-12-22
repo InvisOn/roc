@@ -1,0 +1,72 @@
+compiler: main sha256 0b8785aab0a44128 (Debug)
+start Tue Dec 22 09:47:30 PM NZDT 2026
+
+Roc hit an internal compiler error. This is a bug in the compiler, not in your code.
+
+Work in progress on thread 3722606 (main), outermost first:
+  post-check    boxy_unit_codegen
+
+Reproduce with:
+  islands-big/roc-main build --no-cache --opt=dev --target=arm64musl --output=~/islands-big/out-main-3-70200 ~/islands-big/gen-3-70200.roc
+
+Please report this at https://github.com/roc-lang/roc/issues and include
+the command above along with the panic message and stack trace below.
+
+thread 3722606 panic: AArch64 branch site at 0x40457cc cannot reach its veneer at 0xc0d0120
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/base/invariant.zig:11:50: 0x7112bb7 in invariant (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/backend/dev/aarch64/CodeGen.zig:887:34: 0x7110957 in emitExternStub (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/backend/dev/aarch64/CodeGen.zig:988:94: 0x710fd1a in finishImage (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/backend/dev/LirCodeGen.zig:25123:49: 0x710f23a in finishImage (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/backend/dev/ObjectFileCompiler.zig:1503:24: 0x783fb8f in compilePiecesWithCodeGen__func_8516 (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/backend/dev/ObjectFileCompiler.zig:351:140: 0x7181125 in compileToPieces (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/compile/boxy_unit.zig:852:47: 0x6ca30f9 in build (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/compile/boxy_unit.zig:570:28: 0x6c708dd in restoreOrBuildUnit (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/compile/boxy_unit.zig:520:96: 0x6c54c9c in restoreOrBuild (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:11524:59: 0x11434515 in build (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:11514:38: 0x11430d16 in keyAndBuild (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:11489:40: 0x1142fd2e in run (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/compile/coordinator.zig:5181:31: 0xca64cef in runSessionTask (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/compile/coordinator.zig:5215:31: 0xca63ab4 in receivePostCheckCompletion (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/base/post_check_task_executor.zig:644:51: 0x6b0214b in receive (mod.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:11144:40: 0x11410bec in buildBoxyLibraryObjects (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:12910:36: 0x10ff9d95 in rocBuildNative (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:8705:38: 0x11015cd2 in rocBuildDefaultApp (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:8595:34: 0x10d6e915 in rocBuildOnce (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:8569:36: 0x11ed2029 in rocBuildCommand (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:1358:47: 0x60b8307 in mainArgs (main.zig)
+~/repos/roc_arm32/.workspaces/islands-unfixed/src/cli/main.zig:1233:13: 0x60b6186 in main (main.zig)
+~/.local/opt/zig-0.17.1/lib/std/start.zig:827:30: 0x5efc82c in callMain (std.zig)
+    return wrapMain(root.main(.{
+                             ^
+~/.local/opt/zig-0.17.1/lib/libc/musl/src/env/__libc_start_main.c:95:7: 0x167afb6e in libc_start_main_stage2 (~/.local/opt/zig-0.17.1/lib/libc/musl/src/env/__libc_start_main.c)
+	exit(main(argc, argv, envp));
+      ^
+???:?:?: 0x1670af89 in ??? (/proc/self/exe)
+Unwind error at address `/proc/self/exe:0x1670af89` (unwind info unavailable), stopping trace early
+Command terminated by signal 6
+	Command being timed: "~/islands-big/roc-main build --no-cache --opt=dev --target=arm64musl --output=~/islands-big/out-main-3-70200 ~/islands-big/gen-3-70200.roc"
+	User time (seconds): 1455.80
+	System time (seconds): 79.42
+	Percent of CPU this job got: 113%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 22:34.22
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 27323104
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 49821
+	Minor (reclaiming a frame) page faults: 16948593
+	Voluntary context switches: 7413
+	Involuntary context switches: 11875
+	Swaps: 0
+	File system inputs: 737480
+	File system outputs: 107712
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+build exit 134
+end Tue Dec 22 10:10:04 PM NZDT 2026
+DONE

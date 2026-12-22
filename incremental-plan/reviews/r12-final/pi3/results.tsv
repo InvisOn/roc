@@ -1,0 +1,23 @@
+02:30:24	start	kernel=6.18.50+rpt-rpi-v7 page=4096
+02:30:24	int-musl	pass
+02:30:24	int-glibc	pass
+02:30:25	extra-musl	arm32musl pass=15 fail=0
+02:30:25	extra-glibc	arm32linux pass=15 fail=0
+02:30:39	fx	pass=154 notpass=0
+02:30:46	fx-glibc	pass=154 notpass=0
+02:30:48	roc-version	rc=0 Roc compiler version release-safe-6871a5fd
+02:30:49	roc-check	rc=0 No errors found in 1574ms for test/complex_package/main.roc
+02:30:50	roc-test-dev	rc=0 All (36) tests passed in 927.3 ms.
+02:30:51	roc-test-interpreter	rc=0 All (36) tests passed in 340.3 ms.
+02:30:53	roc-build-int-arm32musl	pass
+02:30:58	roc-build-int-arm32linux	pass
+02:30:59	roc-run-int	pass
+02:31:00	roc-effectful-expects-no	rc=0 All (3) tests passed in 799.4 ms.
+02:31:01	roc-effectful-expects-yes	rc=0 All (3) tests passed in 828.3 ms.
+02:31:01	roc-refuses-size	pass rc=1
+02:31:01	roc-refuses-speed	pass rc=1
+02:31:07	roc-headerless	fails=0 of 8
+03:02:18	units	49 of 49 suites, not rc=0: 0
+04:00:39	eval	rc=0 2806 passed, 0 failed, 0 crashed, 113 skipped (2919 total) in 3498748ms using 2 process(es)
+04:00:39	dmesg-new-lines	0
+04:00:39	done	

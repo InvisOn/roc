@@ -1,0 +1,10 @@
+Tue Dec 22 07:53:07 PM NZDT 2026: size measured with functions of 2000 and 4000 lines: 960 bytes of A64 code per line + 216 (1,920,216 and 3,840,216 bytes).
+Big program: 6 functions x 29200 lines = 26.73 MiB each, 160.4 MiB in total.
+Why: on the unfixed compiler the check before function k uses k*S + 17 MiB (from the end of f0) >= 128 + S. It must pass at k=4 and the island must land past 128 MiB: 4*26.73+17 = 123.9 < 128, 5*26.73 = 133.7 > 128. 25 MiB would put it at 125 MiB, in reach.
+Estimate by a straight line from the two small Debug builds: 17 min and 19 GB per big build. One at a time, unfixed first. ETA: unfixed about 20:15, fixed about 20:35 NZDT. Cap raised to 22G + 4G swap (24 GiB available).
+Tue Dec 22 08:12:52 PM NZDT 2026: attempt 1 (6 x 29200) built with the unfixed compiler. The procedures are placed in the order of their content hashes, and a 60-byte procedure with a call came first. Its call was the oldest open site, so the island came in time. The hashes depend on the whole source, so each size gives a new order; a big function comes first about 6 times in 9.
+Next sizes: 28400, 28600, 28800 lines (26.0 to 26.4 MiB per function). ETA 17 min per build.
+Tue Dec 22 08:33:27 PM NZDT 2026: attempt 2 (6 x 28400) built with the unfixed compiler too. Procedures dropped later at link time also hold calls and can come first.
+Next: the fixed compiler on attempt 2's source, then 3 functions x 70200 lines (64.27 MiB each, 192.8 MiB): 2*64.27 = 128.5 MiB > 128 and 64.27 + 17 < 128, which should fail on the unfixed compiler in any order. Estimated peak 25 GB. ETA: fixed 6 x 28400 about 21:03, unfixed 3 x 70200 about 21:25, fixed 3 x 70200 about 21:47 NZDT.
+Tue Dec 22 08:45:36 PM NZDT 2026: attempt 3 (6 x 28600) built with the unfixed compiler. 3 x 70200 runs with a 22G cap + 8G swap (build-program-swap8.sh).
+Tue Dec 22 09:21:00 PM NZDT 2026: attempt 4 (3 x 70200, unfixed compiler) was stopped from outside at some point after 21:01 NZDT while the machine was low on memory. No result: not a compiler failure. Not restarted; the fixed compiler's 3 x 70200 build never started.

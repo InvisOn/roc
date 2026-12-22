@@ -1,0 +1,659 @@
+commit 3b58b6b634ac41913bc5182dc02b09111562941c; changes: 0
+waiting for the lock: Tue Dec 22 06:19:01 PM NZDT 2026
+start: Tue Dec 22 07:47:31 PM NZDT 2026
+Build succeeded!
+Build Summary: 366/366 steps succeeded
+roc success
++- print-build-success success 3ms
+   +- compile exe roc-build-checks fast native-native success 15s MaxRSS:519M
+   +- install roc success
+      +- compile exe roc debug native-native-musl success 30s MaxRSS:4G
+         +- WriteFile Builtin.bin success
+         |  +- run exe builtin_compiler (Builtin.bin) success 16s
+         |  |  +- compile exe builtin_compiler debug native-native success 28s MaxRSS:1G
+         |  |     +- options success
+         |  |     +- options success
+         |  +- run exe builtin_compiler (Builtin.bin) (+1 more reused dependencies)
+         |  +- run exe builtin_compiler (Builtin.bin) (+1 more reused dependencies)
+         +- WriteFile builtins64.bc success
+         |  +- compile obj roc_builtins64_bc fast wasm64-freestanding-none success 4s MaxRSS:183M
+         |  +- compile obj roc_builtins64_core_bc fast wasm64-freestanding-none success 3s MaxRSS:164M
+         |  +- compile obj roc_builtins64_extern_bc fast wasm64-freestanding-none success 4s MaxRSS:179M
+         |  +- compile obj roc_builtins64_core_extern_bc fast wasm64-freestanding-none success 3s MaxRSS:168M
+         |  +- compile obj roc_sha256_portable_bc fast wasm64-freestanding-none success 337ms MaxRSS:106M
+         |  +- compile obj roc_utf8_dfa_bc fast wasm64-freestanding-none success 180ms MaxRSS:102M
+         |  +- compile obj roc_sha256_x86_sha_bc fast x86_64-freestanding-none success 456ms MaxRSS:110M
+         |  +- compile obj roc_utf8_x86_ssse3_bc fast x86_64-freestanding-none success 238ms MaxRSS:105M
+         |  +- compile obj roc_sha256_aarch64_sha2_bc fast aarch64-freestanding-none success 140ms MaxRSS:101M
+         |  +- compile obj roc_utf8_aarch64_neon_bc fast aarch64-freestanding-none success 194ms MaxRSS:105M
+         |  +- compile obj roc_builtins32_bc fast wasm32-freestanding-none success 3s MaxRSS:191M
+         |  +- compile obj roc_builtins32_core_bc fast wasm32-freestanding-none success 3s MaxRSS:173M
+         |  +- compile obj roc_builtins32_extern_bc fast wasm32-freestanding-none success 4s MaxRSS:185M
+         |  +- compile obj roc_builtins32_core_extern_bc fast wasm32-freestanding-none success 3s MaxRSS:166M
+         |  +- compile obj roc_builtins32_extern_stack_checked_bc fast wasm32-freestanding-none success 4s MaxRSS:193M
+         |  +- compile obj roc_builtins32_core_extern_stack_checked_bc fast wasm32-freestanding-none success 3s MaxRSS:170M
+         |  +- compile obj roc_utf8_dfa32_bc fast wasm32-freestanding-none success 222ms MaxRSS:102M
+         |  +- compile obj roc_utf8_wasm_simd128_bc fast wasm32-freestanding-none success 162ms MaxRSS:103M
+         +- WriteFile cached
+         +- compile lib zig_llvm debug native-native-musl success 6s MaxRSS:611M
+         +- WriteFile zstd.h success
+         +- compile lib zstd debug native-native-musl success 3s MaxRSS:311M
+         +- WriteFile cached
+         +- compile obj roc_embedded_builtin_units debug native-native-musl success 109ms MaxRSS:92M
+         |  +- WriteFile embedded_builtin_units.zig success
+         +- compile lib zig_llvm debug native-native-musl (reused)
+         +- compile lib zstd debug native-native-musl (reused)
+         +- compile obj roc_embedded_builtin_units debug native-native-musl (+1 more reused dependencies)
+         +- run exe compiler_identity (compiler_identity.zig) success 1s
+         |  +- compile exe compiler_identity fast native-native success 20s MaxRSS:476M
+         |  +- WriteFile src success
+         |  +- run exe compiler_identity (toolchain_identity.zig) success 2s
+         |     +- compile exe compiler_identity fast native-native (reused)
+         |     +- WriteFile lib success
+         +- WriteFile libroc_interpreter_shim.a success
+         |  +- run exe archive_member_names (libroc_interpreter_shim.a) success 14ms
+         |  |  +- compile exe archive_member_names debug native-native success 1s MaxRSS:149M
+         |  |  +- run exe shim_archive_check (libroc_interpreter_shim.a) success 12ms
+         |  |     +- compile exe shim_archive_check debug native-native success 1s MaxRSS:151M
+         |  |     +- compile lib roc_interpreter_shim debug native-native-musl success 3s MaxRSS:479M
+         |  |        +- WriteFile Builtin.bin (+3 more reused dependencies)
+         |  |        +- WriteFile Builtin.bin (+3 more reused dependencies)
+         |  |        +- options (reused)
+         |  |        +- options (reused)
+         |  |        +- WriteFile roc_builtins.o success
+         |  |        |  +- run ~/.local/opt/zig-0.17.1/zig (roc_builtins.o) success 21ms
+         |  |        |  |  +- compile obj roc_builtins_wasm32_eval debug wasm32-freestanding-none success 1s MaxRSS:293M
+         |  |        |  |  +- compile obj compiler_rt_wasm32_eval debug wasm32-freestanding-none success 1s MaxRSS:254M
+         |  |        |  +- compile obj roc_boxy_runtime_wasm32_eval fast wasm32-freestanding-none success 1s MaxRSS:173M
+         |  |        +- WriteFile roc_builtins.o success
+         |  |        |  +- run ~/.local/opt/zig-0.17.1/zig (roc_builtins.o) success 21ms
+         |  |        |  |  +- compile obj roc_builtins_wasm32v1_eval debug wasm32-freestanding-none success 1s MaxRSS:285M
+         |  |        |  |  +- compile obj compiler_rt_wasm32v1_eval debug wasm32-freestanding-none success 1s MaxRSS:255M
+         |  |        |  +- compile obj roc_boxy_runtime_wasm32v1_eval fast wasm32-freestanding-none success 2s MaxRSS:174M
+         |  |        +- run exe builtin_compiler (Builtin.bin) (+1 more reused dependencies)
+         |  |        +- options success
+         |  |        +- WriteFile builtins64.bc (+18 more reused dependencies)
+         |  +- run exe archive_member_names (libroc_machine_code_shim.a) success 13ms
+         |  |  +- compile exe archive_member_names debug native-native (reused)
+         |  |  +- run exe shim_archive_check (libroc_machine_code_shim.a) success 11ms
+         |  |     +- compile exe shim_archive_check debug native-native (reused)
+         |  |     +- compile lib roc_machine_code_shim debug native-native-musl success 1s MaxRSS:338M
+         |  |        +- WriteFile Builtin.bin (+3 more reused dependencies)
+         |  |        +- WriteFile Builtin.bin (+3 more reused dependencies)
+         |  |        +- options (reused)
+         |  |        +- options (reused)
+         |  |        +- WriteFile roc_builtins.o (+2 more reused dependencies)
+         |  |        +- WriteFile roc_builtins.o (+2 more reused dependencies)
+         |  |        +- run exe builtin_compiler (Builtin.bin) (+1 more reused dependencies)
+         |  |        +- options (reused)
+         |  +- compile obj roc_builtins debug native-native-musl success 1s MaxRSS:190M
+         |  +- compile obj roc_builtins_extern debug native-native-musl success 1s MaxRSS:238M
+         |  +- compile obj roc_boxy_runtime_native fast native-native-musl success 2s MaxRSS:160M
+         |  +- compile obj roc_builtins_x64musl debug x86_64-linux-musl success 1s MaxRSS:196M
+         |  +- compile obj roc_boxy_runtime_x64musl fast x86_64-linux-musl success 1s MaxRSS:161M
+         |  +- run exe support_image (roc_support.rbxu) success 105ms
+         |  |  +- compile exe support_image debug native-native success 1s MaxRSS:162M
+         |  |  +- compile obj roc_builtins_extern_x64musl debug x86_64-linux-musl success 3s MaxRSS:238M
+         |  |  +- compile obj roc_boxy_runtime_x64musl fast x86_64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_x64musl debug x86_64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_x64musl fast x86_64-linux-musl success 503ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64musl fast x86_64-linux-musl success 3s MaxRSS:169M
+         |  +- compile obj roc_default_platform_x64musl fast x86_64-linux-musl success 541ms MaxRSS:119M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1musl debug x86_64-linux-musl success 1s MaxRSS:191M
+         |  +- compile obj roc_boxy_runtime_x64v1musl fast x86_64-linux-musl success 1s MaxRSS:159M
+         |  +- run exe support_image (roc_support.rbxu) success 101ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1musl debug x86_64-linux-musl success 2s MaxRSS:241M
+         |  |  +- compile obj roc_boxy_runtime_x64v1musl fast x86_64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_x64v1musl debug x86_64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_x64v1musl fast x86_64-linux-musl success 479ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64v1musl fast x86_64-linux-musl success 3s MaxRSS:165M
+         |  +- compile obj roc_default_platform_x64v1musl fast x86_64-linux-musl success 603ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64musl debug aarch64-linux-musl success 1s MaxRSS:200M
+         |  +- compile obj roc_boxy_runtime_arm64musl fast aarch64-linux-musl success 2s MaxRSS:166M
+         |  +- run exe support_image (roc_support.rbxu) success 103ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64musl debug aarch64-linux-musl success 3s MaxRSS:256M
+         |  |  +- compile obj roc_boxy_runtime_arm64musl fast aarch64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_arm64musl debug aarch64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_arm64musl fast aarch64-linux-musl success 422ms MaxRSS:121M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_arm64musl fast aarch64-linux-musl success 3s MaxRSS:204M
+         |  +- compile obj roc_default_platform_arm64musl fast aarch64-linux-musl success 671ms MaxRSS:122M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64v1musl debug aarch64-linux-musl success 1s MaxRSS:191M
+         |  +- compile obj roc_boxy_runtime_arm64v1musl fast aarch64-linux-musl success 2s MaxRSS:167M
+         |  +- run exe support_image (roc_support.rbxu) success 102ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64v1musl debug aarch64-linux-musl success 2s MaxRSS:254M
+         |  |  +- compile obj roc_boxy_runtime_arm64v1musl fast aarch64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1musl debug aarch64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_arm64v1musl fast aarch64-linux-musl success 449ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_arm64v1musl fast aarch64-linux-musl success 3s MaxRSS:201M
+         |  +- compile obj roc_default_platform_arm64v1musl fast aarch64-linux-musl success 471ms MaxRSS:121M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64glibc debug x86_64-linux-gnu success 1s MaxRSS:191M
+         |  +- compile obj roc_boxy_runtime_x64glibc fast x86_64-linux-gnu success 1s MaxRSS:163M
+         |  +- run exe support_image (roc_support.rbxu) success 106ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64glibc debug x86_64-linux-gnu success 1s MaxRSS:239M
+         |  |  +- compile obj roc_boxy_runtime_x64glibc fast x86_64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64glibc debug x86_64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64glibc fast x86_64-linux-gnu success 596ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64glibc fast x86_64-linux-gnu success 3s MaxRSS:166M
+         |  +- compile obj roc_default_platform_x64glibc fast x86_64-linux-gnu success 410ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1glibc debug x86_64-linux-gnu success 1s MaxRSS:191M
+         |  +- compile obj roc_boxy_runtime_x64v1glibc fast x86_64-linux-gnu success 2s MaxRSS:159M
+         |  +- run exe support_image (roc_support.rbxu) success 94ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1glibc debug x86_64-linux-gnu success 3s MaxRSS:243M
+         |  |  +- compile obj roc_boxy_runtime_x64v1glibc fast x86_64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64v1glibc debug x86_64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64v1glibc fast x86_64-linux-gnu success 414ms MaxRSS:119M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64v1glibc fast x86_64-linux-gnu success 3s MaxRSS:160M
+         |  +- compile obj roc_default_platform_x64v1glibc fast x86_64-linux-gnu success 792ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64glibc debug aarch64-linux-gnu success 1s MaxRSS:195M
+         |  +- compile obj roc_boxy_runtime_arm64glibc fast aarch64-linux-gnu success 2s MaxRSS:167M
+         |  +- run exe support_image (roc_support.rbxu) success 251ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64glibc debug aarch64-linux-gnu success 2s MaxRSS:257M
+         |  |  +- compile obj roc_boxy_runtime_arm64glibc fast aarch64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64glibc debug aarch64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64glibc fast aarch64-linux-gnu success 372ms MaxRSS:120M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_arm64glibc fast aarch64-linux-gnu success 3s MaxRSS:200M
+         |  +- compile obj roc_default_platform_arm64glibc fast aarch64-linux-gnu success 454ms MaxRSS:122M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64v1glibc debug aarch64-linux-gnu success 1s MaxRSS:196M
+         |  +- compile obj roc_boxy_runtime_arm64v1glibc fast aarch64-linux-gnu success 2s MaxRSS:167M
+         |  +- run exe support_image (roc_support.rbxu) success 102ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64v1glibc debug aarch64-linux-gnu success 3s MaxRSS:254M
+         |  |  +- compile obj roc_boxy_runtime_arm64v1glibc fast aarch64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1glibc debug aarch64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64v1glibc fast aarch64-linux-gnu success 487ms MaxRSS:119M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_arm64v1glibc fast aarch64-linux-gnu success 3s MaxRSS:202M
+         |  +- compile obj roc_default_platform_arm64v1glibc fast aarch64-linux-gnu success 510ms MaxRSS:122M
+         |  |  +- options cached
+         |  +- run ~/.local/opt/zig-0.17.1/zig (roc_builtins.o) success 49ms
+         |  |  +- compile obj roc_builtins_wasm32 debug wasm32-freestanding-none success 1s MaxRSS:293M
+         |  |  +- compile obj compiler_rt_wasm32 debug wasm32-freestanding-none success 1s MaxRSS:254M
+         |  +- compile obj compiler_rt_wasm32 debug wasm32-freestanding-none (reused)
+         |  +- compile obj roc_boxy_runtime_wasm32 fast wasm32-freestanding-none success 1s MaxRSS:174M
+         |  +- compile obj roc_builtins_extern_wasm32 debug wasm32-freestanding-none success 1s MaxRSS:293M
+         |  +- compile obj roc_builtins_extern_stack_checked_wasm32 debug wasm32-freestanding-none success 1s MaxRSS:289M
+         |  +- compile obj roc_boxy_runtime_stack_checked_wasm32 fast wasm32-freestanding-none success 1s MaxRSS:175M
+         |  +- run ~/.local/opt/zig-0.17.1/zig (roc_builtins.o) success 21ms
+         |  |  +- compile obj roc_builtins_wasm32v1 debug wasm32-freestanding-none success 1s MaxRSS:288M
+         |  |  +- compile obj compiler_rt_wasm32v1 debug wasm32-freestanding-none success 1s MaxRSS:253M
+         |  +- compile obj compiler_rt_wasm32v1 debug wasm32-freestanding-none (reused)
+         |  +- compile obj roc_boxy_runtime_wasm32v1 fast wasm32-freestanding-none success 2s MaxRSS:172M
+         |  +- compile obj roc_builtins_extern_wasm32v1 debug wasm32-freestanding-none success 1s MaxRSS:288M
+         |  +- compile obj roc_builtins_extern_stack_checked_wasm32v1 debug wasm32-freestanding-none success 1s MaxRSS:287M
+         |  +- compile obj roc_boxy_runtime_stack_checked_wasm32v1 fast wasm32-freestanding-none success 2s MaxRSS:169M
+         |  +- compile obj roc_builtins_x64win debug x86_64-windows-msvc success 1s MaxRSS:200M
+         |  +- compile obj roc_boxy_runtime_x64win fast x86_64-windows-msvc success 2s MaxRSS:162M
+         |  +- run exe support_image (roc_support.rbxu) success 137ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64win debug x86_64-windows-msvc success 2s MaxRSS:260M
+         |  |  +- compile obj roc_boxy_runtime_x64win fast x86_64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_x64win debug x86_64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_x64win fast x86_64-windows-msvc success 210ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_x64win fast x86_64-windows-msvc success 211ms MaxRSS:114M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1win debug x86_64-windows-msvc success 1s MaxRSS:195M
+         |  +- compile obj roc_boxy_runtime_x64v1win fast x86_64-windows-msvc success 1s MaxRSS:162M
+         |  +- run exe support_image (roc_support.rbxu) success 105ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1win debug x86_64-windows-msvc success 2s MaxRSS:250M
+         |  |  +- compile obj roc_boxy_runtime_x64v1win fast x86_64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_x64v1win debug x86_64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_x64v1win fast x86_64-windows-msvc success 168ms MaxRSS:110M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_x64v1win fast x86_64-windows-msvc success 207ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64mingw debug x86_64-windows-gnu success 1s MaxRSS:192M
+         |  +- compile obj roc_boxy_runtime_x64mingw fast x86_64-windows-gnu success 1s MaxRSS:158M
+         |  +- run exe support_image (roc_support.rbxu) success 105ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64mingw debug x86_64-windows-gnu success 2s MaxRSS:248M
+         |  |  +- compile obj roc_boxy_runtime_x64mingw fast x86_64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64mingw debug x86_64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64mingw fast x86_64-windows-gnu success 154ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_x64mingw fast x86_64-windows-gnu success 226ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1mingw debug x86_64-windows-gnu success 1s MaxRSS:192M
+         |  +- compile obj roc_boxy_runtime_x64v1mingw fast x86_64-windows-gnu success 2s MaxRSS:160M
+         |  +- run exe support_image (roc_support.rbxu) success 121ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1mingw debug x86_64-windows-gnu success 2s MaxRSS:247M
+         |  |  +- compile obj roc_boxy_runtime_x64v1mingw fast x86_64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64v1mingw debug x86_64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64v1mingw fast x86_64-windows-gnu success 268ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_x64v1mingw fast x86_64-windows-gnu success 300ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64win debug aarch64-windows-msvc success 1s MaxRSS:206M
+         |  +- compile obj roc_boxy_runtime_arm64win fast aarch64-windows-msvc success 2s MaxRSS:166M
+         |  +- run exe support_image (roc_support.rbxu) success 130ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64win debug aarch64-windows-msvc success 2s MaxRSS:263M
+         |  |  +- compile obj roc_boxy_runtime_arm64win fast aarch64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_arm64win debug aarch64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_arm64win fast aarch64-windows-msvc success 156ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_arm64win fast aarch64-windows-msvc success 228ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64v1win debug aarch64-windows-msvc success 1s MaxRSS:203M
+         |  +- compile obj roc_boxy_runtime_arm64v1win fast aarch64-windows-msvc success 2s MaxRSS:163M
+         |  +- run exe support_image (roc_support.rbxu) success 126ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64v1win debug aarch64-windows-msvc success 3s MaxRSS:270M
+         |  |  +- compile obj roc_boxy_runtime_arm64v1win fast aarch64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1win debug aarch64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_arm64v1win fast aarch64-windows-msvc success 167ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_arm64v1win fast aarch64-windows-msvc success 269ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64mingw debug aarch64-windows-gnu success 1s MaxRSS:197M
+         |  +- compile obj roc_boxy_runtime_arm64mingw fast aarch64-windows-gnu success 2s MaxRSS:162M
+         |  +- run exe support_image (roc_support.rbxu) success 92ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64mingw debug aarch64-windows-gnu success 2s MaxRSS:263M
+         |  |  +- compile obj roc_boxy_runtime_arm64mingw fast aarch64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64mingw debug aarch64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64mingw fast aarch64-windows-gnu success 348ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_arm64mingw fast aarch64-windows-gnu success 294ms MaxRSS:114M
+         |  |  +- options success
+         |  +- compile obj roc_builtins_arm64v1mingw debug aarch64-windows-gnu success 1s MaxRSS:199M
+         |  +- compile obj roc_boxy_runtime_arm64v1mingw fast aarch64-windows-gnu success 2s MaxRSS:167M
+         |  +- run exe support_image (roc_support.rbxu) success 115ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64v1mingw debug aarch64-windows-gnu success 3s MaxRSS:265M
+         |  |  +- compile obj roc_boxy_runtime_arm64v1mingw fast aarch64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1mingw debug aarch64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64v1mingw fast aarch64-windows-gnu success 192ms MaxRSS:110M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_arm64v1mingw fast aarch64-windows-gnu success 245ms MaxRSS:114M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64freebsd debug x86_64-freebsd-none success 1s MaxRSS:194M
+         |  +- compile obj roc_boxy_runtime_x64freebsd fast x86_64-freebsd-none success 2s MaxRSS:161M
+         |  +- run exe support_image (roc_support.rbxu) success 79ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64freebsd debug x86_64-freebsd-none success 2s MaxRSS:244M
+         |  |  +- compile obj roc_boxy_runtime_x64freebsd fast x86_64-freebsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64freebsd debug x86_64-freebsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64freebsd fast x86_64-freebsd-none success 270ms MaxRSS:114M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64freebsd fast x86_64-freebsd-none success 3s MaxRSS:163M
+         |  +- compile obj roc_default_platform_x64freebsd fast x86_64-freebsd-none success 468ms MaxRSS:118M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1freebsd debug x86_64-freebsd-none success 1s MaxRSS:191M
+         |  +- compile obj roc_boxy_runtime_x64v1freebsd fast x86_64-freebsd-none success 2s MaxRSS:159M
+         |  +- run exe support_image (roc_support.rbxu) success 77ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1freebsd debug x86_64-freebsd-none success 2s MaxRSS:237M
+         |  |  +- compile obj roc_boxy_runtime_x64v1freebsd fast x86_64-freebsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1freebsd debug x86_64-freebsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1freebsd fast x86_64-freebsd-none success 333ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64v1freebsd fast x86_64-freebsd-none success 3s MaxRSS:161M
+         |  +- compile obj roc_default_platform_x64v1freebsd fast x86_64-freebsd-none success 333ms MaxRSS:116M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64openbsd debug x86_64-openbsd-none success 1s MaxRSS:195M
+         |  +- compile obj roc_boxy_runtime_x64openbsd fast x86_64-openbsd-none success 1s MaxRSS:161M
+         |  +- compile obj roc_builtins_extern_x64openbsd debug x86_64-openbsd-none success 2s MaxRSS:251M
+         |  +- compile obj roc_default_runtime_x64openbsd fast x86_64-openbsd-none success 206ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64openbsd fast x86_64-openbsd-none success 3s MaxRSS:165M
+         |  +- compile obj openbsd_crt0_x64openbsd small x86_64-openbsd-none success 115ms MaxRSS:69M
+         |  +- compile lib c small x86_64-openbsd-none success 202ms MaxRSS:102M
+         |  +- compile obj roc_default_platform_x64openbsd fast x86_64-openbsd-none success 402ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1openbsd debug x86_64-openbsd-none success 1s MaxRSS:193M
+         |  +- compile obj roc_boxy_runtime_x64v1openbsd fast x86_64-openbsd-none success 2s MaxRSS:161M
+         |  +- compile obj roc_builtins_extern_x64v1openbsd debug x86_64-openbsd-none success 2s MaxRSS:237M
+         |  +- compile obj roc_default_runtime_x64v1openbsd fast x86_64-openbsd-none success 226ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64v1openbsd fast x86_64-openbsd-none success 3s MaxRSS:161M
+         |  +- compile obj openbsd_crt0_x64v1openbsd small x86_64-openbsd-none success 81ms MaxRSS:68M
+         |  +- compile lib c small x86_64-openbsd-none success 169ms MaxRSS:103M
+         |  +- compile obj roc_default_platform_x64v1openbsd fast x86_64-openbsd-none success 360ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64netbsd debug x86_64-netbsd-none success 1s MaxRSS:200M
+         |  +- compile obj roc_boxy_runtime_x64netbsd fast x86_64-netbsd-none success 2s MaxRSS:160M
+         |  +- run exe support_image (roc_support.rbxu) success 94ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64netbsd debug x86_64-netbsd-none success 2s MaxRSS:238M
+         |  |  +- compile obj roc_boxy_runtime_x64netbsd fast x86_64-netbsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64netbsd debug x86_64-netbsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64netbsd fast x86_64-netbsd-none success 250ms MaxRSS:114M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_x64netbsd fast x86_64-netbsd-none success 3s MaxRSS:170M
+         |  +- compile obj roc_default_platform_x64netbsd fast x86_64-netbsd-none success 385ms MaxRSS:117M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1netbsd debug x86_64-netbsd-none success 1s MaxRSS:196M
+         |  +- compile obj roc_boxy_runtime_x64v1netbsd fast x86_64-netbsd-none success 1s MaxRSS:165M
+         |  +- run exe support_image (roc_support.rbxu) success 78ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1netbsd debug x86_64-netbsd-none success 2s MaxRSS:241M
+         |  |  +- compile obj roc_boxy_runtime_x64v1netbsd fast x86_64-netbsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1netbsd debug x86_64-netbsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1netbsd fast x86_64-netbsd-none success 235ms MaxRSS:114M
+         |  |  +- options success
+         |  +- compile obj roc_default_compiler_rt_x64v1netbsd fast x86_64-netbsd-none success 3s MaxRSS:165M
+         |  +- compile obj roc_default_platform_x64v1netbsd fast x86_64-netbsd-none success 356ms MaxRSS:118M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64mac debug x86_64-macos.11.0-none success 1s MaxRSS:199M
+         |  +- compile obj roc_boxy_runtime_x64mac fast x86_64-macos.11.0-none success 2s MaxRSS:163M
+         |  +- run exe support_image (roc_support.rbxu) success 73ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64mac debug x86_64-macos.11.0-none success 1s MaxRSS:191M
+         |  |  +- compile obj roc_boxy_runtime_x64mac fast x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_builtins_extern_x64mac debug x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_default_runtime_x64mac fast x86_64-macos.11.0-none success 184ms MaxRSS:110M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_x64mac fast x86_64-macos.11.0-none success 289ms MaxRSS:114M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_x64v1mac debug x86_64-macos.11.0-none success 1s MaxRSS:198M
+         |  +- compile obj roc_boxy_runtime_x64v1mac fast x86_64-macos.11.0-none success 2s MaxRSS:155M
+         |  +- run exe support_image (roc_support.rbxu) success 70ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_x64v1mac debug x86_64-macos.11.0-none success 1s MaxRSS:182M
+         |  |  +- compile obj roc_boxy_runtime_x64v1mac fast x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1mac debug x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1mac fast x86_64-macos.11.0-none success 204ms MaxRSS:112M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_x64v1mac fast x86_64-macos.11.0-none success 234ms MaxRSS:113M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm64mac debug aarch64-macos.11.0-none success 1s MaxRSS:204M
+         |  +- compile obj roc_boxy_runtime_arm64mac fast aarch64-macos.11.0-none success 2s MaxRSS:165M
+         |  +- run exe support_image (roc_support.rbxu) success 76ms
+         |  |  +- compile exe support_image debug native-native (reused)
+         |  |  +- compile obj roc_builtins_extern_arm64mac debug aarch64-macos.11.0-none success 1s MaxRSS:198M
+         |  |  +- compile obj roc_boxy_runtime_arm64mac fast aarch64-macos.11.0-none (reused)
+         |  +- compile obj roc_builtins_extern_arm64mac debug aarch64-macos.11.0-none (reused)
+         |  +- compile obj roc_default_runtime_arm64mac fast aarch64-macos.11.0-none success 216ms MaxRSS:111M
+         |  |  +- options cached
+         |  +- compile obj roc_default_platform_arm64mac fast aarch64-macos.11.0-none success 259ms MaxRSS:114M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm32musl debug arm-linux-musleabihf success 1s MaxRSS:195M
+         |  +- compile obj roc_boxy_runtime_arm32musl fast arm-linux-musleabihf success 5s MaxRSS:253M
+         |  +- compile obj roc_builtins_extern_arm32musl debug arm-linux-musleabihf success 4s MaxRSS:281M
+         |  +- compile obj roc_default_runtime_arm32musl fast arm-linux-musleabihf success 366ms MaxRSS:119M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_arm32musl fast arm-linux-musleabihf success 4s MaxRSS:211M
+         |  +- compile obj roc_default_platform_arm32musl fast arm-linux-musleabihf success 621ms MaxRSS:123M
+         |  |  +- options cached
+         |  +- compile obj roc_builtins_arm32linux debug arm-linux-gnueabihf success 1s MaxRSS:197M
+         |  +- compile obj roc_boxy_runtime_arm32linux fast arm-linux-gnueabihf success 6s MaxRSS:259M
+         |  +- compile obj roc_builtins_extern_arm32linux debug arm-linux-gnueabihf success 6s MaxRSS:261M
+         |  +- compile obj roc_default_runtime_arm32linux fast arm-linux-gnueabihf success 436ms MaxRSS:119M
+         |  |  +- options cached
+         |  +- compile obj roc_default_compiler_rt_arm32linux fast arm-linux-gnueabihf success 3s MaxRSS:209M
+         |  +- compile obj roc_default_platform_arm32linux fast arm-linux-gnueabihf success 555ms MaxRSS:121M
+         |  |  +- options cached
+         |  +- run exe archive_member_names (msvc_runtime.lib) success 12ms
+         |  |  +- compile exe archive_member_names debug native-native (reused)
+         |  |  +- compile lib msvc_runtime_x64 fast x86_64-windows-msvc success 108ms MaxRSS:107M
+         |  |     +- WriteFile success
+         |  |     +- compile obj msvc_runtime_dll_startup_x64 fast x86_64-windows-msvc success 99ms MaxRSS:106M
+         |  |     +- WriteFile cached
+         |  |     +- compile obj msvc_runtime_tls_x64 fast x86_64-windows-msvc success 88ms MaxRSS:97M
+         |  |     +- WriteFile cached
+         |  |     +- compile obj msvc_runtime_fltused_x64 fast x86_64-windows-msvc success 110ms MaxRSS:95M
+         |  |     +- WriteFile cached
+         |  |     +- compile obj msvc_runtime_memcpy_x64 fast x86_64-windows-msvc success 132ms MaxRSS:107M
+         |  |     +- WriteFile cached
+         |  |     +- compile obj msvc_runtime_memmove_x64 fast x86_64-windows-msvc success 163ms MaxRSS:108M
+         |  |     +- WriteFile cached
+         |  |     +- compile obj msvc_runtime_memset_x64 fast x86_64-windows-msvc success 149ms MaxRSS:107M
+         |  |     +- WriteFile cached
+         |  |     +- compile obj msvc_runtime_memcmp_x64 fast x86_64-windows-msvc success 126ms MaxRSS:107M
+         |  |     +- compile obj msvc_runtime_dll_startup_x64 fast x86_64-windows-msvc (reused)
+         |  |     +- compile obj msvc_runtime_tls_x64 fast x86_64-windows-msvc (reused)
+         |  |     +- compile obj msvc_runtime_fltused_x64 fast x86_64-windows-msvc (reused)
+         |  |     +- compile obj msvc_runtime_memcpy_x64 fast x86_64-windows-msvc (reused)
+         |  |     +- compile obj msvc_runtime_memmove_x64 fast x86_64-windows-msvc (reused)
+         |  |     +- compile obj msvc_runtime_memset_x64 fast x86_64-windows-msvc (reused)
+         |  |     +- compile obj msvc_runtime_memcmp_x64 fast x86_64-windows-msvc (reused)
+         |  +- run exe archive_member_names (msvc_runtime.lib) success 13ms
+         |     +- compile exe archive_member_names debug native-native (reused)
+         |     +- compile lib msvc_runtime_arm64 fast aarch64-windows-msvc success 152ms MaxRSS:107M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_dll_startup_arm64 fast aarch64-windows-msvc success 138ms MaxRSS:107M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_tls_arm64 fast aarch64-windows-msvc success 158ms MaxRSS:98M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_fltused_arm64 fast aarch64-windows-msvc success 136ms MaxRSS:96M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_memcpy_arm64 fast aarch64-windows-msvc success 162ms MaxRSS:107M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_memmove_arm64 fast aarch64-windows-msvc success 131ms MaxRSS:107M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_memset_arm64 fast aarch64-windows-msvc success 157ms MaxRSS:107M
+         |        +- WriteFile cached
+         |        +- compile obj msvc_runtime_memcmp_arm64 fast aarch64-windows-msvc success 161ms MaxRSS:108M
+         |        +- compile obj msvc_runtime_dll_startup_arm64 fast aarch64-windows-msvc (reused)
+         |        +- compile obj msvc_runtime_tls_arm64 fast aarch64-windows-msvc (reused)
+         |        +- compile obj msvc_runtime_fltused_arm64 fast aarch64-windows-msvc (reused)
+         |        +- compile obj msvc_runtime_memcpy_arm64 fast aarch64-windows-msvc (reused)
+         |        +- compile obj msvc_runtime_memmove_arm64 fast aarch64-windows-msvc (reused)
+         |        +- compile obj msvc_runtime_memset_arm64 fast aarch64-windows-msvc (reused)
+         |        +- compile obj msvc_runtime_memcmp_arm64 fast aarch64-windows-msvc (reused)
+         +- options success
+         +- run exe embedded_digests (embedded_digests.zig) success 5s
+         |  +- compile exe embedded_digests debug native-native success 442ms MaxRSS:147M
+         |  +- run exe archive_member_names (libroc_interpreter_shim.a) (+2 more reused dependencies)
+         |  +- run exe archive_member_names (libroc_machine_code_shim.a) (+2 more reused dependencies)
+         |  +- compile obj roc_builtins_extern debug native-native-musl (reused)
+         |  +- compile obj roc_boxy_runtime_native fast native-native-musl (reused)
+         |  +- compile obj roc_boxy_runtime_x64musl fast x86_64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_x64musl debug x86_64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_x64musl fast x86_64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64musl fast x86_64-linux-musl (reused)
+         |  +- compile obj roc_default_platform_x64musl fast x86_64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1musl fast x86_64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_x64v1musl debug x86_64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_x64v1musl fast x86_64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64v1musl fast x86_64-linux-musl (reused)
+         |  +- compile obj roc_default_platform_x64v1musl fast x86_64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64musl fast aarch64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_arm64musl debug aarch64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_arm64musl fast aarch64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_arm64musl fast aarch64-linux-musl (reused)
+         |  +- compile obj roc_default_platform_arm64musl fast aarch64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64v1musl fast aarch64-linux-musl (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1musl debug aarch64-linux-musl (reused)
+         |  +- compile obj roc_default_runtime_arm64v1musl fast aarch64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_arm64v1musl fast aarch64-linux-musl (reused)
+         |  +- compile obj roc_default_platform_arm64v1musl fast aarch64-linux-musl (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64glibc fast x86_64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64glibc debug x86_64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64glibc fast x86_64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64glibc fast x86_64-linux-gnu (reused)
+         |  +- compile obj roc_default_platform_x64glibc fast x86_64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1glibc fast x86_64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64v1glibc debug x86_64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64v1glibc fast x86_64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64v1glibc fast x86_64-linux-gnu (reused)
+         |  +- compile obj roc_default_platform_x64v1glibc fast x86_64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64glibc fast aarch64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64glibc debug aarch64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64glibc fast aarch64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_arm64glibc fast aarch64-linux-gnu (reused)
+         |  +- compile obj roc_default_platform_arm64glibc fast aarch64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64v1glibc fast aarch64-linux-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1glibc debug aarch64-linux-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64v1glibc fast aarch64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_arm64v1glibc fast aarch64-linux-gnu (reused)
+         |  +- compile obj roc_default_platform_arm64v1glibc fast aarch64-linux-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_wasm32 fast wasm32-freestanding-none (reused)
+         |  +- compile obj roc_builtins_extern_wasm32 debug wasm32-freestanding-none (reused)
+         |  +- compile obj roc_builtins_extern_stack_checked_wasm32 debug wasm32-freestanding-none (reused)
+         |  +- compile obj roc_boxy_runtime_stack_checked_wasm32 fast wasm32-freestanding-none (reused)
+         |  +- compile obj roc_boxy_runtime_wasm32v1 fast wasm32-freestanding-none (reused)
+         |  +- compile obj roc_builtins_extern_wasm32v1 debug wasm32-freestanding-none (reused)
+         |  +- compile obj roc_builtins_extern_stack_checked_wasm32v1 debug wasm32-freestanding-none (reused)
+         |  +- compile obj roc_boxy_runtime_stack_checked_wasm32v1 fast wasm32-freestanding-none (reused)
+         |  +- compile obj roc_boxy_runtime_x64win fast x86_64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_x64win debug x86_64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_x64win fast x86_64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_x64win fast x86_64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1win fast x86_64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_x64v1win debug x86_64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_x64v1win fast x86_64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_x64v1win fast x86_64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64mingw fast x86_64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64mingw debug x86_64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64mingw fast x86_64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_x64mingw fast x86_64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1mingw fast x86_64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_x64v1mingw debug x86_64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_x64v1mingw fast x86_64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_x64v1mingw fast x86_64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64win fast aarch64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_arm64win debug aarch64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_arm64win fast aarch64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_arm64win fast aarch64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64v1win fast aarch64-windows-msvc (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1win debug aarch64-windows-msvc (reused)
+         |  +- compile obj roc_default_runtime_arm64v1win fast aarch64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_arm64v1win fast aarch64-windows-msvc (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64mingw fast aarch64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64mingw debug aarch64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64mingw fast aarch64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_arm64mingw fast aarch64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64v1mingw fast aarch64-windows-gnu (reused)
+         |  +- compile obj roc_builtins_extern_arm64v1mingw debug aarch64-windows-gnu (reused)
+         |  +- compile obj roc_default_runtime_arm64v1mingw fast aarch64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_arm64v1mingw fast aarch64-windows-gnu (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64freebsd fast x86_64-freebsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64freebsd debug x86_64-freebsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64freebsd fast x86_64-freebsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64freebsd fast x86_64-freebsd-none (reused)
+         |  +- compile obj roc_default_platform_x64freebsd fast x86_64-freebsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1freebsd fast x86_64-freebsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1freebsd debug x86_64-freebsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1freebsd fast x86_64-freebsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64v1freebsd fast x86_64-freebsd-none (reused)
+         |  +- compile obj roc_default_platform_x64v1freebsd fast x86_64-freebsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64openbsd fast x86_64-openbsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64openbsd debug x86_64-openbsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64openbsd fast x86_64-openbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64openbsd fast x86_64-openbsd-none (reused)
+         |  +- compile obj openbsd_crt0_x64openbsd small x86_64-openbsd-none (reused)
+         |  +- compile lib c small x86_64-openbsd-none (reused)
+         |  +- compile obj roc_default_platform_x64openbsd fast x86_64-openbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1openbsd fast x86_64-openbsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1openbsd debug x86_64-openbsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1openbsd fast x86_64-openbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64v1openbsd fast x86_64-openbsd-none (reused)
+         |  +- compile obj openbsd_crt0_x64v1openbsd small x86_64-openbsd-none (reused)
+         |  +- compile lib c small x86_64-openbsd-none (reused)
+         |  +- compile obj roc_default_platform_x64v1openbsd fast x86_64-openbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64netbsd fast x86_64-netbsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64netbsd debug x86_64-netbsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64netbsd fast x86_64-netbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64netbsd fast x86_64-netbsd-none (reused)
+         |  +- compile obj roc_default_platform_x64netbsd fast x86_64-netbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1netbsd fast x86_64-netbsd-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1netbsd debug x86_64-netbsd-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1netbsd fast x86_64-netbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_x64v1netbsd fast x86_64-netbsd-none (reused)
+         |  +- compile obj roc_default_platform_x64v1netbsd fast x86_64-netbsd-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64mac fast x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_builtins_extern_x64mac debug x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_default_runtime_x64mac fast x86_64-macos.11.0-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_x64mac fast x86_64-macos.11.0-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_x64v1mac fast x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_builtins_extern_x64v1mac debug x86_64-macos.11.0-none (reused)
+         |  +- compile obj roc_default_runtime_x64v1mac fast x86_64-macos.11.0-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_x64v1mac fast x86_64-macos.11.0-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm64mac fast aarch64-macos.11.0-none (reused)
+         |  +- compile obj roc_builtins_extern_arm64mac debug aarch64-macos.11.0-none (reused)
+         |  +- compile obj roc_default_runtime_arm64mac fast aarch64-macos.11.0-none (+1 more reused dependencies)
+         |  +- compile obj roc_default_platform_arm64mac fast aarch64-macos.11.0-none (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm32musl fast arm-linux-musleabihf (reused)
+         |  +- compile obj roc_builtins_extern_arm32musl debug arm-linux-musleabihf (reused)
+         |  +- compile obj roc_default_runtime_arm32musl fast arm-linux-musleabihf (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_arm32musl fast arm-linux-musleabihf (reused)
+         |  +- compile obj roc_default_platform_arm32musl fast arm-linux-musleabihf (+1 more reused dependencies)
+         |  +- compile obj roc_boxy_runtime_arm32linux fast arm-linux-gnueabihf (reused)
+         |  +- compile obj roc_builtins_extern_arm32linux debug arm-linux-gnueabihf (reused)
+         |  +- compile obj roc_default_runtime_arm32linux fast arm-linux-gnueabihf (+1 more reused dependencies)
+         |  +- compile obj roc_default_compiler_rt_arm32linux fast arm-linux-gnueabihf (reused)
+         |  +- compile obj roc_default_platform_arm32linux fast arm-linux-gnueabihf (+1 more reused dependencies)
+         +- options (reused)
+         +- options (reused)
+         +- WriteFile zstd.h (reused)
+         +- compile lib zstd debug native-native-musl (reused)
+         +- compile lib zstd debug native-native-musl (reused)
+         +- WriteFile Builtin.bin (+3 more reused dependencies)
+         +- WriteFile builtins64.bc (+18 more reused dependencies)
+         +- WriteFile private_runtime_x64mac.bc success
+         |  +- compile obj roc_llvm_private_runtime_x64mac fast x86_64-macos.11.0-none success 1s MaxRSS:148M
+         |  +- compile obj roc_llvm_private_runtime_x64win fast x86_64-windows-msvc success 2s MaxRSS:152M
+         |  +- compile obj roc_llvm_private_runtime_x64mingw fast x86_64-windows-gnu success 2s MaxRSS:149M
+         |  +- compile obj roc_llvm_private_runtime_x64freebsd fast x86_64-freebsd-none success 1s MaxRSS:146M
+         |  +- compile obj roc_llvm_private_runtime_x64openbsd fast x86_64-openbsd-none success 2s MaxRSS:149M
+         |  +- compile obj roc_llvm_private_runtime_x64netbsd fast x86_64-netbsd-none success 1s MaxRSS:153M
+         |  +- compile obj roc_llvm_private_runtime_x64musl fast x86_64-linux-musl success 2s MaxRSS:147M
+         |  +- compile obj roc_llvm_private_runtime_x64glibc fast x86_64-linux-gnu success 1s MaxRSS:148M
+         |  +- compile obj roc_llvm_private_runtime_x64linux fast x86_64-linux-gnu success 2s MaxRSS:152M
+         |  +- compile obj roc_llvm_private_runtime_x64elf fast x86_64-linux-none success 2s MaxRSS:148M
+         |  +- compile obj roc_llvm_private_runtime_arm64mac fast aarch64-macos.11.0-none success 2s MaxRSS:154M
+         |  +- compile obj roc_llvm_private_runtime_arm64win fast aarch64-windows-msvc success 1s MaxRSS:154M
+         |  +- compile obj roc_llvm_private_runtime_arm64mingw fast aarch64-windows-gnu success 2s MaxRSS:157M
+         |  +- compile obj roc_llvm_private_runtime_arm64linux fast aarch64-linux-gnu success 2s MaxRSS:152M
+         |  +- compile obj roc_llvm_private_runtime_arm64musl fast aarch64-linux-musl success 2s MaxRSS:152M
+         |  +- compile obj roc_llvm_private_runtime_arm64glibc fast aarch64-linux-gnu success 2s MaxRSS:150M
+         +- WriteFile roc_builtins.o (+2 more reused dependencies)
+         +- WriteFile roc_builtins.o (+2 more reused dependencies)
+         +- WriteFile glue-platform/AbiFieldLayout.roc success
+         +- translate-c success 82ms MaxRSS:42M
+         |  +- WriteFile roc_zstd.h success
+         |  +- WriteFile zstd.h (reused)
+         +- run exe builtin_compiler (Builtin.bin) (+1 more reused dependencies)
+         +- options (reused)
+
+	Command being timed: "zig build roc --summary all"
+	User time (seconds): 503.83
+	System time (seconds): 70.17
+	Percent of CPU this job got: 631%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:30.92
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3966780
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1160
+	Minor (reclaiming a frame) page faults: 12239203
+	Voluntary context switches: 1035654
+	Involuntary context switches: 285000
+	Swaps: 0
+	File system inputs: 1350504
+	File system outputs: 19091576
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0
+end: Tue Dec 22 07:49:02 PM NZDT 2026
+-rwxrwxr-x 1 1935955170 2026-12-22 19:48:59.026148555 +1300 zig-out/bin/roc
+f24739897d09f400f9f7869101a0fce04ffe8af1ddad9246dd67892249982f0a  zig-out/bin/roc
