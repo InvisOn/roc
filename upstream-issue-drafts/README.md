@@ -158,6 +158,8 @@ Each draft's first lines say which case it is.
 
 **New (2026-12-22):** 64, the default platform's crash backtrace names `Echo.line!` instead of `main!` at `size` and `speed`. Seen on `x64musl` too. Not tried on newer `main`.
 
+**New (2026-12-22):** 65, one issue for the 104 documentation gaps that apply to release 0.1.0, grouped by area, 91 of them with an example run on 0.1.0. They are the 103 rows of `DOCS_GAPS.md` that apply to 0.1.0, with the `roc test` row split in two. Every example was run again and every gap compared with the live pages. Existing issues were searched: none covers a whole gap, and the related ones are linked. Too long for one issue body: the summary and checklist go in the body, each area as a comment.
+
 **New (2026-12-22):** 66, the language server doesn't offer "Annotate with its inferred type" on a type's methods, and shows no inlay hint for their type. It compares the source text `inc` with the stored name `Counter.inc`. Seen on 0.1.0 and `main` `7b23e01d28`.
 
 **New (2026-12-22):** 67, the same action can insert an annotation that `roc check` rejects: `value : _a` on a local value, and `main! : _arg => [Ok({})]` in an app with no header. Seen on 0.1.0 and `main` `7b23e01d28`.

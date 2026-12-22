@@ -56,7 +56,7 @@ Verdict counts are at the end.
 - Docs at 0.1.0: Yes, the gap is there.
   - The live CommandLineArgs example shows `roc -- some_argument`.
   - The live CommandLineArgsFile example shows `roc -- input.txt` (twice) and `roc main.roc -- input.txt`.
-  - The 0.1.0 repo docs don't describe how arguments are passed.
+  - The 0.1.0 repo docs don't describe how arguments are passed. The live tutorial shows it correctly (`roc main.roc hello world`).
 - Behaviour at 0.1.0: Same.
   - `roc args.roc -- x` gives the app `["--", "x"]`.
   - `roc -- input.txt` compiles `input.txt` as Roc source and fails with a parse error (exit 1).
@@ -69,7 +69,8 @@ Verdict counts are at the end.
 ### 4. Optimisation levels
 
 - Docs at 0.1.0: Yes, the gap is there.
-  - The docs name only `--opt=speed`: `0.1.0:docs/langref/types.md:467` and the mini-tutorial at lines 312 and 339.
+  - The docs name only `--opt=speed`: `0.1.0:docs/langref/types.md:467`, the mini-tutorial at lines 312 and 339, and the live tutorial and `/friendly`.
+  - The statements page says `roc build` makes an optimized program by default, but not at which level.
   - `--help` does list all four values and the defaults: `dev` for run, test and REPL, and `speed` for `build`.
 - Behaviour at 0.1.0: Same.
   - `default_build_opt = .speed` and `default_dev_opt = .dev`.
@@ -186,7 +187,8 @@ Verdict counts are at the end.
 
 - Docs at 0.1.0: Yes, the gap is there.
   - The docs mention `roc fmt --check` only for the nightly-version case.
-  - The live tutorial says "`roc fmt` has no configuration options at all".
+  - The live tutorial says "`roc fmt` has no configuration options at all", and `/friendly` says the same.
+  - Some rewrites are documented: parentheses around `if` conditions (if-else), nightly versions (modules), and the trailing comma for records only (records).
 - Behaviour at 0.1.0: Same.
   - `--check` exits 1 on an unformatted file.
   - `--stdin` exists.
@@ -249,7 +251,7 @@ Verdict counts are at the end.
   - `roc check` reports an error only for an `app` header whose `main!` is missing. That is the `AppWithoutEntrypoint.roc` case.
 - Verdict: Real gap.
 - Correction (added when DOCS_GAPS.md was updated): the `roc check` result above came from a cached run. With `roc check --no-cache`, 0.1.0 reports the "missing `main!` function" error for that file, so the row's original wording is right.
-- Second correction: the row was removed from DOCS_GAPS.md. The live tutorial says "A file run with `roc test` does not need a `main!` function", so the verdict above is wrong. Only the `app` header case is undocumented, and it is now part of row 15.
+- Second correction: the row was removed from DOCS_GAPS.md. The live tutorial says "A file run with `roc test` does not need a `main!` function", so the verdict above is wrong. Two parts are undocumented, and both are now part of row 15: the `app` header case, and that `roc check` reports an error on a file `roc test` accepts.
 - Evidence:
   - Ran `gaps-cli/t/nomain.roc` with both compilers.
   - `0.1.0:test/cli/AppWithoutEntrypoint.roc:1-3`
@@ -288,7 +290,7 @@ Verdict counts are at the end.
   - `roc loc`, `roc licenses`, `--output`, `--wasm-memory`, `--wasm-stack-size` and `roc docs --search-config` exist, and all are in `--help`.
   - `--timings` exists on `build` and `test`, and in their `--help`. On a plain run it is accepted but missing from top-level `--help`.
   - `roc docs` uses `--time` where other commands use `--timings`.
-  - `roc docs --port` is not in 0.1.0: it came with PR 13964. 0.1.0 has `--serve` only.
+  - `roc docs --port` is not in 0.1.0: it came with PR 13964. 0.1.0 has `--serve` only, and comments-and-docs documents it.
 - Verdict: Real gap. `--port` is "Only on main".
 - Evidence:
   - Ran `roc --help`, `roc build --help` and `roc docs --help`.

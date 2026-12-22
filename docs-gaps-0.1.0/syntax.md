@@ -42,7 +42,7 @@
 
 ### 4. Record builders
 
-- Docs at 0.1.0: Yes. No langref page mentions `{ … }.Type` or `map2`. The live tutorial's "Additional resources" links "record builders" to `/docs/stable/langref/records/`, which doesn't cover them.
+- Docs at 0.1.0: Yes. No langref page mentions `{ … }.Type` or `map2`. The live tutorial's "Additional resources" links "record builders" to `/docs/stable/langref/records/`, which doesn't cover them. The live RecordBuilder example explains both in full.
 - Behaviour at 0.1.0: Same. `{ a: …, b: … }.Q` without `map2` gives "record builder not supported … does not implement map2". With a `map2` it calls `Q.map2`.
 - Verdict: Real gap.
 - Evidence: ran (`B.roc`, `B2.roc`). `0.1.0:src/parse/Parser.zig:7516`; `0.1.0:test/snapshots/expr/record_builder_suffix.md`.
@@ -91,7 +91,7 @@
 
 ### 11. Type suffix on strings
 
-- Docs at 0.1.0: Yes. strings.md (`:149-156`) and static-dispatch.md cover `from_quote` but not the `"Roc".Tag` suffix. numbers.md covers suffixes only for numbers.
+- Docs at 0.1.0: Yes. strings.md (`:149-156`) and static-dispatch.md cover `from_quote` but not the `"Roc".Tag` suffix. numbers.md covers suffixes only for numbers. The live CustomLiterals example shows a string suffix (`"02:59:57".Time`).
 - Behaviour at 0.1.0: Same. `"Roc".Tag` works when `Tag` has `from_quote`.
 - Verdict: Real gap.
 - Evidence: ran (`t7.roc`). `0.1.0:test/snapshots/typed_string_suffix.md` is identical to main.
@@ -99,9 +99,11 @@
 ### 12. Spaces around `-`
 
 - Docs at 0.1.0: Yes. operators.md doesn't say it. numbers.md says `-1` is a literal but not what that means for `x -1`.
-- Behaviour at 0.1.0: Same. `7 -1` is a parse error ("I found -1 here").
+- Behaviour at 0.1.0: `x -1` isn't a subtraction. What the error is depends on where it is:
+  - In parentheses, `(x -1)` is a parse error ("expected tuple separator … I found -1 here").
+  - In a block, `y = x -1` is two expressions in a row and gives a type mismatch.
 - Verdict: Real gap.
-- Evidence: ran (`t6.roc`).
+- Evidence: ran (`t6.roc`, and gap 33 in upstream issue draft 65).
 
 ### 13. List of expression types
 
@@ -148,7 +150,7 @@
 ### 19. Redundant `return` and trailing `?` warnings
 
 - Docs at 0.1.0: Yes. Neither warning is mentioned.
-- Behaviour at 0.1.0: Same. Both warn. A file whose only problem is a redundant `return` makes `roc check` exit with code 2; a clean file exits 0.
+- Behaviour at 0.1.0: Same. Both warn. A trailing `?` usually comes with a type mismatch error too, and then the exit code is 1. A file whose only problem is a redundant `return` makes `roc check` exit with code 2; a clean file exits 0.
 - Verdict: Real gap.
 - Evidence: ran (`t13.roc`, `t15.roc`, `Q.roc`, `Q2.roc`). `0.1.0:src/canonicalize/Can.zig:9617` (trailing `?`).
 
@@ -177,5 +179,6 @@
 
 ## Other notes
 
-- The live tutorial says doc comments "can include code blocks by adding five spaces after `##`". comments-and-docs.md at 0.1.0 says to use fenced code blocks (three backticks). This conflict isn't in DOCS_GAPS.md.
-- The tutorial's `...` uses are partly explained by inline comments (`... # the rest is the same as before`). Others, such as `simplify_fraction = |r| { ... }`, are not. Row 2 holds, but "without explaining it" is true only for some uses.
+- The live tutorial says doc comments "can include code blocks by adding five spaces after `##`". comments-and-docs.md at 0.1.0 says to use fenced code blocks (three backticks). This conflict was added to DOCS_GAPS.md later ("Code in doc comments").
+- The tutorial's `...` uses are partly explained by inline comments (`... # the rest is the same as before`). Others, such as `simplify_fraction = |r| { ... }`, are not. Row 2 holds, but "without explaining it" is true only for some uses. DOCS_GAPS.md now says so.
+- The tutorial uses `...` directly inside a type's `.{ }` block twice. 0.1.0 rejects that as an "unexpected associated expression".

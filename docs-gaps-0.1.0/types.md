@@ -77,7 +77,7 @@ Checked on 2026-12-22.
 
 ## 7. Widening a tag union
 
-- Docs at 0.1.0: Yes. `tag-unions` explains this only for `Try`.
+- Docs at 0.1.0: Yes. The errors page explains this only for `Try`. `tag-unions` says in passing that a call's result can be used as a wider union.
 - Behaviour at 0.1.0: Same.
   - A call's result passed to a `[A, B, C]` parameter is accepted.
   - An annotated local, a passed-on argument and a `List` are each a type mismatch.
@@ -90,7 +90,7 @@ Checked on 2026-12-22.
 
 ## 8. Return types are already open
 
-- Docs at 0.1.0: Yes.
+- Docs at 0.1.0: Yes, in `tag-unions`. `static-dispatch` mentions the redundant `..` warning in passing, and the errors page covers callback results for `Try` only.
 - Behaviour at 0.1.0: Same.
   - `[A, B, ..]` in a return type gives the "redundant open tag union" warning.
   - A call's result is usable as a wider union.
@@ -115,7 +115,7 @@ Checked on 2026-12-22.
 ## 11. Inline `expect` at compile time
 
 - Docs at 0.1.0: Yes. `0.1.0:docs/langref/statements.md:292` says the program continues.
-- Behaviour at 0.1.0: Same. A failure during compile-time evaluation gives "compile time expect failed", an error, and the run exits with code 1.
+- Behaviour at 0.1.0: Same. A failure during compile-time evaluation gives "compile time expect failed", an error, and the run exits with code 1. The program does continue, as the page says: it still runs and prints its output.
 - Verdict: Real gap.
 - Evidence:
   - Ran `t11.roc`.
@@ -142,14 +142,14 @@ Checked on 2026-12-22.
 
 ## 14. Local mutual recursion
 
-- Docs at 0.1.0: Yes. `0.1.0:docs/langref/functions.md:335` shows top-level functions only.
+- Docs at 0.1.0: Yes. `0.1.0:docs/langref/functions.md:335` shows top-level functions only. The statements page ("Assignment Order") says local names can only refer to earlier ones, without mentioning functions.
 - Behaviour at 0.1.0: Same. Gives the error "mutually recursive local definitions".
 - Verdict: Real gap.
 - Evidence: ran `t14.roc`.
 
 ## 15. NaN and `==`
 
-- Docs at 0.1.0: Yes. `0.1.0:docs/langref/numbers.md:181` mentions NaN but not equality.
+- Docs at 0.1.0: Yes. `0.1.0:docs/langref/numbers.md:181` mentions NaN but not equality. The live FAQ says NaN isn't equal to itself and can't be got out of a `Dict` or `Set`.
 - Behaviour at 0.1.0: Same.
   - `nan == nan` is `False`.
   - `Dict.get(nan)` gives `Err(KeyNotFound)` after inserting `nan`.
@@ -217,7 +217,7 @@ Checked on 2026-12-22.
   - Ran `roc test t22/Counter.roc`.
   - `0.1.0:src/canonicalize/Can.zig:4340`
   - `0.1.0:test/snapshots/expect_in_associated_block.md`. Its diff to main is only the new expect-diagram capture.
-  - The limits on `dbg`, `crash`, `return` and loops were not run.
+  - The limits were run later: `dbg`, `crash`, `return`, `for` and `break` directly in the block are each an "invalid statement" error.
 
 ## 23. `//` and `%` with negatives
 
@@ -267,14 +267,14 @@ Checked on 2026-12-22.
 
 ## 28. Nominal types through an alias
 
-- Docs at 0.1.0: Yes. `0.1.0:docs/langref/types.md:378` doesn't mention it.
+- Docs at 0.1.0: Yes. `0.1.0:docs/langref/types.md:378` says an alias and its type are interchangeable, but shows none of these uses.
 - Behaviour at 0.1.0: Same. `Pt.{ x: 1 }`, `Col.Red`, `Pt.show(p)` and `Col.name(c)` all work.
 - Verdict: Real gap.
 - Evidence: ran `t28.roc`.
 
 ## 29. Where `??` defaults are allowed
 
-- Docs at 0.1.0: Yes. `0.1.0:docs/langref/records.md:388` is the same as on main.
+- Docs at 0.1.0: Yes. `0.1.0:docs/langref/records.md:388` is the same as on main. It says a defaulted field is in a nominal record, but not that one elsewhere is an error.
 - Behaviour at 0.1.0: Same.
   - A default in a structural record annotation gives "default not allowed in structural record".
   - A default on a nominal type's own fields works.

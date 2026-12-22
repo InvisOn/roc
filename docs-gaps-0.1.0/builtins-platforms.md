@@ -21,7 +21,7 @@
   - `["b", "a"].sort()`: "missing method ... order_relative_to".
   - `[2.5.F64, 1.0].sort()`, and sorting tuples and records: the same error.
   - `"a" < "b"`: "None of the built-in string types support <."
-  - `[3.I64, 1, 2].sort()` passes.
+  - `[3.I64, 1, 2].sort()` passes, and so does sorting `Dec`.
   - `sort_with` with a hand-written F64 comparator passes.
 - Verdict: Real gap.
 
@@ -38,7 +38,7 @@
 - Verdict: Real gap.
 
 ### B4. `Iter.custom` count
-- Docs at 0.1.0: Yes. It is only a `#` comment, at 0.1.0 `Builtin.roc:3208`.
+- Docs at 0.1.0: Partly covered. The iterators page says the count must be exact, "because collecting relies on the iterator producing exactly that many items". It doesn't say what happens otherwise. The rest is only a `#` comment, at 0.1.0 `Builtin.roc:3208`.
 - Behaviour at 0.1.0: Same. Ran: with `Ok(1)` and 3 items, it crashes with "Integer subtraction overflowed". That message doesn't point at the count.
 - Verdict: Real gap.
 
@@ -61,6 +61,7 @@
 - Docs at 0.1.0: Different, and worse. 0.1.0 `errors.md:182-187` lists overflow, division by zero and running out of memory, then says "Each of these has a non-crashing alternative". That is wrong for running out of memory too, not just for `negate` and the others. Main narrowed it to integer operations (main `errors.md:186`) and added a line saying memory has no alternative.
 - Behaviour at 0.1.0: Same.
   - Ran: `(-128.I8).negate()` crashes with "Integer negation overflowed".
+  - Ran later: `Dec.lowest.negate()` doesn't crash. It returns `Dec.lowest` (issue 13843).
   - Read: the I8 methods at 0.1.0 have `plus_try`, `minus_try`, `times_try`, `div_try`, `div_ceil_try` and `pow_try`. There is no `negate_try`, `abs_try`, `rem_by_try`, `mod_by_try` or `div_trunc_by_try`. Main has the same list.
 - Verdict: Real gap.
 
@@ -75,6 +76,7 @@
   - `I64.from_str("0x1F") == Ok(31)` passes.
   - `I64.from_str("1_0") == Ok(10)` passes.
   - `F64.from_str("nan")` gives `Ok`.
+  - `Dec.from_str("0x1F")` is `Err`, unlike the integer and float versions (issue 13614).
   - `Dec.from_str` with 19 decimal places is `Err`.
   - `Dec.from_str` with 18 decimal places is `Ok`.
 - Verdict: Real gap.
@@ -96,10 +98,11 @@
 - Verdict: Real gap.
 
 ### B14. Edge cases
-- Docs at 0.1.0: Yes for empty separators in `split_first` and `split_last` (0.1.0 `Builtin.roc:2452-2460`), `Str.trim` whitespace (`:2277-2281`), float rounding ties, and `Range.step_by` (`:7137`).
+- Docs at 0.1.0: Yes for empty separators in `split_first` and `split_last` (0.1.0 `Builtin.roc:2452-2460`), `Str.trim` whitespace (`:2277-2281`), and float rounding ties.
+- A `Range` step of 0 is covered by the numbers page ("Ranges": a range is empty "when its step is not positive"), but not by the doc comment of `Range.step_by` (`:7137`).
 - `Iter.step_by(0)` is not a gap. It is documented in both versions: "A step of `0` yields an empty iterator." That is at 0.1.0 `Builtin.roc:3613-3619` and main `:3794-3801`.
 - Behaviour at 0.1.0: Same. Ran: `Iter.step_by(0)` gives `[]`, as documented. The rest I read.
-- Verdict: Real gap, but only for `Range.step_by` among the step functions (see the wrong claims below).
+- Verdict: Real gap for the separators, `Str.trim` and rounding. Not a gap for the step functions, apart from the short doc comment.
 
 ### B15. SIMD types
 - Docs at 0.1.0: Yes. `U8x16` is not in 0.1.0 `numbers.md`. It is in the API at 0.1.0 `Builtin.roc:19545`.
@@ -169,7 +172,7 @@
 - Verdict: Real gap.
 
 ### M8. Layout of `targets` files
-- Docs at 0.1.0: Yes. 0.1.0 `modules.md:549` doesn't say files go in a folder per target.
+- Docs at 0.1.0: Yes. 0.1.0 `modules.md:549` doesn't say files go in a folder per target. The page does cover `macos-sysroot`. It names `import_memory` but not its values.
 - Behaviour at 0.1.0: Same. Ran: "Expected file at: targets/x64musl/libhost.a".
 - Verdict: Real gap.
 
@@ -179,7 +182,7 @@
 - Verdict: Real gap.
 
 ### M10. What counts as the same package
-- Docs at 0.1.0: Yes. 0.1.0 `packages.md:77-87` covers only version choice.
+- Docs at 0.1.0: Yes. 0.1.0 `packages.md:77-87` covers only version choice. The packages page also says each URL without a version is a separate package, and the modules page's design notes say packages can't depend on each other in a cycle.
 - Behaviour at 0.1.0: Same (read). In 0.1.0 `src/compile/package_resolution.zig`:
   - "versionless URLs only ever match" themselves.
   - "reserved version 0.0.0".
@@ -187,12 +190,12 @@
 - Verdict: Real gap.
 
 ### M11. "Infinite Type" error
-- Docs at 0.1.0: Yes.
+- Docs at 0.1.0: Partly covered. No page names the error. The functions page ("Recursion and Type Variables") explains one cause, polymorphic recursion.
 - Behaviour at 0.1.0: Same (read). The same headline is at 0.1.0 `src/check/report.zig:5255`, and 0.1.0 `test/snapshots/local_binding_infinite_type.md` shows no hint.
 - Verdict: Real gap.
 
 ### M12. How to write a platform
-- Docs at 0.1.0: Yes. 0.1.0 `platforms.md:120` says there is no official guide yet.
+- Docs at 0.1.0: Yes. 0.1.0 `platforms.md:120` says there is no official guide yet. The page lists example platforms, and the live tutorial links templates for Rust, Zig and Go.
 - Behaviour at 0.1.0: not about behaviour.
 - Verdict: Real gap.
 
@@ -206,7 +209,7 @@
 - Verdict: Real gap. A 0.1.0 reader sees it in the langref too, not just on /faq and /friendly.
 
 ### M14. What `roc bundle` finds by itself
-- Docs at 0.1.0: Different, and wrong. 0.1.0 `packages.md:57-69` tells you to list every file (`roc bundle main.roc Parser.roc Encoder.roc`). Main has the same text.
+- Docs at 0.1.0: Different, and wrong. 0.1.0 `packages.md:57-69` tells you to list every file (`roc bundle main.roc Parser.roc Encoder.roc`). Main has the same text. The live tutorial uses plain `roc bundle main.roc` and says it bundles all the listed modules.
 - Behaviour at 0.1.0: Same.
   - Ran: `roc bundle main.roc` on a package whose `Helper.roc` imports `Other.roc` put all three files in the bundle.
   - Read: the "outside the entry point directory" check is in 0.1.0 `src/cli/main.zig`.
@@ -347,7 +350,7 @@ For each row, I checked that the text is missing at 0.1.0 and present on main, a
 
 ## Main-branch claims that look wrong or need fixing
 
-1. **B14, `step_by(0)`.** `Iter.step_by` already documents step 0 ("yields an empty iterator", main `Builtin.roc:3794-3801`). Only `Range.step_by` (main `:7537`, the line the row cites) is undocumented. The row should say `Range.step_by`.
+1. **B14, `step_by(0)`.** `Iter.step_by` already documents step 0 ("yields an empty iterator", main `Builtin.roc:3794-3801`). The doc comment of `Range.step_by` (main `:7537`, the line the row cites) doesn't cover it, but the numbers page does. The row now says so.
 2. **B17, evidence line.** Main `Builtin.roc:4077` is the `List.len` comment with `#U64`, `#I64` and `#I32` links. It is not the Stream page. The Stream `!` links are at main `Builtin.roc:3809-3818`; at 0.1.0 they are at `:3628-3637`.
 3. **B2, line number.** For a 0.1.0 reader, the "all numbers" claim is at `parsers.md:43-45`. Line 53 is right for main only.
 4. **B8 is understated for a 0.1.0 reader.** The 0.1.0 page also promises an alternative for running out of memory.
