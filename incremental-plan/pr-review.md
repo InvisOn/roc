@@ -2,7 +2,7 @@
 
 > **A record from October 2026.** PRs #3, #6, #8 and #9 are closed; #5 and #7
 > are still open. Later reviews are in `reviews/`; the current state is in
-> [STATE.md](STATE.md).
+> [README.md](README.md), in the box at the top.
 
 ## 2026-10-24, correction: #9's oracle did not check the eval cases
 

@@ -1,13 +1,12 @@
 # Parts 16, 17 and 19: arm32 as a host
 
-- **Now (2026-12-22):**
-  - Implemented. It ships in the single arm32 PR: rebased tip
-    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
-    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
-  - The PR is 150 commits on upstream `c77e6c6827`.
+- **Now (2026-12-26):**
+  - Implemented. It is in upstream PR 14096, which is open for review.
+  - The PR's branch is `arm32-ARMv7-A`, the same as fork PR 79. At its
+    head `7b22a23dff` it is 159 commits on upstream `db3240967f`.
   - The PR is dev backend only. On arm32, `roc build` uses `dev` by
     default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
-    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
+    LLVM compiles no Roc code for arm32.
   - One LLVM use for arm32 stays in this PR: the LLVM backend still
     generates the run shim (D8) for interpreter builds and runs. The shim
     compiles no Roc procedures (`compilesProceduresFor` in
@@ -16,6 +15,11 @@
   - Fork PRs 28, 29 and 31 (parts 16, 17 and 19), and their restacks 49, 50,
     52, 70, 71 and 73, are superseded by PR 79. The branches, worktrees and
     hashes below are from the first stack.
+- **Changed since (2026-12-26):**
+  - An arm32 `roc` checks the CPU before libc starts, and says so if it is
+    below the floor (`src/target/arm32_floor_check.zig`).
+  - The interpreter shim now binds its own compiler-rt helpers on arm32, as
+    the machine-code shim does (`src/interpreter_shim/main.zig`).
 - **Status:** Accepted
 - **Scope:** Branch
 - **Plan row:** 16 the run shim, 17 the host runtime, 19 the switch (renumbered 2026-12-06; this RFC was written as part 16)

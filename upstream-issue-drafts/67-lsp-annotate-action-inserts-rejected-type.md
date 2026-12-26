@@ -1,6 +1,6 @@
 # LSP: "Annotate with its inferred type" can insert an annotation that `roc check` rejects
 
-> **Status 2026-12-22:** seen on x86_64 Linux with release 0.1.0 and with a Debug compiler built from `main` `7b23e01d28` plus local changes. Those don't touch the language server's code, only one of its test files. Not filed. No existing issue or PR found.
+> **Status 2026-12-26:** case 2 is reported by someone else as issue 14404 (2026-12-23), open. Case 1 isn't reported; issues 14407 and 14451, both open, are about other annotations for local values that don't compile. Both cases were seen on x86_64 Linux with release 0.1.0 and with a Debug compiler built from `main` `7b23e01d28` plus local changes. Those don't touch the language server's code, only one of its test files. The code that writes the annotation is unchanged on upstream `main` `8cff64c759`. Not filed. If filed, leave case 2 out.
 
 > **Upstream or ours:** Upstream. It happens with the 0.1.0 release.
 

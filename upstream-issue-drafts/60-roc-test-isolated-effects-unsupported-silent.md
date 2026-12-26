@@ -1,6 +1,6 @@
 # Draft: `roc test` exits 1 in silence when a platform cannot run `expect!` on this machine
 
-> **Status 2026-12-21:** can't tell without a run: the code path is unchanged (upstream `main` `61b6369956`: `src/cli/main.zig:18116` and `18558`). No issue or PR found.
+> **Status 2026-12-26:** can't tell without a run: the code path is unchanged (upstream `main` `8cff64c759`: `src/cli/main.zig:18344`, `18814` and `18839`). No issue or PR found.
 
 > **Upstream or ours:** Most likely upstream. Seen on our branch tip (`d44ae943d0` plus two test-platform commits) with a native x86_64 Debug `roc`, and with the arm32 `roc` under qemu. The branch does not change `src/cli/CliCtx.zig` or `src/cli/CliProblem.zig`. Not yet checked with an upstream build.
 

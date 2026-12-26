@@ -1,6 +1,6 @@
 # Roc packages on GitHub with tests, for arm32
 
-> **Update 2026-12-21:** the tables below are the survey of 2026-10-20. Newer runs:
+> **Update 2026-12-26:** the arm32 work is upstream PR 14096, open. The tables below are the survey of 2026-10-20. Newer runs:
 > - 2026-12-16 and 2026-12-17: 22 packages, 249 commands, natively and under qemu.
 > - At `fb7384cee9` no expect fails with a wrong value.
 > - 78 commands differ under qemu, all because the 32-bit address space runs out
@@ -8,8 +8,8 @@
 > - roc-toml, roc-time, roc-graph-layout and roc-parser now build and pass.
 > - roc-openapi got much slower to compile and run, from upstream (draft 59).
 > - Not run on the Pis yet.
-> - Reports: `incremental-plan/reviews/packages/packages.md` and
->   `incremental-plan/reviews/upstream-rebase-2/packages-fb7384cee9.md`.
+> - Not run with the PR's current commits. `fb7384cee9` is an older version.
+> - The full reports are not in this branch.
 
 Surveyed 2026-10-20. Clones (shallow, read only)
 in the session scratchpad `pkgs/`; baseline results there in `pkg-baseline.txt`.

@@ -1,6 +1,6 @@
 # Draft: the glue unit image cache test fails under `--glue-opt size` and `speed`
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `unitImageRunApplies` (`src/cli/main.zig:6916`) and the test are unchanged. Not run on upstream. No issue or PR found.
+> **Status 2026-12-26:** still applies (upstream `main` `8cff64c759`, from reading): `unitImageRunApplies` (`src/cli/main.zig:6911`) still returns false unless `--opt=dev`, and the test is still there. Not run on upstream. No issue or PR found.
 
 > **Upstream or ours:** Upstream test. The test body, `unitImageRunApplies` and the `--glue-opt` plumbing are the same at upstream `main` `444f83c5ba` as at our tip (compared with `diff`). Not yet run on upstream.
 
@@ -11,9 +11,9 @@ Not filed. For roc-lang/roc.
 | | |
 |---|---|
 | Still an issue? | Yes at our tip (2026-12-15): 4 of 4 runs at each of `size` and `speed` on the desktop, and the suite run on the laptop. |
-| Already upstream? | Not searched yet. |
+| Already upstream? | No issue or PR found (searched 2026-12-26). |
 | Fixed on our stack? | No. Not our code. |
-| Before filing | Run it once on upstream `main`; search issues and PRs. |
+| Before filing | Run it once on upstream `main`. |
 
 ---
 

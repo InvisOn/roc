@@ -1,33 +1,37 @@
 # Roc apps that can be tested on arm32
 
-As of 2026-12-21 (round 6 at `3d15f7daf5`, not pushed). First written 2026-10-20
+As of 2026-12-26, for upstream PR 14096 at `7b22a23dff`. First written 2026-10-20
 from the reference at `9b6c2041d4`.
 
 Three test platforms build for arm32: `test/int`, `test/fx` and `test/fx-open`.
-`test/fx` and `test/int` build for arm32musl and arm32linux (glibc). Some
+All three build for arm32musl and arm32linux (glibc). Five
 `test/glue` platforms list arm32 too, for the glue tests. `test/str` and the
 other platforms in `test/` do not.
 
-Newest full run: 2026-12-21 at `552b472acc`, under qemu and on a Pi 3 and a Pi 5.
-All fx specs passed (154 of 154, musl and glibc), as did the int app and the 15
-extra cases per target. Results: `incremental-plan/reviews/rebased6-tests/`.
+Newest finished run on a Pi 3 and a Pi 5: 2026-12-23 at `6871a5fd30`. All fx specs
+passed (154 of 154, musl and glibc), as did the int app and the 15 extra cases per
+target. qemu gave the same. Results: `incremental-plan/reviews/r12-final/`. A round
+at `7b22a23dff` on both Pis is not finished.
 
 ## How to run them
 
 ```sh
 # build every fx app for arm32, without running them
 zig build run-test-cli -- --suite platforms --filter test/fx/ --cross-target=arm32musl
+# the int app, the SIMD corpus, three fx apps and a headerless app, under qemu
+zig build run-check-arm32-programs
 # small programs the arm32 backend compiles, under qemu
 zig build run-check-arm32-linked
 # the arm32 unit tests, under qemu
-zig build run-test-arm32-unit
+zig build run-test-arm32-unit -Dtarget=arm-linux-musleabihf -Dcpu=generic+v7a+vfp3+neon
 ```
 
-- arm32 builds use the dev backend when `--opt` is left out (round 6). Before
-  that, add `--cross-opt=dev`.
+- arm32 builds use the dev backend when `--opt` is left out.
 - The runner no longer has `--cross-run`, and `ci/ssh_cross_runner.sh` is gone.
-- The fx apps are run by `incremental-plan/reviews/rebased6-tests/bundle.sh`
-  (qemu) and `run-pi.sh` next to it (on a Pi).
+- CI builds all the fx apps for arm32 and runs three: `stack_alignment.roc`,
+  `abi_call_shapes.roc` and `hosted_effect_opaque_with_data.roc`.
+- All of them are run by `fx_arm32.py` (qemu) and `run-pi.sh` (on a Pi), in
+  `incremental-plan/reviews/r12-final/scripts/`.
 
 ## int platform (`test/int`)
 
@@ -35,12 +39,13 @@ zig build run-test-arm32-unit
 |---|---|---|
 | `test/int/app.roc` | arm32musl, arm32linux (glibc) | Integer operations across widths; its stdout must equal the x64musl build's (54 lines, heap addresses masked) |
 
-## fx platform (`test/fx`): 153 apps, arm32musl and arm32linux
+## fx platform (`test/fx`): 154 apps, arm32musl and arm32linux
 
 Effectful apps (stdout, stderr, stdin) with expected output, from `io_spec_tests`
 in `src/cli/test/fx_test_specs.zig` (descriptions are its own, shortened).
 `stdin_while_uaf.roc` runs twice (a short and a 24-character input), so the
-runner reports 154 tests. The last 23 rows were added 2026-12-21.
+runner reports 155 tests. `pattern_in_parentheses.roc` was added 2026-12-26, so the
+run of 2026-12-23 had 154.
 
 | App | What it checks |
 |---|---|
@@ -83,7 +88,7 @@ runner reports 154 tests. The last 23 rows were added 2026-12-21.
 | `test/fx/multiline_stdout.roc` | Multiple stdout lines |
 | `test/fx/empty_list_get.roc` | Empty list get returns error |
 | `test/fx/str_interp_valid.roc` | String interpolation |
-| `test/fx/abi_call_shapes.roc` | Hosted calls whose C signatures are the call shapes a native backend must place exactly (register pairs, stack spill, split records, float back-fill, hidden result pointer) |
+| `test/fx/abi_call_shapes.roc` | Hosted calls whose C signatures are the call shapes a native backend must place exactly (register pairs, stack spill, split records, float back-fill, hidden result pointer, four-float aggregate result) |
 | `test/fx/host_interop_padding.roc` | Nominal record declared-order + unnamed padding matches the host C struct layout |
 | `test/fx/numeric_lookup_test.roc` | Numeric lookup |
 | `test/fx/string_lookup_test.roc` | String lookup |
@@ -155,6 +160,7 @@ runner reports 154 tests. The last 23 rows were added 2026-12-21.
 | `test/fx/float_comparison.roc` | Regression test: F64 comparisons use float instructions, not integer bit-pattern |
 | `test/fx/numeric_abs_runtime.roc` | Regression test: float abs_diff keeps fractions, I128.abs_diff spans the whole range, and abs clears negative zero's sign |
 | `test/fx/many_args.roc` | Test: Function with 8 arguments exercises register spilling |
+| `test/fx/pattern_in_parentheses.roc` | A single pattern in parentheses is just that pattern |
 | `test/fx/or_pattern.roc` | Test: OR-pattern (pat1 / pat2 => body) with tag union |
 | `test/fx/match_guard_basic.roc` | Match guard: guard passes on wildcard bind |
 | `test/fx/match_guard_fallthrough.roc` | Match guard: guard fails, falls to next branch |
@@ -217,11 +223,12 @@ on arm32 too, but nothing runs them there today.
 | `test/fx/take_binding_alias_owned_variant.roc` | Regression test: a taken field passed to an owned variant is released exactly once |
 | `test/fx/inline_list_slow_arms.roc` | Inline list fast paths and their builtin slow arms leave the same bytes |
 
-Also outside the arm32 run since 2026-10-20: `issue_13026_shared_prefix`,
-`join_param_release`, `record_field_release` and `unwind_through_roc`.
+Also outside the arm32 run: `issue_13026_shared_prefix`, `join_param_release`,
+`record_field_release`, `unwind_through_roc`, `result_shares_nested_part` and
+`constant_loop_argument`.
 
 ## Not apps, but also run on arm32
 
-- The eval corpus (`src/eval/test/eval_tests.zig`, 2,899 cases: 2,796 pass and 103 are skipped on arm32): small expressions run by the
-  interpreter and the arm32 dev backend under qemu (`-s 64M`) and on both Pis.
+- The eval corpus (`src/eval/test/eval_tests.zig`, 2,934 cases: 2,821 pass and 113 are skipped on arm32): small expressions run by the
+  interpreter and the arm32 dev backend under qemu (`-s 64M`), and on both Pis up to `6871a5fd30`.
 - The host-effects corpus (106 cases on 2026-10-20), also under qemu.

@@ -1,6 +1,6 @@
 # Draft: The forbidden-pattern check skips lines by number, and 10 of its 11 entries no longer skip anything
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`; the script below was run): 8 of the 10 entries excuse nothing now, not 10 of 11. No issue found. Fork PR 5, the fix, is still open but was written for the old list.
+> **Status 2026-12-26:** still applies (upstream `main` `8cff64c759`; the script below was run): 8 of the 11 entries excuse nothing. On upstream PR 14096 it is 9: that PR moves the code that the `object_image.zig` 34-39 entry excused. No issue found. Fork PR 5, the fix, is still open but was written for an older list.
 
 > **Upstream or ours:** Upstream. The bug is in upstream's code and has nothing to do with our arm32 work.
 

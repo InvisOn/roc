@@ -1,13 +1,22 @@
 # Testing plan: the finished arm32 dev backend
 
-- **Status, 2026-12-21:** the repo's suites have run on the desktop, under
-  qemu and on both Pis, last at `552b472acc` (round 6), and pass. One more
-  full round follows once round 6 is combined.
-  - Results: `reviews/testing-tip/phase-a.md` (desktop and qemu),
-    `reviews/phase-b/results.md` (first Pi round),
-    `reviews/pi-timing/results.md` (timings), `reviews/rebased5-tests/` and
-    `reviews/rebased6-tests/`.
+- **Status, 2026-12-26:** the arm32 work is upstream PR 14096, at
+  `7b22a23dff`.
+  - **Last finished round:** `6871a5fd30` (2026-12-23). Every suite it ran
+    passes under qemu and on both Pis.
+    - The Pis did not run the linked and SIMD tests in it. They last ran
+      those at `ace0761456`, an earlier commit, and passed.
+    - Pi results: [reviews/r12-final/](reviews/r12-final/).
+    - qemu results: the PR description.
+  - **Round at `7b22a23dff`, qemu:** done, all pass.
+    - Eval: 2,821 pass, 0 fail, 113 skipped.
+    - Unit tests: 8,573 pass, 44 skipped. The lsp (54), lsp-integration (175)
+      and glue (16) suites pass.
+  - **Round at `7b22a23dff`, both Pis: not finished.** No results yet.
+  - **Upstream CI at `7b22a23dff`:** all jobs pass on Linux, macOS and
+    Windows, with the five arm32 shards.
   - Still to do: see "Definition of done".
+  - Other `reviews/` paths below name records that are not in this branch.
 - **Written:** 2026-12-08, revised the same day after a critical review.
 - **Hardware:** a Raspberry Pi 3 and a Raspberry Pi 5, running 32-bit Arm
   code. Nothing runs on either without the owner's explicit OK.
@@ -53,7 +62,7 @@ stale ZigGlue test needle), so the tip run covers everything.
   - the backend unit tests and the arm32 linked tests
   - the fx tests and the eval corpus, native and arm32 under qemu
   - the cross-compile workflow's arm32 steps
-- **Which commit:** the branch's tip (now `arm32-ARMv7-A-rebased6`, was
+- **Which commit:** the branch's tip (now `arm32-ARMv7-A`, was
   `arm32-v3/glue`), after the last tip fix. A failure is bisected to the
   first commit it appears at.
 - **Where:** every machine available, sharing one queue:
@@ -193,13 +202,19 @@ then on each Pi.
    - Run: `eval-runner-arm32/bin/eval-test-runner --threads N
      --verbose` (`--verbose` prints every PASS and SKIP, so results can be
      diffed per test).
-   - Last qemu result (`552b472acc`, 2026-12-21): 2,796 pass, 0 fail,
-     0 crash, 103 skip. Both Pis give the same.
-2. **fx cases.** CI builds them for arm32 but runs none:
+   - Under qemu in one step: `zig build run-test-eval-arm32` with the same
+     `-D` flags. CI runs it in three parts.
+   - Last qemu result (`7b22a23dff`): 2,821 pass, 0 fail, 113 skip.
+   - Last Pi result (`6871a5fd30`, 2026-12-23): 2,806 pass, 0 fail, 0 crash,
+     113 skip on both. qemu gave the same at that commit.
+2. **fx cases.** CI builds them all for arm32 but runs only three:
    `zig build run-test-cli -- --suite platforms --filter test/fx/
    --cross-target=arm32musl --cross-opt=dev`. Find where it leaves the
    executables and how each case's expected output is checked; record
    the command. Run them under qemu first.
+   - Done: the scripts are in `reviews/r12-final/scripts/` (`fx_arm32.py`,
+     `run-fx.sh`). 154 of 154 pass on both Pis, musl and glibc, at
+     `6871a5fd30`. `7b22a23dff` has 155 cases.
 3. **int app.**
    - `roc build --target=arm32musl --opt=dev test/int/app.roc`.
    - Its `arm32linux` (glibc) build too:
@@ -222,9 +237,11 @@ then on each Pi.
      `PASS simd differential`.
 6. **Unit tests** (`zig build test` built for arm32). Find the build step
    that installs the test binaries without running them; record it.
-   - 2026-12-21: `zig build run-test-arm32-unit` runs four modules' tests
-     (sljmp, base, relocatable loader, machine-code shim). These also run on
-     both Pis. The other modules' tests don't run on arm32.
+   - Done: `zig build run-test-arm32-unit` runs every suite except those
+     that `src/build/arm32_unit.zig` leaves out, with reasons. The lsp,
+     lsp-integration and glue suites have steps of their own.
+   - 49 test binaries pass on both Pis at `6871a5fd30`
+     (`reviews/r12-final/pi3/units.tsv` and `pi5/units.tsv`).
 
 Known items to check on the way:
 
@@ -242,7 +259,7 @@ Known items to check on the way:
   machine; a different crash is a finding. (Fixed: no crash is expected
   now.)
 - The 56 eval corpus skips: list them once, and check the same 56 skip
-  on every machine. (103 skips now; x86_64 skips the same 103.)
+  on every machine. (113 skips now; x86_64 skips the same 113.)
 
 ## Pass rule
 
@@ -254,7 +271,7 @@ Known items to check on the way:
   the same Pi. The dev backend and the interpreter must agree; where
   both differ from the desktop, the bug is likely not in the backend.
   - A Debug compiler's interpreter stops at 1024 nested calls
-    (`max_call_depth`, `src/eval/interpreter.zig:317`, Debug only). It
+    (`max_call_depth`, `src/eval/interpreter.zig:311`, Debug only). It
     cannot check the deep recursion package below; that package's
     oracle is the desktop's dev backend and its known answers.
 - **Timeouts.** Each run has a timeout: the desktop time times 10 for
@@ -292,7 +309,7 @@ For each finding:
   task.
 - CI builds the arm32 `fx` cases but runs none of them (part 15). Run
   them as above (suite 2). (Done in each round: 154 of 154 under qemu and
-  on both Pis. CI still runs only two of them.)
+  on both Pis, up to `6871a5fd30`. CI runs three of them.)
 - Upstream `main` fails the same 12 LSP rename tests on the desktop (part
   16). A desktop and upstream issue, not a Pi task.
 - Run the host runtime's other arm32 unit tests (noted 2026-12-12):
@@ -302,7 +319,10 @@ For each finding:
   runs only sljmp, base and the loader. The eval, builtins and backend
   module tests have to build and pass for arm32 first: the eval ones do
   not compile there yet.
-  - Done: `run-test-arm32-unit` now runs the machine-code shim's tests.
+  - Done: `run-test-arm32-unit` now runs the backend, builtins and
+    machine-code shim tests, so the libcalls' and splice stub's too.
+  - Still open: the trampoline's. CI leaves the eval module out: 8 of its
+    tests build 64-bit data, and 12 need 4 GiB of wasm memory.
     Was: also the machine-code shim's arm32 jump stub and relocation kind
     mapping (`src/machine_code_shim/main.zig`, its `.arm32` arm; noted
     2026-12-13). Its tests compile for arm32 but do not link: the shim
@@ -320,8 +340,9 @@ For each finding:
 
 Run each package's tests with the arm32 `roc` on both Pis.
 
-**2026-12-21:** 22 packages ran natively and under qemu
-(`reviews/packages/packages.md`). None has run on the Pis yet.
+**2026-12-26:** 22 packages ran natively and under qemu on 2026-12-16 and
+2026-12-17 (see `ROC_PACKAGES_ARM32.md` at the top of this branch). None has
+run on the Pis yet.
 
 ### How
 
@@ -475,12 +496,12 @@ above.
 
 ## Definition of done
 
-Still open on 2026-12-21:
+Still open on 2026-12-26:
 
 - the community packages on both Pis
 - roc-platform-template-zig and basic-cli on both Pis
 - F32 denormals in the SIMD corpus (the linked tests cover scalar ones)
-- the full round on the combined round 6 tip
+- the round at `7b22a23dff`, the PR's head, on both Pis: not finished
 
 The testing is done when all of these hold:
 

@@ -1,6 +1,6 @@
 # Draft: issue 12957's dict-capture test panics in ARC at `--opt=size`/`speed`
 
-> **Status 2026-12-21:** the panic is fixed by PR 14034 (merged 2026-12-19), and 13722, the same panic, is closed. The test still fails in the Nightly Gate of 2026-12-20 (run 50668546404), now on allocations: "twice 100, deep 100" where 0 is expected. No open issue found for that.
+> **Status 2026-12-26:** the panic is fixed by PR 14034 (merged 2026-12-19), and 13722, the same panic, is closed. Both tests still failed in the Nightly Gate of 2026-12-21 (run 50916040766), on allocations: "twice 100, deep 100" where 0 is expected. Since then those Linux and macOS jobs stop at earlier failures and Windows skips the tests, so whether they still fail is unknown. No open issue found.
 
 > **Upstream or ours:** Upstream. Upstream `main` at `444f83c5ba` fails both cases with the same panic.
 
@@ -11,9 +11,9 @@ Not filed. For roc-lang/roc. Possibly a reopen of 12957 rather than a new issue.
 | | |
 |---|---|
 | Still an issue? | Yes (2026-12-15, upstream `main` `444f83c5ba`, run on x86_64). |
-| Already upstream? | Not searched yet; 12957 is the original issue. |
+| Already upstream? | 12957, the original issue, is closed. No issue found for the allocation counts (searched 2026-12-26). |
 | Fixed on our stack? | No. Not our code. |
-| Before filing | Search issues and PRs; check whether 12957 is closed; rerun on current `main`. |
+| Before filing | Rerun on current `main`. |
 
 ---
 

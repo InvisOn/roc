@@ -1,10 +1,43 @@
 # Upstream issue drafts
 
-Drafts of issues for roc-lang/roc, one per problem found during the arm32 work.
+Drafts of issues for roc-lang/roc, one per problem found during the arm32 work. A few are for other projects.
 
-**Filed:** 01 (11995), 04 (12200), 05 (12479), 06 (12202), 08 (12198), 09 (12199), 17 (12201), 29 (12176), 30 (12197), 31 (12179), 32 (12207), 10 (12480), 13 (12481), 19 (12483), 11 (12499), 33 (12500), 35 (12520), 36 (12531) and 14 (12532). Someone else filed 39 (12635) and 40 (12636) on 2026-10-26; both closed 2026-10-29. Upstream fixed 21, 22, 28, 34 and 37 (PR 12557, `f6c6cfb3d2`) before we filed them. Once a draft is filed or fixed, it is removed from this folder. Older versions are in this branch's history.
+The arm32 work is upstream PR 14096, open since 2026-12-21. Its branch is `arm32-ARMv7-A` on the fork (fork PR #79). "Our arm32 branch" and "our stack" below mean that branch or an earlier version of it.
 
-**Status 2026-12-21 (newest check).** Upstream `main` at `61b6369956`. The code was read and issues and PRs were searched. For 20, 23, 24, 25, 49, 50 and 58 the logs of upstream's Nightly Gate of 2026-12-20 (run 50668546404, `01b14128e8`) were read. Nothing was run, except draft 26's script. Each draft has the detail in its first line. Where this list and older text below disagree, this list is right.
+**Filed:** 01 (11995), 04 (12200), 05 (12479), 06 (12202), 08 (12198), 09 (12199), 17 (12201), 29 (12176), 30 (12197), 31 (12179), 32 (12207), 10 (12480), 13 (12481), 19 (12483), 11 (12499), 33 (12500), 35 (12520), 36 (12531), 14 (12532) and 45 (14695, with 15004 for its related part). Someone else filed 39 (12635) and 40 (12636) on 2026-10-26; both closed 2026-10-29. Upstream fixed 21, 22, 28, 34 and 37 (PR 12557, `f6c6cfb3d2`) before we filed them. Once a draft is filed or fixed, it is removed from this folder. Older versions are in this branch's history.
+
+**Status 2026-12-26 (newest check).** Upstream `main` at `8cff64c759`, and upstream PR 14096 at `7b22a23dff`. The code was read and issues and PRs were searched. For 47, the PR's list of test suites was read. For 50, 58 and 61 the logs of upstream's Nightly Gate were read, up to the run of 2026-12-25 (51843943915, `a7e0ec9eff`). Nothing was run, except draft 26's script. Each draft has the detail in its first line. Where this list and older text below disagree, this list is right.
+
+- **Still applies, and PR 14096 doesn't fix it:**
+  - 02, 12, 26, 41, 44, 46, 48, 52, 55
+  - 47: the PR skips the wasm backend tests on 32-bit hosts, but the 20 eval tests stay as they are
+  - 51: PR 14038 by someone else is open for this kind of bug
+  - 66
+- **Still applies, and PR 14096 fixes it:**
+  - 07: four small places are left on `main`
+  - 16: for `.arm` only
+  - 45: filed by us as issues 14695 and 15004, both open
+  - 57 (Zig): the PR works around it for Roc
+- **Partly fixed upstream:**
+  - 50 and 58: the panics are fixed by PR 14034. The dict capture tests still failed on 2026-12-21, on allocation counts. They haven't been reached in a run since.
+  - 59: the stack overflow is fixed by PR 14133. The quadratic time is left.
+- **Seems fixed by chance:** 61. The error is gone from the nightly runs since 2026-12-24.
+- **Reported by someone else:**
+  - 64: issue 14421, open
+  - 67, case 2: issue 14404, open. Case 1 isn't reported.
+- **Already reported:** 53, as Zig issue 37018 on Codeberg, by us
+- **Filed:** the bytebox draft, as bytebox issue 92, open
+- **Can't tell without a run:** 27, 60, 63
+- **Probably not a bug:** 15
+- **Not filed, gaps not checked again:** 65. Its list of related issues is updated.
+
+**Not drafted (nightly runs up to 2026-12-25):**
+
+- The two 32-bit `zig-cross-compile` jobs still fail to compile (`u64` used as `usize`). PR 14096 fixes those lines.
+- Since the run of 2026-12-22 the arm job also fails the interpreter shim's import check, on `__aeabi_unwind_cpp_pr0`. The x86 job fails the same check on `__udivdi3` (seen 2026-12-25).
+- `DerivedCodecRepeatedNominals.roc` still panicked at `speed` on 2026-12-21. The Windows job passes since 2026-12-22. The Linux and macOS jobs haven't reached it since.
+
+**Status 2026-12-21.** Upstream `main` at `61b6369956`. The code was read and issues and PRs were searched. For 20, 23, 24, 25, 49, 50 and 58 the logs of upstream's Nightly Gate of 2026-12-20 (run 50668546404, `01b14128e8`) were read. Nothing was run, except draft 26's script.
 
 - **Still applies:**
   - 02, 12, 26, 41, 44, 46, 48, 52, 55, 59: also on our arm32 branch
@@ -27,7 +60,7 @@ Drafts of issues for roc-lang/roc, one per problem found during the arm32 work.
 - **Can't tell without a run:** 27, 60
 - **Probably not a bug:** 15
 
-**Not drafted yet (seen in the same nightly run):** the two 32-bit `zig-cross-compile` jobs fail to compile (`u64` used as `usize`), and `DerivedCodecRepeatedNominals.roc` panics at `speed` ("checked record cursor was missing sealed field label", the test for issue 11563). No issue was found for either.
+**Not drafted then (seen in the same nightly run):** the two 32-bit `zig-cross-compile` jobs fail to compile (`u64` used as `usize`), and `DerivedCodecRepeatedNominals.roc` panics at `speed` ("checked record cursor was missing sealed field label", the test for issue 11563). No issue was found for either.
 
 **Checked before that:** 2026-11-01, against upstream `main` at `f7bef6b38f`. Every draft's code was read there and upstream's issues and PRs were searched (updated since 2026-10-15). Nothing was run, and the CI drafts (20, 23, 24, 25, 27) were not rechecked against CI runs. Results:
 
@@ -56,6 +89,8 @@ The 2026-10-20 check read every draft's code too, plus upstream's Nightly Gate r
 
 ## Preferred filing order (kept for reference)
 
+Written in October 2026. 03, 20, 23, 24 and 25 are fixed or gone since, and their drafts are deleted. See the status list at the top.
+
 Proven bugs with a test come first, then bugs that only matter on 32-bit, then CI problems. Each line says why it sits where it does. The fork PR is the fix, tested on InvisOn/roc, which can be offered with the issue.
 
 1. **26**, stale line-number exclusions. 10 of the 11 entries exempt nothing anymore, and a script in the draft proves it (rechecked 2026-10-24). Fix: fork PR #5.
@@ -74,18 +109,20 @@ Don't file these yet:
 
 Before filing any of them, follow "Before filing" in the draft itself and check it on current `main`.
 
+The table below covers drafts 01 to 40 and was last checked on 2026-11-01. "Our reference" is an older arm32 branch, not PR 14096. For the current state, and for drafts 41 and up, see the status list at the top.
+
 | File | Why it matters to our arm32 work | Reported? | Still an issue? (2026-10-20, upstream `main` `5fc587cf51`, code reading; rechecked 2026-11-01 at `f7bef6b38f`, line numbers updated) | Already upstream? (all issues and PRs searched 2026-10-20; again 2026-11-01) | Fixed on our reference? (`e44053abb1`) |
 |---|---|---|---|---|---|
 | `02-snapshot-tool-errors-as-not-implemented.md` | While arm32 code generation was unfinished, real arm32 compile errors were recorded as "not implemented" instead of failing. Our reference fixes it. | no | yes: `src/snapshot_tool/main.zig:3978`, `else \|_\|` still sets `supported = false` | none. 12199 (our 09) is a different snapshot-tool bug | yes, `d910f7aa39`: `processDevObjectSnapshot` already skips unsupported targets before compiling, so any compile error left is real; it now logs the error and fails the snapshot instead of recording `NOT_IMPLEMENTED` |
-| `03-icache-not-flushed-before-jit.md` | Needed for arm32. Without the flush, newly written code doesn't run reliably on 32-bit ARM. Our reference adds it. | no | yes: `ExecutableMemory.zig:404-408` calls `mprotect`, no flush | none for `ExecutableMemory`. 11193 and 11452 (merged) gave only the machine-code shim its flush | yes, `49bf1449b9`: the shim's flush moved from `src/machine_code_shim/instruction_cache.zig` to `src/backend/dev/instruction_cache.zig` so both share it, and `protectExecutable` calls it before `mprotect` (`ExecutableMemory.zig:409`), which flushes with the `cacheflush` syscall on 32-bit ARM; every error set listing `ExecutableMemory`'s errors gains `FlushInstructionCacheFailed` |
+| `03-icache-not-flushed-before-jit.md` (removed) | Needed for arm32. Without the flush, newly written code doesn't run reliably on 32-bit ARM. Our reference adds it. | no | yes: `ExecutableMemory.zig:404-408` calls `mprotect`, no flush | none for `ExecutableMemory`. 11193 and 11452 (merged) gave only the machine-code shim its flush | yes, `49bf1449b9`: the shim's flush moved from `src/machine_code_shim/instruction_cache.zig` to `src/backend/dev/instruction_cache.zig` so both share it, and `protectExecutable` calls it before `mprotect` (`ExecutableMemory.zig:409`), which flushes with the `cacheflush` syscall on 32-bit ARM; every error set listing `ExecutableMemory`'s errors gains `FlushInstructionCacheFailed` |
 | `07-32-bit-host-readiness.md` | A 64-bit machine compiling for arm32 is exactly where the two word sizes differ. Our reference fixes these places. | no | yes: `LirCodeGen.zig:8410, 8423, 14298, 14305, 14639, 14792` (and the other `builtins.erased_callable` uses near them); `eval/mod.zig:18`; `compile_time_host.zig:39` stamp (could be added) | none. 9436 (closed) was the same habit in the LIR interpreter | yes: `f4af9e372d` uses the target's `word_size` for the Debug string alignment check, the erased-call descriptor array and the drop-pointer offset; `d69fb5eb7f` derives erased-callable payload offsets from the builtins structs scaled by the target word (`erased_layout`), with a compile-time check that every field is pointer-sized; `1344ce3159` makes `backendAvailable(.wasm)` false on 32-bit hosts |
 | `12-abs64-relocation-sized-by-host.md` | Matters only for a compiler running on arm32. Our reference doesn't change it. | no | yes: `Relocation.zig:253-264` branches on `@sizeOf(usize)` | none | no (`Relocation.zig:403-404`); matters to us only for a compiler running on arm32 |
 | `15-u64-discriminant-load.md` | None in particular. Noticed while reading the backend. | no | probably not: the 8-byte load happens only for a `U64` target, and upstream always reads discriminants into `U32` locals; the refcount helper masks | none | no (`LirCodeGen.zig:13898`); unconfirmed |
 | `16-glibc-stub-ret-for-other-arches.md` | `arm32linux` uses the glibc stub, and `ret` is not a 32-bit ARM instruction. Our reference gives arm its own stub. | no | yes: `glibc_stub.zig:24, 93, 100` write `ret` for `.aarch64_be, .arm, .wasm32, .other` | PR 12513 fixed `.arm`; closed unmerged 2026-10-25, its author plans to include it in their next PR | yes, `4010c2a45e`: `.arm` gets its own stub body, `mov r0, #0` / `bx lr` (`glibc_stub.zig:24, 103`); `.aarch64_be, .wasm32, .other` still write `ret` |
-| `20-llvm-range-iteration-abort.md` | It failed a job in our CI. arm32 doesn't use the LLVM backend, so it's unrelated to our code. | no | **probably fixed**: upstream's Nightly Gate 2026-10-19, `eval-llvm (macos-15)`: 17 failures, all `LlvmBackendUnavailable` (wide UTF decoding, a Fluxsort case), none of the range cases. Not rerun on the Pi 5 | none | not ours (upstream CI) |
-| `23-full-ci-linux-jobs-killed.md` | The arm32 eval steps come after the job that gets killed, so they never run on GitHub. We run them in a separate, smaller job. | no | yes, on upstream's own Nightly Gate (fails every night 2026-10-16..19; 2026-10-19 `zig-cross-compile (arm-linux-musleabihf)` exit 143, runner shutdown); visible to upstream, low value to file | none filed; upstream's own Nightly Gate shows it every night | not ours (upstream CI) |
-| `24-releasefast-test-failures.md` | They failed our CI. We had to trace them to upstream before we could trust our own results. | no | **probably fixed**; not rerun | none | not ours (upstream tests) |
-| `25-macos-15-intel-glue-failures.md` | It fails in our CI. Unrelated to our code. | no | unknown: `zig-tests (macos-15-intel)` was cancelled after 6 h on 2026-10-19; the `LlvmBackendUnavailable` part now shows in `eval-llvm (macos-15)` | none | not ours (upstream CI) |
+| `20-llvm-range-iteration-abort.md` (removed) | It failed a job in our CI. arm32 doesn't use the LLVM backend, so it's unrelated to our code. | no | **probably fixed**: upstream's Nightly Gate 2026-10-19, `eval-llvm (macos-15)`: 17 failures, all `LlvmBackendUnavailable` (wide UTF decoding, a Fluxsort case), none of the range cases. Not rerun on the Pi 5 | none | not ours (upstream CI) |
+| `23-full-ci-linux-jobs-killed.md` (removed) | The arm32 eval steps come after the job that gets killed, so they never run on GitHub. We run them in a separate, smaller job. | no | yes, on upstream's own Nightly Gate (fails every night 2026-10-16..19; 2026-10-19 `zig-cross-compile (arm-linux-musleabihf)` exit 143, runner shutdown); visible to upstream, low value to file | none filed; upstream's own Nightly Gate shows it every night | not ours (upstream CI) |
+| `24-releasefast-test-failures.md` (removed) | They failed our CI. We had to trace them to upstream before we could trust our own results. | no | **probably fixed**; not rerun | none | not ours (upstream tests) |
+| `25-macos-15-intel-glue-failures.md` (removed) | It fails in our CI. Unrelated to our code. | no | unknown: `zig-tests (macos-15-intel)` was cancelled after 6 h on 2026-10-19; the `LlvmBackendUnavailable` part now shows in `eval-llvm (macos-15)` | none | not ours (upstream CI) |
 | `26-stale-line-number-exclusions.md` | Our changes move lines in the checked files, so the skipped lines land on the wrong code and the check passes or fails for the wrong reason. | no | yes, rechecked 2026-10-24 on `b9ec1d6645`: 10 of 11 entries excuse nothing (script in the draft) | none (searched 2026-10-24) | fix in fork PR #5 (open): the check fails on unused entries, and the ten stale ones are removed |
 | `27-minici-artifact-download.md` | It sometimes fails our PR's CI run before any test runs. A rerun passes. | no | yes (2026-10-02); minor | none | not ours (upstream CI) |
 | 39: The LLVM backend crashes building wasm32v1 code that passes a vector (removed) | None directly. Found testing fold step 5 with `--include-llvm`. | yes, by someone else: 12635 (closed, no longer reproduces) | — | — | — |

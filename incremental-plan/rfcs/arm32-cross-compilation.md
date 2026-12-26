@@ -1,32 +1,35 @@
 # Cross-compile to and from 32-bit Arm at every optimization level
 
 - **Status:** Accepted, in progress. Split: F1, F4 and the arm32 register
-  count are in the arm32 PR. LLVM builds for arm32 are on a follow-up
-  branch.
+  count are in upstream PR 14096, which is open for review. LLVM builds for
+  arm32 are not in it.
 - **Scope:** Branch
 - **Plan row:** none; follow-up to the arm32 PR
-- **Branch:** `arm32-llvm-follow-up`, tip `ff7a8b9f81`. Local only. Not
-  built or tested yet. Its base is an arm32 PR commit dropped since; it
-  has not been moved onto the rebased PR.
-- **Fork PR:** not yet. Draft description: `pr-llvm-arm32-body.md`.
+- **Branch:** `arm32-llvm-follow-up`, tip `ff7a8b9f81`. Local only, so its
+  commits below can't be looked up on the fork. Not built or tested as of
+  2026-12-22. Its base is an arm32 PR commit dropped since; it has not been
+  moved onto the rebased PR.
+- **Fork PR:** not yet.
 - **Parent:** none
 - **Base:** `d1a3d3376b`
 - **Head:** `3d15f7daf5`. Every `path:line` below is at this commit.
 
-## Update, 2026-12-22
+## Update, 2026-12-22, facts checked again on 2026-12-26
 
 The text below is the RFC as proposed. What was decided and done since:
 
-- **The split.** The arm32 PR is dev backend only: rebased tip
-  `831cf1bfae`, 150 commits on upstream `c77e6c6827` (fork branch
-  `arm32-ARMv7-A`, fork PR #79, upstream draft PR 14096). LLVM builds for
+- **The split.** The arm32 PR is dev backend only: upstream PR 14096, fork
+  branch `arm32-ARMv7-A` (fork PR #79). At its head `7b22a23dff` it is 159
+  commits on upstream `db3240967f`. LLVM builds for
   arm32 moved to the follow-up branch `arm32-llvm-follow-up`. This
   reverses the 2026-12-21 choice to put F2 in the arm32 PR (D9).
-- **Hashes:** arm32 PR hashes below are the rebased ones.
-- **F1, the faulty `memset`:** in the arm32 PR, `4dc985e010`. Its test
+- **Hashes:** arm32 PR hashes below are the ones in that PR.
+- **F1, the faulty `memset`:** in the arm32 PR, `a47bdbbab0`. Its test
   runs under qemu in ReleaseFast (`zig build run-test-arm32-unit`).
+  - An arm32 `roc` with the fix built 15 test programs for `x64musl` at
+    `speed`, byte-identical to an x86_64 `roc`'s (the PR's description).
 - **F2, in the arm32 PR:**
-  - `e854a51dac` Pass arm32 procedure arguments by the AAPCS32 rules.
+  - `8804c40857` Pass arm32 procedure arguments by the AAPCS32 rules.
     `markRegisterOverflow` has its arm32 arm, sharing the rules with the
     dev backend (`Arm32ArgumentRegisters`).
   - `compilesProceduresFor` still says no for arm32, so LLVM compiles no
@@ -59,22 +62,24 @@ The text below is the RFC as proposed. What was decided and done since:
     (`levelInProcess`). `roc build` and
     `roc run` use LLVM.
   - `roc install` builds a glue spec with the dev backend on an arm32
-    machine (`d8643d61b4`, in the arm32 PR).
+    machine (`b642aef0c2`, in the arm32 PR).
 - **Unwinder names (D5, alternative 1):** on the follow-up branch.
 - **F5, constants (D8, alternative 1):** the design.md sentence is on the
   follow-up branch only, not in the arm32 PR.
+  - The PR fixes a related difference: a 32-bit host named some constants'
+    symbols differently (`c9ec330cf9`).
 - **F4, the headerless interpreter build:** fixed in the arm32 PR,
-  `4fdb0c9e3e`, neither D7 alternative. The interpreter shim uses no
+  `65628dee48`, neither D7 alternative. The interpreter shim uses no
   thread-local storage and panics through the host. The build checks
   the archive for thread-local sections.
-- **F3:** the arm32 part is fixed in the arm32 PR (`0e3974109e`). The
+- **F3:** the arm32 part is fixed in the arm32 PR (`49c9451a61`). The
   glibc advice now names `x64musl`, `arm64musl` or `arm32musl`
-  (`src/cli/targets_validator.zig:419-426` at `831cf1bfae`). It lists
+  (`src/cli/targets_validator.zig:416-423` at `7b22a23dff`). It lists
   all three, not the musl target of the same architecture. The refusal
   itself stays.
 - **A check for building on arm32 (Recommendation item 2):** only the
-  `memset` unit test under qemu. No check builds other targets with an
-  arm32 `roc`.
+  `memset` unit test under qemu. No CI check builds other targets with an
+  arm32 `roc`; it was done by hand (F1 above).
 - **Open: stack probes.** LLVM has no stack probes for 32-bit Arm Linux.
   - A stack overflow on a thread other than the main one can overwrite
     memory below the thread's guard, when a frame is larger than the
@@ -90,7 +95,7 @@ The text below is the RFC as proposed. What was decided and done since:
   default. The commit that made them `dev` was dropped from the arm32 PR.
 - **Fixed: the reason given for no arm32 procedures.** The
   `compilesProceduresFor` doc comment
-  (`src/backend/llvm/MonoLlvmCodeGen.zig:15456-15462` at `831cf1bfae`)
+  (`src/backend/llvm/MonoLlvmCodeGen.zig:15510-15516` at `7b22a23dff`)
   and design.md "arm32 Default Backend" now say LLVM's procedure code does
   not support arm32 and arm32 has no LLVM private runtime. They no longer
   cite a missing register budget.
@@ -502,7 +507,7 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D1. Fix `memset` in the arm32 `roc`?
 
-- **Status:** Alternative 1, done in the arm32 PR (`4dc985e010`)
+- **Status:** Alternative 1, done in the arm32 PR (`a47bdbbab0`)
 - **Context:** F1. LLVM is one user. The linker and any other C code inside
   `roc` use the same `memset`.
 - **Alternatives:**
@@ -524,13 +529,14 @@ Built on x86_64 and run under qemu as a Cortex-A9:
   - Checked with a small program that runs LLVM on 32-bit Arm. With
     today's `memset` it gives F1's wrong numbers. With the fix, its object
     is byte for byte the one x86_64 makes.
-  - Not run: an arm32 `roc` built with the fix. That needs a full build,
-    then F1 and the 56 comparisons again.
+  - Not run then: an arm32 `roc` built with the fix. That needs a full build,
+    then F1 and the 56 comparisons again. Since then: see "F1" in the update
+    at the top.
 
 ### D2. Teach LLVM's lowering the arm32 convention?
 
 - **Status:** Alternative 1. The register count is in the arm32 PR
-  (`e854a51dac`); the rest is on `arm32-llvm-follow-up`
+  (`8804c40857`); the rest is on `arm32-llvm-follow-up`
 - **Context:** F2. The missing part is the register count and the small
   gaps around it. The prototype shows there is no large hidden piece.
 - **Alternatives:**
@@ -624,7 +630,7 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 ### D6. Allow glibc targets from macOS and Windows?
 
 - **Status:** Alternative 1 in part: the advice now names `arm32musl`
-  too (`0e3974109e`, in the arm32 PR). It lists all three musl targets,
+  too (`49c9451a61`, in the arm32 PR). It lists all three musl targets,
   not the one of the same architecture
 - **Context:** F3. It affects all glibc targets.
 - **Alternatives:**
@@ -642,7 +648,7 @@ Built on x86_64 and run under qemu as a Cortex-A9:
 
 ### D7. Fix the headerless interpreter build on arm32 (F4)?
 
-- **Status:** Done another way, in the arm32 PR (`4fdb0c9e3e`): the
+- **Status:** Done another way, in the arm32 PR (`65628dee48`): the
   interpreter shim no longer uses thread-local storage
 - **Context:**
   - The interpreter's object uses thread-local variables. On arm32 each
@@ -802,7 +808,7 @@ zig build run-test-cli -- --suite platforms --filter test/fx/ --cross-target=arm
   An arm32 `roc` is slow to build, so it is not for every pull request.
 
 CI in the arm32 PR passes `--opt=dev` in the arm32 lane
-(`ci_cross_compile.yml:80`, `:93`, `:100` at `831cf1bfae`). It gains a
+(`ci_cross_compile.yml:80`, `:93`, `:100` at `7b22a23dff`). It gains a
 `speed` run on the follow-up branch (`9734eb7281`).
 
 ## Recommendation
@@ -822,14 +828,14 @@ What to do, in order:
 
 Items 2 to 6 are follow-ups (D9).
 
-Where they stand at `831cf1bfae` (the arm32 PR) and `ff7a8b9f81` (the
+Where they stand at `7b22a23dff` (the arm32 PR) and `ff7a8b9f81` (the
 follow-up branch):
 
 1. Done, in the arm32 PR.
-2. Not done. Only the `memset` unit test runs under qemu.
+2. Not done in CI. Only the `memset` unit test runs under qemu.
 3. Register count in the arm32 PR. The rest on `arm32-llvm-follow-up`,
    not yet built or tested.
-4. In part: the advice names `arm32musl` (`0e3974109e`).
+4. In part: the advice names `arm32musl` (`49c9451a61`).
 5. Done another way, in the arm32 PR.
 6. On `arm32-llvm-follow-up`.
 

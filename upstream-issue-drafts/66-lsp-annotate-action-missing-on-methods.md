@@ -1,6 +1,6 @@
 # LSP: "Annotate with its inferred type" isn't offered on a type's methods
 
-> **Status 2026-12-22:** seen on x86_64 Linux with release 0.1.0 and with a Debug compiler built from `main` `7b23e01d28` plus local changes. Those don't touch the language server's code, only one of its test files. Not filed. No existing issue or PR found.
+> **Status 2026-12-26:** seen on x86_64 Linux with release 0.1.0 and with a Debug compiler built from `main` `7b23e01d28` plus local changes. Those don't touch the language server's code, only one of its test files. Still applies (upstream `main` `8cff64c759`, from reading): `src/lsp/cir_queries.zig` is unchanged. Not filed. No existing issue or PR found (searched again 2026-12-26).
 
 > **Upstream or ours:** Upstream. It happens with the 0.1.0 release.
 

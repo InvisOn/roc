@@ -2,39 +2,38 @@
 
 Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 
-> **▶ Now: round 6, in progress, 2026-12-21.** Nothing of it is pushed. It
-> is on `arm32-ARMv7-A-rebased6` (worktree `.workspaces/r6`), based on
-> upstream `d1a3d3376b`. Full state: [STATE.md](STATE.md).
-> - **Pushed now (round 5):** `arm32-ARMv7-A`, `26360ec0d7`, 127 signed
->   commits on upstream `0c8e11c85d`. It is fork PR #79 and the upstream
->   draft PR 14096.
-> - **Done in round 6:**
->   - the rebase, tested at `552b472acc` on the desktop, a Pi 3 and a Pi 5
->   - arm32 defaults to the dev backend when `--opt` is left out
->   - the Zig glue refuses functions whose struct arguments Zig misplaces
->   - a program over the 32 MiB code limit gets one correct error
-> - **▶ Being made, not combined yet:** arm32 checks on every pull request
->   (MiniCI shards), and branch islands that lift the 32 MiB limit.
-> - **Then:** one full test round on both machines and both Pis, the push,
->   and new descriptions for both PRs.
-> - **Waiting on the owner:** sending
->   [the message to Richard](message-to-richard.md). Its numbers are to be
->   updated after the push.
-> - **PR text:** [pr-79-body.md](pr-79-body.md) is in both PRs now.
->   [pr-79-body-r6.md](pr-79-body-r6.md) is the draft for round 6.
-> - **Kept for later:** `arm32-r5-native-glibc` (`507db9852a`): arm32 picks glibc on a glibc host. Reverted by the owner; the PR's open question on musl or glibc asks Richard.
-> - `STATE.md`, the PR texts, the message and `reviews/` are local files, not
->   pushed to the fork.
+> **▶ Now (2026-12-26): the arm32 work is upstream PR 14096, open and ready
+> for review.** Nobody has reviewed it yet.
+> - **Branch:** `arm32-ARMv7-A` on the fork, at `7b22a23dff`: 159 signed
+>   commits on upstream `db3240967f`, about 33,090 lines added and 4,070
+>   removed. Fork PR #79 is the same branch.
+> - **What it does, what doesn't work and how it was tested:** the PR's
+>   description. The limits are also in [limitations.md](limitations.md).
+> - **Newest change:** the rebase onto `db3240967f`, and a fix for
+>   `Dec.abs_diff`, which returned a negative number on arm32 when the
+>   difference doesn't fit in a `Dec`. It crashes now, as on other targets.
+> - **Tests at `7b22a23dff`:** the arm32 eval and unit tests pass under
+>   qemu, and all of upstream's CI passes on Linux, macOS and Windows, with
+>   its five arm32 jobs.
+> - **▶ Running:** a test round at `7b22a23dff` on a Raspberry Pi 3 and a
+>   Raspberry Pi 5. The last finished one is `6871a5fd30`, all passing:
+>   [reviews/r12-final/](reviews/r12-final/).
+> - **Next:** update the PR description (base, commit count, test results),
+>   then answer the review.
+> - **Watch:** upstream PR 15011, by someone else, adds microcontroller
+>   targets (32-bit Arm and RISC-V). It conflicts with ours in 17 files, 11
+>   of them snapshots. Whichever merges second needs a rebase.
+> - **Follow-up work, after the PR:** [follow-ups.md](follow-ups.md).
+> - **Rebasing:** only when a reviewer asks, when the PR conflicts, or when
+>   it is about to merge.
 > - **Parked:** building every commit once (owner, 2026-12-20).
-> - **Older stacks, superseded by PR #79, still open:** stack 78
->   (`arm32-v3/*`, PRs #58-#77), stack 57 (`arm32-v2/*`, PRs #37-#56) and
->   stack 32 (`arm32/*`, PRs #13-#36).
-> - **Optional:** the section 4 ultrareviews; the owner starts those.
-> - **After the current work:** the online docs and announcement post on
->   not supporting ARMv6 Linux boards (`after-current-work-armv6-docs.md`).
-> - **Limitations:** what arm32 can't do yet, in [limitations.md](limitations.md).
-> - **CI:** GitHub can't run the fork's CI (the account's billing lock).
->   Upstream's CI passed on the draft PR at `26360ec0d7`.
+> - **Optional:** the section 4 ultrareviews of
+>   [review-plan.md](review-plan.md); the owner starts those.
+> - **Older stacks, superseded and closed:** stack 78 (`arm32-v3/*`, PRs
+>   #58-#77), stack 57 (`arm32-v2/*`, PRs #37-#56) and stack 32 (`arm32/*`,
+>   PRs #13-#36).
+> - **CI:** the fork's own GitHub CI doesn't run. Upstream's CI tests every
+>   push to the PR.
 
 **Changed 2026-11-22:** parts 1 to 3 go upstream on their own (upstream PR
 12983). Parts 4 to 20 do not go upstream one by one. Each is a branch with
@@ -47,15 +46,15 @@ one upstream PR for the arm32 backend (about 15,000 lines). See "How each
 PR is made". The sections below still describe the parts; where they say
 a part is its own upstream PR, read "its own fork PR".
 **Note 2026-12-21:** this is done. PR 12983 is merged, and the collapsed
-branch is `arm32-ARMv7-A` (fork PR #79, upstream draft PR 14096), about
-28,700 lines added and 3,000 removed.
+branch is `arm32-ARMv7-A` (fork PR #79, upstream PR 14096). It was opened
+upstream as a draft on 2026-12-21 and marked ready for review on 2026-12-23.
 
 Stepwise Rebuild (`stepwise-rebuild/`) stays as it is. It is how I learn
 the backend by building it. This plan is how the work lands upstream. The
 two fit together: a Stepwise Rebuild step can be the work behind one of
 these pull requests.
 
-Where things stand and what to do next: `STATE.md`. How to set up another
+Where things stand and what to do next: the box at the top. How to set up another
 machine, and the open reminders: `HANDOFF.md`. The tools it uses are in `tools/`. Each branch and step gets
 a planning doc made from `templates/rfc.md`. Everything for one branch is
 in its own directory, `rfcs/part-<NN>-<branch>/`: the branch doc
@@ -138,6 +137,8 @@ stay out of upstream. They will change as upstream moves.
 
 **Note 2026-12-21:** the fork PRs in the table are the first stack. Fork
 PR #79 supersedes them and carries every part's commits, plus later fixes.
+All of them are closed. What was measured per part here is the first
+stack's; the whole branch is upstream PR 14096.
 
 The parts have been renumbered several times. **Since 2026-11-30, every PR
 from part 4 on is its own part, with a plain number, in the order of the
@@ -292,9 +293,8 @@ A message to the maintainers (their usual channel, Claude drafts it):
 Nothing else starts until they answer. If they want a different order or
 size, this plan changes to match.
 
-**Note 2026-12-21:** overtaken. Parts 1 to 3 merged upstream without it.
-[message-to-richard.md](message-to-richard.md) now proposes the rest as one
-PR.
+**Note 2026-12-26:** overtaken. Parts 1 to 3 merged upstream without it. The
+rest is one PR, upstream PR 14096.
 
 ### Folded drafts
 
@@ -574,6 +574,10 @@ and test its own code for storing vector results on arm32 (N-126, see
 
 ### 20. Docs and the required lane
 
+(Done differently: arm32 is documented in upstream's `design.md`, not in
+files of its own, and the arm32 CI jobs run on every pull request as five
+MiniCI shards.)
+
 `src/backend/dev/arm32/DESIGN.md`, `GUIDE.md`, `TOOLS.md`, trimmed to what
 upstream wants to keep, and the CI lane made required.
 
@@ -600,7 +604,8 @@ Not planned; noted so they are not lost.
   - Cost: a new image-format variant, arm32 patch-site kinds, and the
     fast dev link for ELF32.
 - **`--opt=speed` for arm32** (noted 2026-12-06): the LLVM backend
-  refuses 32-bit targets today. Part 16's D8 gives the LLVM run shim
+  compiles no Roc code for arm32, so `--opt=size` and `--opt=speed` are
+  refused there. Part 16's D8 gives the LLVM run shim
   arm32's data layout and C ABI, which this would reuse. Start with a
   spike that lifts the refusal and sees what breaks.
 
@@ -613,8 +618,8 @@ Nothing runs on that hardware without the owner's explicit OK.
 
 Started 2026-12-08: [`testing-plan.md`](testing-plan.md), with the items
 queued during the parts and 16 community packages to test on both Pis.
-The repo's suites have since run on both Pis; the plan's status lines say
-what is left.
+The repo's suites have since run on both Pis in every test round; the
+plan's status lines say what is left.
 
 ### After testing: a short guide
 
@@ -653,10 +658,10 @@ For each of parts 4 to 18 (decided 2026-11-22):
 
 When every part's fork PR passes its tests and review:
 
-(Note 2026-12-21: step 7 is done, as `arm32-ARMv7-A`. The upstream PR of
-step 8 is open as a draft, 14096. The owner parked the per-commit builds on
+(Note 2026-12-26: step 7 is done, as `arm32-ARMv7-A`. The upstream PR of
+step 8 is open and ready for review, 14096. The owner parked the per-commit builds on
 2026-12-20. The branch is no longer rebased daily: it is rebased only when a
-reviewer asks or it is about to merge.)
+reviewer asks, it conflicts, or it is about to merge.)
 
 7. Collapse them into one branch from upstream `main` (after PR 12983
    merges), keeping every part's commits in order. The per-commit oracle
@@ -727,8 +732,8 @@ to part 6 (arm32 code generator) instead.
 **Changed 2026-11-22:** upstream reviews two PRs: 12983, then the one
 arm32 backend PR. The time goes into our own fork PRs first, then into one
 large upstream review. Nothing from parts 4 to 20 is upstream until all of
-them are done. (12983 merged on 2026-12-04. The arm32 PR is an upstream
-draft, 14096, since 2026-12-21.)
+them are done. (12983 merged on 2026-12-04. The arm32 PR is upstream
+PR 14096, opened 2026-12-21.)
 
 The earlier estimate, for one upstream PR per part: if the maintainers
 review one PR a week, the 13 items take about 4 months. Two a week, about
@@ -1404,4 +1409,18 @@ review one PR a week, the 13 items take about 4 months. Two a week, about
     onto upstream `444f83c5ba` (stack 78)
   - that was collapsed into `arm32-ARMv7-A`, fork PR 79
   - the arm32 suites passed on a Pi 3 and a Pi 5
-  - rounds 5 and 6 and the current state are in `STATE.md`
+- 2026-12-21: opened upstream as draft PR 14096. The three fork stacks were
+  closed.
+- 2026-12-21 to 2026-12-23: more rounds on the same branch, each rebased,
+  tested and pushed. They added:
+  - unwind tables for C++ and Rust exceptions (`.ARM.exidx`)
+  - headerless apps, and `arm32linux` for `test/fx` and `test/fx-open`
+  - dev as arm32's default, with `--opt=size` and `--opt=speed` refused
+  - branch islands, so a whole program can be any size
+  - a Zig glue error for arguments that Zig passes wrongly
+  - five arm32 CI jobs on every pull request
+- 2026-12-23: PR 14096 marked ready for review. Every suite passed on a Raspberry Pi 3 and a Raspberry Pi 5 at
+  `6871a5fd30` (`reviews/r12-final/`).
+- 2026-12-26: rebased onto upstream `db3240967f`, 159 commits, pushed as
+  `7b22a23dff`. The rebase showed that arm32 missed upstream's new overflow
+  check in `Dec.abs_diff`; fixed in the last commit.

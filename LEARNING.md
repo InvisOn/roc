@@ -1,8 +1,8 @@
 # Rebuilding the arm32 dev backend by hand
 
-> **Outdated as a whole (2026-12-21); candidate for removal.** Its handoff is of 2026-10-01, when nothing of the rebuild existed.
-> - What goes upstream now is `arm32-ARMv7-A` (upstream draft PR 14096); see
->   `incremental-plan/README.md`.
+> **Outdated as a whole (2026-12-26); candidate for removal.** Its handoff is of 2026-10-01, when nothing of the rebuild existed.
+> - The arm32 backend is upstream PR 14096, open for review, from the fork
+>   branch `arm32-ARMv7-A`. See `incremental-plan/README.md`.
 > - The `projects/big/arm32-dev-backend-*.md` files are only on the fork branch
 >   `claude/arm32-dev-backend-reference`.
 > - Of `.git/verify-tools/`, only `git-hooks` is on this PC.

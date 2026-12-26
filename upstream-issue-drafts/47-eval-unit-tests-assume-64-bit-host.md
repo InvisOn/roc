@@ -1,19 +1,19 @@
 # Draft: Twenty eval unit tests and 17 wasm backend unit tests assume a 64-bit host
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): the tests have no host gate, and `src/eval/mod.zig:18` still says wasm is available everywhere. Our arm32 branch gates wasm and skips tests on 32-bit hosts. No issue found.
+> **Status 2026-12-26:** still applies (upstream `main` `8cff64c759`, from reading): the tests have no host gate, and `src/eval/mod.zig:18` still says wasm is available everywhere. Upstream PR 14096 makes wasm unavailable on 32-bit hosts and skips the 17 wasm backend tests there. It doesn't change the 20 eval tests: its arm32 CI leaves the whole eval unit test suite out (`src/build/arm32_unit.zig`). No issue found.
 
 > **Upstream or ours:** Upstream. The tests are upstream code.
 
-> **Relevance to our arm32 work:** None directly. The tests fail only when the eval unit tests are built to run on a 32-bit host, which nothing does today, CI included. The arm32 dev backend is not involved: the failures are in each test's wasm step or in its hard-coded 64-bit layouts. Found while classifying the arm32 eval unit test failures (2026-12-12); the owner chose to note these rather than change upstream's tests in our stack. The 17 wasm backend tests in section 3 were found on 2026-12-15, once the backend unit tests ran on arm32. Our stack skips them on 32-bit hosts.
+> **Relevance to our arm32 work:** None directly. The tests fail only when the eval unit tests are built to run on a 32-bit host, which nothing does today, CI included (upstream PR 14096's arm32 CI leaves this suite out). The arm32 dev backend is not involved: the failures are in each test's wasm step or in its hard-coded 64-bit layouts. Found while classifying the arm32 eval unit test failures (2026-12-12); the owner chose to note these rather than change upstream's tests in our stack. The 17 wasm backend tests in section 3 were found on 2026-12-15, once the backend unit tests ran on arm32. Our stack skips them on 32-bit hosts.
 
 Not filed. For roc-lang/roc.
 
 | | |
 |---|---|
 | Still an issue? | Yes (2026-12-12, upstream `main` at `c26ff895f6`, by reading the code: every test named below exists there unchanged in substance). Seen failing on our stack's tip under `qemu-arm-static -cpu cortex-a9`; not run on upstream. |
-| Already upstream? | Not searched yet. |
+| Already upstream? | No issue or PR found (searched 2026-12-26). |
 | Fixed on our stack? | No, on purpose. The section 3 tests are skipped on 32-bit hosts, not fixed. `WasmCodeGen.zig` and the table encoder are unchanged from upstream `444f83c5ba`. |
-| Before filing | Search issues and PRs; reproduce on upstream with the eval module's unit tests built for a 32-bit target. |
+| Before filing | Reproduce on upstream with the eval module's unit tests built for a 32-bit target. |
 
 ---
 

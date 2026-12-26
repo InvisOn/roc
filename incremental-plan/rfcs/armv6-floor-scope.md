@@ -4,23 +4,27 @@
 >
 > **Decision (2026-12-13):** the owner decided not to support ARMv6. arm32 stays ARMv7-A + VFPv3-D32 + NEON. Kept for reference.
 >
-> **Re-estimate (2026-12-22):** section 9 re-estimates two shapes, ARMv6 *in addition to* ARMv7 (A) and ARMv6 *instead of* ARMv7 (B), at the arm32 PR tip `d42e0d80ea`. It is a re-estimate, not a change of decision. ARMv6-M (Cortex-M0) stays out of scope.
+> **Re-estimate (2026-12-22):** section 9 re-estimates two shapes, ARMv6 *in addition to* ARMv7 (A) and ARMv6 *instead of* ARMv7 (B), at `d42e0d80ea`, an earlier commit of the arm32 PR. It is a re-estimate, not a change of decision. ARMv6-M (Cortex-M0) stays out of scope.
 
 - **Status:** Scoping only. No code changed.
 - **Code checked at:** first `arm32/glue`, commit `96bb33f183`, on
-  2026-12-09. Re-checked on 2026-12-22 at the arm32 PR tip `d42e0d80ea`
-  (branch `arm32-r8-rebase`, 150 commits on upstream `7b23e01d28`).
-  - A `path:line` marked **(tip)** is at `d42e0d80ea`.
+  2026-12-09. Re-checked on 2026-12-22 at `d42e0d80ea`, an earlier commit of
+  the arm32 PR, and on 2026-12-26 at the PR's head `7b22a23dff`.
+  - The arm32 PR is upstream PR 14096, open for review: 159 commits on
+    upstream `db3240967f`.
+  - A `path:line` marked **(tip)** is at `7b22a23dff`.
+  - The estimates of section 9 are from 2026-12-22 and weren't redone. The
+    code they count has barely changed since.
   - Every other `path:line` is still at `96bb33f183`. Section 3.12 lists
     what moved or changed.
 - **Toolchain checked:** Zig 0.17.1 (its LLVM), GCC 13
   (`arm-linux-gnueabihf-gcc`), qemu-arm 8.2.2, rustup's target list.
-- **Date:** 2026-12-09; re-checked 2026-12-22.
+- **Date:** 2026-12-09; re-checked 2026-12-22 and 2026-12-26.
 - The floor is unchanged at the tip: `.v7a, .vfp3, .neon`
   (`src/target/mod.zig:886` (tip)).
 - The arm32 PR is dev backend only: on arm32, `roc build` uses `dev` by
-  default and refuses `--opt=size` and `--opt=speed`. LLVM for arm32 is
-  the follow-up branch `arm32-llvm-follow-up`, not built or tested yet.
+  default and refuses `--opt=size` and `--opt=speed`. LLVM compiles no Roc
+  code for arm32.
 
 ## 1. The floor that is actually needed
 
@@ -107,9 +111,8 @@ ARMv7-A can't do that: those boards are ARMv6.
   (tip); the function is at `:659`).
 - `llvmPrivateRuntimeTarget` returns null for arm32
   (`src/target/mod.zig:745` (tip)). Unchanged by this work: 32-bit targets have
-  no LLVM build. Still so in the arm32 PR (`831cf1bfae`,
-  `src/target/mod.zig:706-745`). The follow-up branch
-  `arm32-llvm-follow-up` gives arm32 one.
+  no LLVM build. Still so in the arm32 PR (`src/target/mod.zig:706-745`
+  (tip)).
 - `cpuContract`:
   - The arm32 arm uses `std.Target.arm.cpu.generic` with an empty
     baseline (`src/target/mod.zig:854` (tip)).
@@ -117,7 +120,7 @@ ARMv7-A can't do that: those boards are ARMv6.
     (`src/target/mod.zig:886` (tip)).
   - Nothing is added above the baseline (`src/target/mod.zig:925`), so
     `requiredRuntimeCpuFeatures` is empty.
-- The twin rule test (`src/target/mod.zig:1236` (tip)) needs a twin only
+- The twin rule test (`src/target/mod.zig:1239` (tip)) needs a twin only
   where Roc's contract goes above Zig's own choice.
   - Zig's arm baseline is `baseline` = `v7a`
     (`lib/std/Target/arm.zig:1947-1953`). `v7a` pulls in `neon`
@@ -128,20 +131,20 @@ ARMv7-A can't do that: those boards are ARMv6.
     for which Roc raises the architecture floor has a `v1` twin") have
     to say why arm32 has one anyway.
 - The test "v1 targets ask LLVM for the architecture baseline"
-  (`src/target/mod.zig:1273` (tip)) requires an empty
+  (`src/target/mod.zig:1276` (tip)) requires an empty
   `cpu_features_add` for every `v1` target.
   - With model `generic` (no features, `lib/std/Target/arm.zig:2569-2573`) and baseline
     `{v6kz, vfp2}`, `applyToQuery` would add the missing baseline
     features (`src/target/mod.zig:324-339` (tip)), and that test would fail.
   - With model `arm1176jzf_s`, the baseline is the model's own set, so
     the add set should be empty. Not verified: it needs a build.
-- The arm32 contract test (`src/target/mod.zig:1378` (tip)) checks
+- The arm32 contract test (`src/target/mod.zig:1381` (tip)) checks
   `v7a, vfp3, d32, neon` and no twin. It splits into one test per level.
 - `CpuLevel.v1`'s doc says "the oldest revision of the architecture"
   (`src/target/mod.zig:268-269` (tip)). ARMv6 isn't arm's oldest revision
   (ARMv4T and ARMv5 exist). The wording has to become "the oldest
   revision Roc supports" for arm32.
-- The help text lists the arm32 names (`src/target/mod.zig:1343-1344` (tip)).
+- The help text lists the arm32 names (`src/target/mod.zig:1346-1347` (tip)).
 - Host CPU detection (`src/target/host_cpu.zig`):
   - The compile-time check skips `.arm` (`:110` (tip)).
   - `detect` returns `.v1` for `.arm` (`:187` (tip)).
@@ -159,15 +162,15 @@ ARMv7-A can't do that: those boards are ARMv6.
   - HWCAP has no ARMv6-or-ARMv7 bit. `AT_PLATFORM` (`"v6l"`, `"v7l"`)
     names the architecture; NEON implies ARMv7.
 - The tests run under qemu's `cortex-a9` (all (tip)):
-  - `design.md:33621-33626` ("arm32 Testing");
-  - `build.zig:1011`, `:1017`, `:3369`;
+  - `design.md:35116-35121` ("arm32 Testing");
+  - `build.zig:1022`, `:1028`, `:3420`;
   - `ci/arm32_linked_tests.zig:11`, `:836`, `:894-897`;
   - `ci/check_arm32_programs.sh:26`;
-  - `src/cli/test/parallel_cli_runner.zig:12574`, `:22304`;
-  - `.github/actions/minici-shard/action.yml:86`;
-  - `.github/workflows/ci_cross_compile.yml:129-146`.
+  - `src/cli/test/parallel_cli_runner.zig:12918`, `:22857`;
+  - `.github/actions/minici-shard/action.yml:87`;
+  - `.github/workflows/ci_cross_compile.yml:129-148`.
   - The unit and eval lanes also build with
-    `-Dcpu=generic+v7a+vfp3+neon` (`design.md:33650-33660` (tip)).
+    `-Dcpu=generic+v7a+vfp3+neon` (`design.md:35145-35155` (tip)).
 - **qemu model for ARMv6:** `qemu-arm-static -cpu arm1176` exists
   (qemu 8.2.2, `-cpu help`).
   - Checked: a static musl program built for `cortex_a9` with a vector
@@ -218,9 +221,9 @@ with "requires: armv6t2").**
      - `src/machine_code_shim/main.zig:274-275`, `:301-302`;
      - `ci/arm32_link_smoke.zig:8`, `:128`, `:153-154`.
 3. `rbit`: `Emit.rbitRegReg` (`Emit.zig:900` (tip)). Used by
-   `emitWordCtz` (`LirCodeGen.zig:11859-11868` (tip)) for
-   count-trailing-zeros, and by tests at `LirCodeGen.zig:32561`,
-   `:32563`, `:32589`, `:34310` (tip).
+   `emitWordCtz` (`LirCodeGen.zig:11869-11878` (tip)) for
+   count-trailing-zeros, and by tests at `LirCodeGen.zig:32705`,
+   `:32707`, `:32733`, `:34465` (tip).
 4. `mls`: `Emit.mlsRegRegRegReg` (`Emit.zig:843` (tip)). No callers
    outside the encoder and oracle (grep, 0 uses).
 5. `ubfx`: `Emit.ubfx` (`Emit.zig:963` (tip)). No callers (0 uses).
@@ -613,21 +616,21 @@ New ones needed:
 - **New at the tip, and an ARMv7-only assumption:** an extern stub in a
   branch island ends in `add pc, pc, r12`, and relies on that `add`
   switching to Thumb for a Thumb symbol (`arm32/CodeGen.zig:599-624`
-  (tip); `design.md:33729-33730` (tip)).
+  (tip); `design.md:35233-35234` (tip)).
   - An ALU write to PC interworks only from ARMv7. On ARMv6 it is a
     plain branch.
   - Checked: an `add pc, r12, #0` to a Thumb function returned 42 under
     `qemu-arm-static -cpu cortex-a9` and garbage (0) under `-cpu arm1176`.
   - So the ARMv6 extern stub needs `bx r12`, not `add pc` (see 3.12).
 
-### 3.12 What changed by the arm32 PR tip (`d42e0d80ea`)
+### 3.12 What changed by the arm32 PR tip (`7b22a23dff`)
 
-Checked 2026-12-22 through git objects only; nothing built.
+Checked 2026-12-22 and 2026-12-26 through git objects only; nothing built.
 
 **Branch islands and veneers (new ARMv7 users):**
 
 - Calls that don't reach go through veneers in branch islands
-  (`src/backend/dev/BranchIslands.zig`, `design.md:33701-33735` (tip)).
+  (`src/backend/dev/BranchIslands.zig`, `design.md:35205-35239` (tip)).
 - A veneer is `movw r12` / `movt r12` / `add pc, pc, r12`, 12 bytes
   (`emitVeneerPlaceholder`, `arm32/CodeGen.zig:599-604` (tip)).
   Patched by `patchVeneer` (`:613`).
@@ -661,7 +664,7 @@ Checked 2026-12-22 through git objects only; nothing built.
 
 - Allocatable core registers r0 to r10; r11 frame pointer; r12 scratch;
   LR holds out-of-range addresses and large constants
-  (`design.md:33552-33561` (tip)).
+  (`design.md:35008-35017` (tip)).
 - Float temporaries d0, d2, d4, d6, callee-saved d8 to d15: all exist on
   VFPv2-D16. Only the vector-only q8 to q15 need D32.
 - At ARMv6 the SIMD lowering has only r0 to r10 for lanes. The budget
@@ -673,7 +676,7 @@ Checked 2026-12-22 through git objects only; nothing built.
 - Still the only arm32 SIMD lowering. 18 NEON emitters, 98 call sites
   outside the encoder (was 119): the driver was tidied, not shrunk in
   scope.
-- `LirCodeGen.zig` has 239 `.arm32 =>` arms at the tip, NEON helpers at
+- `LirCodeGen.zig` has 240 `.arm32 =>` arms at the tip, NEON helpers at
   `:6413`, `:7662-7823` (tip). x86_64 `v1` checks `self.cpu_level == .v1`
   at 32 sites, so a run-time level in the generator has a precedent.
 
@@ -685,14 +688,14 @@ Checked 2026-12-22 through git objects only; nothing built.
 - Rust glue still refuses vectors on 32-bit Arm, now with a
   `compile_error!` (`src/glue/src/RustGlue.roc:1480-1490` (tip)).
 - The Rust glue runtime target is `armv7-unknown-linux-musleabihf`
-  (`build.zig:3791`, `src/cli/test/parallel_cli_runner.zig:9187`,
+  (`build.zig:3843`, `src/cli/test/parallel_cli_runner.zig:9451`,
   `.github/actions/setup-rust/action.yml:27` (all tip)).
 
 **The machine-code shim's `__aeabi_*` runtime:**
 
 - The shim has its own compiler-rt (`src/machine_code_shim/compiler_rt.zig`
   (tip)), and code run in the compiler's process uses the compiler's own
-  (`design.md:33579-33586` (tip)).
+  (`design.md:35035-35042` (tip)).
 - Both are built for the target's LLVM query. At ARMv6 they need the
   ARMv6 query; no source change expected.
 
@@ -708,11 +711,16 @@ Checked 2026-12-22 through git objects only; nothing built.
 - A second level doubles the qemu shards (five more), unless the second
   level runs nightly only.
 
-**The CPU-floor check (being added, not on the tip yet):**
+**The CPU-floor check (in the PR, `4a825c160d`):**
 
-- An entry function that reads `AT_HWCAP` and prints a message when the
-  CPU is below the floor. It must know the target's floor:
-  - today: `HWCAP_NEON` (12), `HWCAP_VFPv3` (13), `HWCAP_VFPD32` (19);
+- An entry function reads `AT_HWCAP`, prints a message when the CPU is
+  below the floor and exits with status 1
+  (`src/target/arm32_floor_check.zig` (tip)). `roc` and programs without a
+  platform header run it. A platform's own host has to check for itself.
+- Its message names the Pi 1, Zero and Zero W. It must know the target's
+  floor:
+  - today: `HWCAP_NEON` (12) and `HWCAP_VFPv3` (13). It leaves out
+    `HWCAP_VFPD32` (19), which a 64-bit kernel doesn't report;
   - at ARMv6: `HWCAP_VFP` (6) only, plus `AT_PLATFORM` if ARMv5 should be
     refused.
 - Under A it can also tell an ARMv6 user which target to use instead.
@@ -842,8 +850,8 @@ at the tip. Under B every one changes.
   every operation works at `v1`.
 - **Before or after the collapse.** The collapsed branch is already about
   24,000 lines (README "Ultrareviews", as of 2026-12-09).
-  - Since then: the main arm32 PR is upstream draft PR 14096 (fork PR
-    #79), dev backend only, without ARMv6. If ARMv6 is ever revisited,
+  - Since then: the main arm32 PR is upstream PR 14096 (fork PR #79),
+    open for review, dev backend only, without ARMv6. If ARMv6 is ever revisited,
     only "after" is left.
   - Before: one upstream PR covers all of arm32. It gets bigger, and the
     review plan (5 review PRs) has to grow.
@@ -888,7 +896,7 @@ are not supported.
 
 ## 9. Re-estimate: ARMv6 in addition to ARMv7 (A) or instead of it (B)
 
-- **Date:** 2026-12-22, at the arm32 PR tip `d42e0d80ea`.
+- **Date:** 2026-12-22, at `d42e0d80ea`, an earlier commit of the arm32 PR.
 - **This is a re-estimate, not a change of decision.** The owner's
   decision of 2026-12-13 ("no ARMv6") stands until the owner changes it.
 - ARMv6-M (Cortex-M0) is a separate goal and is out of scope here.
@@ -948,7 +956,7 @@ are not supported.
 
 **C. Still no ARMv6 (the decision of 2026-12-13).**
 
-- What: no code. Document the floor; the CPU-floor check being added
+- What: no code. The arm32 PR documents the floor, and its CPU-floor check
   names the Pi 1, Zero and Zero W in its message.
 - Cost: Pi 1, Zero and Zero W owners can't run Roc programs.
 - Benefit: no work, no review, no CI time; the main PR lands as is.
@@ -1111,8 +1119,8 @@ B only:
 
 ### 9.6 Recommendation
 
-- **For the main arm32 PR: still no ARMv6 (C).** The PR is frozen to
-  land; neither A nor B belongs in it.
+- **For the main arm32 PR: still no ARMv6 (C).** The PR is open for
+  review; neither A nor B belongs in it.
 - **If ARMv6 is wanted after it merges: A, not B.**
   - A leaves every ARMv7 program exactly as it is. B makes every 32-bit
     Pi 2 to 5 pay, in SIMD speed and code size, for the Pi 1 and Zero.
@@ -1121,9 +1129,10 @@ B only:
   - B saves about 6 to 9 days, mostly targets and CI, and has a sharper
     C ABI problem.
   - Ask upstream before writing code (risk 4).
-- **Cheap now, whatever is decided:** the CPU-floor check being added
-  can name the Pi 1, Zero and Zero W in its message, so an ARMv6 user
-  gets a clear reason instead of SIGILL. Under A it would later point
+- **Done, whatever is decided:** the CPU-floor check in the arm32 PR
+  names the Pi 1, Zero and Zero W in its message, so an ARMv6 user of
+  `roc` or of a program without a platform header gets a clear reason
+  instead of SIGILL. Under A it would later point
   them at `--target=arm32v1musl`.
 - Whether ARMv6 is worth 23 to 33 days at all depends on who it reaches:
   see [armv6-device-coverage.md](armv6-device-coverage.md).

@@ -2,6 +2,8 @@
 
 Written 2026-12-21. Every source below was read on 2026-12-21.
 ARMv6-M is Cortex-M0, M0+ and M1. It is not ARMv6 (Pi 1, Zero).
+The arm32 code generator that exists now emits A32 only (upstream PR 14096,
+open for review), so none of its code runs on ARMv6-M. There is no Thumb code.
 Nothing here was run: no emulator, no board. Claims about qemu, Renode and
 rp2040js come from reading their source. `[n]` is a source at the end.
 
@@ -231,8 +233,7 @@ boards. probe-rs supports all these chip families [28].
 - Tried with `llvm-mc` 22.1.8 on raw bytes: it rejects `CBZ`, `IT` and
   `UDIV` for `thumbv6m`, and accepts them for `thumbv7m`.
 - Constants inside code can look like bad instructions. Use the `$t` and
-  `$d` mapping symbols to skip them. The arm32 scan met the same problem
-  (see `STATE.md`, "Instruction scan").
+  `$d` mapping symbols to skip them. The arm32 scan met the same problem.
 - For the reach beyond Cortex-M, also flag `DMB`, `DSB`, `ISB`, `MRS`,
   `MSR` and `CPS` in Roc's own code. They belong in the platform.
 

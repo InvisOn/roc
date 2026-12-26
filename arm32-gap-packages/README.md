@@ -236,4 +236,5 @@ expected value needed a recheck.
   multiply; W16's division by 10^18 is a multiply-high.
 - Rerun 2026-12-17 at `fb7384cee9`: all 154 pass again, natively and under
   qemu, dev and interpreter.
-- Not yet run on the Pis (2026-12-21).
+- Not yet run on the Pis (2026-12-26), and not rerun at the head of the
+  arm32 PR, `7b22a23dff` (upstream PR 14096, open for review).

@@ -1,6 +1,6 @@
 # Draft: upstream `main` fails 4 of its own `run-test-cli` tests at `--opt=speed`/`size` with ARC invariant panics
 
-> **Status 2026-12-21:** the four panics are fixed by PR 14034 (merged 2026-12-19). In the Nightly Gate of 2026-12-20 (run 50668546404) the two padded nominal tests pass. The two dict capture tests still fail, on allocation counts: see draft 50.
+> **Status 2026-12-26:** the four panics are fixed by PR 14034 (merged 2026-12-19). In the Nightly Gate of 2026-12-20 (run 50668546404) the two padded nominal tests pass. The two dict capture tests still failed in the one of 2026-12-21, on allocation counts: see draft 50. Nothing is left here that draft 50 doesn't cover.
 
 > **Upstream or ours:** Upstream. Reproduces with upstream `main` `0107675934` alone (built on the desktop, Debug), with none of our commits.
 

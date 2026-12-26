@@ -1,13 +1,12 @@
 # Part 21: 16-aligned stack frames on 32-bit Arm
 
-- **Now (2026-12-22):**
-  - Implemented. It ships in the single arm32 PR: rebased tip
-    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
-    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
-  - The PR is 150 commits on upstream `c77e6c6827`.
+- **Now (2026-12-26):**
+  - Implemented. It is in upstream PR 14096, which is open for review.
+  - The PR's branch is `arm32-ARMv7-A`, the same as fork PR 79. At its
+    head `7b22a23dff` it is 159 commits on upstream `db3240967f`.
   - The PR is dev backend only. On arm32, `roc build` uses `dev` by
     default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
-    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
+    LLVM compiles no Roc code for arm32.
   - Fork PR 35 and its restacks 55 and 76 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
 - **Status:** Done (2026-12-09)

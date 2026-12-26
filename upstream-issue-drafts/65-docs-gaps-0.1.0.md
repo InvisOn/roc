@@ -1,6 +1,8 @@
 # Docs gaps in Roc 0.1.0: 104 missing, incomplete or wrong topics, with examples
 
-> **Status 2026-12-22:** checked against release 0.1.0 (`roc version`: `Roc compiler version 0.1.0`, x86_64 Linux), and reviewed a second time: every example was run again from this file, and every gap was compared with the live pages. Not filed. All open issues and PRs in `roc-lang/roc` were searched, and the closed ones updated since June 2026; also the open ones in `roc-lang/www.roc-lang.org` and `roc-lang/examples`. No issue covers a whole gap. Too long for one issue body (GitHub allows 65,536 characters): leave out these two notes, file the rest above the first "Details" heading as the issue body, and post each "Details: …" section as its own comment.
+> **Status 2026-12-22:** checked against release 0.1.0 (`roc version`: `Roc compiler version 0.1.0`, x86_64 Linux), and reviewed a second time: every example was run again from this file, and every gap was compared with the live pages. Not filed. All open issues and PRs in `roc-lang/roc` were searched, and the closed ones updated since June 2026; also the open ones in `roc-lang/www.roc-lang.org` and `roc-lang/examples`. No issue covers a whole gap. Too long for one issue body (GitHub allows 65,536 characters): leave out these notes, file the rest above the first "Details" heading as the issue body, and post each "Details: …" section as its own comment.
+
+> **Rechecked 2026-12-26:** still not filed, and 0.1.0 is still the newest release. The states of the issues and PRs listed under "Related issues and PRs" were updated. The gaps themselves weren't checked again. Two issues we filed since then overlap: 14948 (builtins with no docs, such as `Iter.custom` and `Json.parse`) with 73, 74 and 84, and 14947 (wrong texts in the docs of the builtins) with 81. PR 14899, merged 2026-12-25, documents the REPL on `main` (9).
 
 > **Upstream or ours:** Upstream. All docs and behaviour here are upstream's.
 
@@ -23,14 +25,17 @@ Related issues and PRs. None covers a whole gap:
   - Issue 10538 (supported systems and hardware requirements): 5 and 8.
   - Issue 12412 (document compile-time evaluation with partly known arguments): 44.
   - Issue 5096 (an example for every builtin function): 73 and 84.
+  - Issue 14948 (builtins with no docs): 73, 74 and 84.
+  - Issue 14947 (wrong texts in the docs of the builtins): 81.
+  - PR 14899 (REPL reference page, merged on `main` after 0.1.0): 9.
   - roc-lang/examples PR 333 (platform authoring example, open): 100.
   - roc-lang/examples PR 257 (update TryOperatorDesugaring, open): 88.
   - roc-lang/examples issue 240 (example that sorts strings): 71.
 - Would change the behaviour a gap describes:
-  - Issue 13892 (allow header-only keywords as names): 25.
+  - Issue 13892 (allow header-only keywords as names, closed; done on `main` after 0.1.0): 25.
   - Issue 12666 (implement `..[]`): 95.
   - Issue 13614 (`Dec.from_str` rejects hex): 81.
-  - Issue 12561 (add `Dec.times_try`) and issue 13843 (`Dec.negate` wraps around): 79.
+  - Issue 12561 (add `Dec.times_try`) and issue 13843 (`Dec.negate` wraps around, closed; changed on `main` after 0.1.0): 79.
   - Issue 13612 (two releases of one package): 98.
   - Issue 13666 (cache size limit) and issue 12105 (building offline): 17.
   - Issue 13932 (replace an installed app): 7.
@@ -38,7 +43,7 @@ Related issues and PRs. None covers a whole gap:
 - About the same error message or behaviour:
   - Issue 7667 (comparing two strings): 71.
   - Issue 11036 (effectful and pure callbacks): 42.
-  - Issue 13734 and its open PR 14128 (infinite type message): 99.
+  - Issue 13734 and its PR 14128 (infinite type message, merged on `main` after 0.1.0): 99.
   - Issue 13844 (NaN in `F64.max` and `F64.min`): 54.
 - About the docs in general: issue 11524 (put the mini-tutorial on the website).
 - Issue 14149 (docs for the new `expect` output) is about `main`, not 0.1.0, so it isn't repeated here.
@@ -1019,7 +1024,7 @@ $ echo $?
 - **Where readers look:** naming (https://www.roc-lang.org/docs/stable/langref/naming), records, and the tutorial.
 - The 0.1.0 keywords: `and`, `app`, `as`, `break`, `crash`, `dbg`, `else`, `expect`, `exposes`, `exposing`, `for`, `for!`, `generates`, `has`, `hosted`, `if`, `implements`, `import`, `imports`, `in`, `interface`, `match`, `module`, `or`, `package`, `packages`, `platform`, `provides`, `requires`, `return`, `targets`, `var`, `where`, `while`, `with`.
 - Some have no visible use in the language, such as `has` and `implements`.
-- Issue 13892 asks to allow the header words (`module`, `targets`, `app` and others) as names. That would shorten the list.
+- Issue 13892 asked to allow the header words (`module`, `targets`, `app` and others) as names. That is done on `main`, after 0.1.0, and shortens the list there.
 
 **main.roc**
 

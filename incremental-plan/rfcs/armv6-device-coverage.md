@@ -16,10 +16,10 @@
   Raspberry Pi? And is the Pi Zero a good cheap board to play with Roc
   on?
 - **First written:** 2026-12-13.
-- **Re-checked:** 2026-12-22 (13:15 NZDT), against the arm32 PR at
-  rebased tip `831cf1bfae` (fork PR #79, upstream draft PR 14096). The
-  floor is unchanged: ARMv7-A + VFPv3-D32 + NEON
-  (`src/target/mod.zig:886`).
+- **Re-checked:** 2026-12-22 (13:15 NZDT), and the code facts again on
+  2026-12-26, against the arm32 PR's head `7b22a23dff` (upstream PR 14096,
+  open for review; fork PR #79). The floor is unchanged: ARMv7-A +
+  VFPv3-D32 + NEON (`src/target/mod.zig:886`).
   - Web sources marked "read 2026-12-22" were re-read that day.
   - Sources still marked "read 2026-12-13" were not re-read.
 
@@ -601,10 +601,9 @@ In people (judgement, wide error):
 ## 11. Worth it?
 
 The effort for (a) is in
-[armv6-floor-scope.md](armv6-floor-scope.md), which another agent is
-updating. When last read (2026-12-22, 13:15 NZDT) it was about 3,000 to 4,500 lines in three parts after the
-main arm32 PR (this note earlier put it at 22 to 32 working days); use
-that file's current figure.
+[armv6-floor-scope.md](armv6-floor-scope.md), section 9: about 3,300 to
+4,900 lines and 23 to 33 working days, in three parts after the main arm32
+PR.
 
 **(a) ARMv6 support (the "twin" floor)**
 
@@ -626,6 +625,9 @@ that file's current figure.
   supported. Use a Zero 2 W ($15), a Pi 3 or later, or a Pi 2. On a
   Pi 3, Zero 2 W or later, a 64-bit OS lets you use the aarch64
   target." Plus a clear error if a user asks for an ARMv6 CPU.
+  - Part of it is in the arm32 PR: the platform docs name the floor, and
+    `roc` and programs without a platform header print an error that names
+    the Pi 1, Zero and Zero W.
 - Cost: under a day.
 - Benefit:
   - ARMv6 owners know where they stand instead of hitting "Illegal
@@ -639,6 +641,8 @@ that file's current figure.
 - Cost: none now.
 - Benefit: none. ARMv6 owners hit "Illegal instruction" or "Exec format
   error" with no explanation, and may report it as a Roc bug.
+  - Since the arm32 PR's CPU check, that is so only for programs whose
+    platform host doesn't check the CPU itself.
 
 ## Recommendation
 
@@ -660,8 +664,7 @@ that file's current figure.
   - users ask for Pi Zero or Pi 1 support in issues or chat;
   - upstream asks for it when reviewing arm32;
   - the Zero 2 W shortage lasts and people keep buying Zero Ws instead;
-  - a cheap path appears, for example LLVM building arm32 code
-    (`arm32-llvm-follow-up`, not built or tested yet). The arm32 PR is
+  - a cheap path appears, for example LLVM building arm32 code. The arm32 PR is
     dev backend only: on arm32, `roc build` uses `dev` by default and
     refuses `--opt=size` and `--opt=speed`.
 - Keep armv6-floor-scope.md and the RFC as the ready plan for that day;

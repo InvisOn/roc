@@ -1,10 +1,10 @@
 # Roc on 32-bit: upstream changes needed
 
-## Status 2026-12-21
+## Status 2026-12-26
 
-Upstream `main` at `61b6369956`, by reading. The tables below are the state of
-2026-10-26; their line numbers are old. Every row is done on our arm32 branch
-(upstream draft PR 14096), except the `abs64` one.
+Upstream `main` at `8cff64c759`, by reading. The tables below are the state of
+2026-10-26; their line numbers are old. Every row is done in upstream PR 14096
+(open, at `7b22a23dff`), except the `abs64` one.
 
 **Done upstream since:**
 
@@ -25,13 +25,22 @@ Upstream `main` at `61b6369956`, by reading. The tables below are the state of
 - `CallingConvention.zig` still asserts 8-byte addresses (685, 738, 742, 747).
 - `Relocation.zig:264` still uses the compiler machine's word for `abs64`.
 - `glibc_stub.zig` still writes `ret` for arm.
+- `LirCodeGen.zig:15217` still loads the compiler machine's frame marker.
+- `LirCodeGen.zig:8798` still sizes a loop's step slot by the compiler
+  machine's word.
 
 **Still open upstream, for running on a 32-bit computer:**
 
 - No arm version of setjmp/longjmp, the `HostSplice` stub or the shim's `HostArch`.
 - `host_lir_codegen_available` is false for arm.
 - `src/eval/mod.zig:18` still reports wasm as available everywhere.
-- The nightly 32-bit cross-compile jobs fail to compile again (2026-12-20,
+- `src/fast_mem.zig:25` still takes `memset`'s fill value as one byte. C
+  passes an `int`.
+- `src/check/const_store.zig:971` and `981` still hash lengths at the compiler
+  machine's word size, so some constants get other symbol names.
+- Nothing sets Zig's page size option, so `roc` aborts on a 32-bit Arm system
+  whose kernel has 16 KiB pages.
+- The nightly 32-bit cross-compile jobs still fail to compile (2026-12-25,
   `u64` used as `usize`, for example `object/macho.zig:504`).
 
 As of 2026-10-26, upstream `main` at `26436de489`.

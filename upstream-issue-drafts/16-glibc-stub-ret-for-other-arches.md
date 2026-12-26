@@ -1,10 +1,10 @@
 # Draft: The glibc stub writes `ret` for architectures that have no `ret` instruction
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `src/build/glibc_stub.zig:24`, `93` and `100`. Fixed for `.arm` on our arm32 branch. PR 12513 stayed closed, and no newer PR was found.
+> **Status 2026-12-26:** still applies (upstream `main` `8cff64c759`, from reading): `src/build/glibc_stub.zig:24`, `93` and `100`. Upstream PR 14096 fixes it for `.arm`; `.aarch64_be`, `.wasm32` and `.other` still write `ret` there. PR 12513 stayed closed. Upstream PR 15011 (microcontroller targets, open) adds `.thumb` and `.riscv32` to the group that writes `ret`. No issue found.
 
 > **Upstream or ours:** Upstream. Nothing upstream reaches it today, because the affected architectures don't use the stub. Our arm32 work would have reached it for `.arm`.
 
-> **Relevance to our arm32 work:** `arm32linux` uses the glibc stub, and `ret` is not a 32-bit ARM instruction. Our reference branch gives arm its own stub body.
+> **Relevance to our arm32 work:** `arm32linux` uses the glibc stub, and `ret` is not a 32-bit ARM instruction. Upstream PR 14096 gives arm its own stub body.
 
 Not filed. For roc-lang/roc.
 
@@ -12,7 +12,7 @@ Not filed. For roc-lang/roc.
 |---|---|
 | Still an issue? | Yes (2026-10-20, upstream `main` at `5fc587cf51`; the code is unchanged at `f7bef6b38f`, 2026-11-01). The test below fails. |
 | Already upstream? | PR 12513 fixed `.arm` only; closed unmerged 2026-10-25, its author plans to include it in their next PR (checked 2026-11-01). No issue. |
-| Fixed on our reference branch? | Yes, in `4010c2a45e`, for arm only (`mov r0, #0` / `bx lr`). |
+| Fixed on our reference branch? | Yes, in `4010c2a45e`, for arm only (`mov r0, #0` / `bx lr`). Also in upstream PR 14096. |
 | Before filing | Nothing. |
 
 ---

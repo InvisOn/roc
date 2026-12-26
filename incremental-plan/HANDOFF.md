@@ -1,7 +1,8 @@
 # Incremental Plan: handoff
 
-> **2026-12-21: for the current state and next steps, read
-> [STATE.md](STATE.md).** "Where things stand", "Next: part 19" and the
+> **2026-12-26: the arm32 work is upstream PR 14096, open and ready for
+> review. For the current state and next steps, read the box at the top of
+> [README.md](README.md).** "Where things stand", "Next: part 19" and the
 > October sections are records. Still in use here: the machine setup, the
 > relative oracle, the reminders under "Open decisions", and "Rules for the
 > PRs".
@@ -11,7 +12,7 @@ itself is in `README.md`. The review findings for each fork PR are in
 `pr-review.md`. This page says where things stand, what to do next, and how
 to set up and check the work.
 
-**Updated 2026-12-05:** "Where things stand" and "Next" are current.
+**Updated 2026-12-05:** "Where things stand" and "Next" were current then.
 The dated October sections and "Open decisions" are kept as a record of
 the part 1 fold; their PR numbers and steps are out of date.
 
@@ -112,7 +113,7 @@ Install the git hooks from `tools/git-hooks/` on `notes` (its README says
 how). They block upstream references, session trailers and unsigned
 commits before they reach GitHub.
 
-You need Zig 0.17.0, Python 3 and `gh`. Commits are signed with `-S`. Signing
+You need Zig 0.17.1, Python 3 and `gh`. Commits are signed with `-S`. Signing
 is set up per machine, so check `git config user.signingkey` and
 `gpg.format` first.
 
@@ -145,8 +146,8 @@ The other machines: the Pi 5 (`<user>@<aarch64-device>`, aarch64) and the Pi 3
 
 ## Where things stand (2026-12-08)
 
-(2026-12-21: a record. All parts are now one branch, `arm32-ARMv7-A`, fork
-PR #79 and upstream draft PR 14096. It supersedes stack 32.)
+(2026-12-26: a record. All parts are now one branch, `arm32-ARMv7-A`, fork
+PR #79 and upstream PR 14096. It supersedes stack 32, whose PRs are closed.)
 
 Parts 1 to 3 are upstream: PR 12740 (step 1) and PR 12983 (the rest,
 merged 2026-12-04 as `698526b43b`). Parts 4 to 20, and one fix PR between 19 and 20, are a stack of fork PRs,
@@ -179,8 +180,7 @@ integration branch `arm32-dev-backend`, cut from upstream `main` at
 | fix | [#33](https://github.com/InvisOn/roc/pull/33) | `lir/known-tag-jump-scratch` | `fbc4b44fde` |
 | 20 | [#34](https://github.com/InvisOn/roc/pull/34) | `arm32/docs` | `05951a6a30` |
 
-Fork PRs off the plan, still open (also on 2026-12-21): #10
-(`fix/runtime-page-size`; upstream has since made the same fix), #7
+Fork PRs off the plan, still open (also on 2026-12-26): #7
 (`fix/snapshot-dev-object-errors`), #5 (`fix/stale-check-exclusions`) and
 #2 (the reference, `claude/arm32-dev-backend-reference`).
 
@@ -221,6 +221,10 @@ per check run; check `df` before long runs and clear
 `.workspaces/arm32-targets/.zig-cache` when it gets large.
 
 ## Open decisions
+
+(2026-12-26: work for after the arm32 PR is listed in
+[follow-ups.md](follow-ups.md). The Cortex-M questions below are still the
+ones to answer.)
 
 - **2026-12-21, partly done:** the reminder below. rocboy, a Game Boy
   emulator in Roc, ran on both Pis with the arm32 backend

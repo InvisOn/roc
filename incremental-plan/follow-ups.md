@@ -41,6 +41,11 @@ gathered from the README, `HANDOFF.md`, the RFCs and the reviews.
      instructions run on nearly every 32-bit Arm chip.
    - Not decided: which comes first.
    - Each needs a planning doc, a freestanding target and a Thumb encoder.
+   - **Check first:** upstream PR 15011, opened 2026-12-26 by someone else. It
+     adds targets for ARMv6-M (Cortex-M0+), Cortex-M33 and a RISC-V chip.
+     They use LLVM only, at `--opt=size` and `--opt=speed`.
+   - What it leaves for us, if it merges: `dev` builds, and Cortex-M3, M4 and
+     M7.
    - Notes: "Open decisions" in [HANDOFF.md](HANDOFF.md),
      [cortex-m-testing-platforms.md](cortex-m-testing-platforms.md) and
      [thumb-plan-review.md](thumb-plan-review.md).
@@ -98,7 +103,8 @@ These are not arm32 work. The drafts are in
 draft yet:
 
 15. **Rounded vector shift on x86_64 and aarch64**
-    - Found by reading on 2026-12-07, no failing program yet.
+    - Found by reading on 2026-12-07, no failing program yet. The code is
+      the same on upstream `8cff64c759`.
     - `generateSimdRoundedShift` takes temporary registers after a branch. If
       all are in use, it saves a local on that path only, but records it as
       saved on every path.

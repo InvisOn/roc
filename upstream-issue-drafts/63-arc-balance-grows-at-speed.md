@@ -1,6 +1,6 @@
 # `roc build --opt=speed` stops with an ARC "ownership balance grows without bound" error on a valid program
 
-> **Status 2026-12-22:** seen with a Debug compiler on our branch at `d42e0d80ea`, on upstream `main` `7b23e01d28`. Not tried with a release compiler. Not filed. No existing issue or PR found.
+> **Status 2026-12-26:** seen with a Debug compiler on our branch at `d42e0d80ea`, on upstream `main` `7b23e01d28`. Not tried with a release compiler, or on newer `main`, where `src/lir` has changed. Not filed. No existing issue or PR found (searched again 2026-12-26).
 
 > **Upstream or ours:** Upstream. Our branch changes nothing in `src/lir` or `src/postcheck`, and it happens for `x64musl` too.
 

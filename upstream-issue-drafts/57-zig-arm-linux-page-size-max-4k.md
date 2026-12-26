@@ -1,19 +1,19 @@
 # Draft: Zig assumes 4 KiB pages for 32-bit Arm Linux, so AArch32 programs abort on 16 KiB-page arm64 kernels
 
-> **Status 2026-12-21:** still applies to Zig (from reading 0.17.1). Fixed for Roc on our arm32 branch, which sets `page_size_max` in every executable. Codeberg searched: no report found.
+> **Status 2026-12-26:** still applies to Zig: `master` has the same 4 KiB (from reading `lib/std/heap.zig`, 2026-12-26). Upstream PR 14096 avoids it for Roc: every executable and archive sets `page_size_max` to 64 KiB on 32-bit Arm Linux, so the page size comes from the kernel. Codeberg was searched on 2026-12-21: no report found.
 
-> **Upstream or ours:** Upstream Zig's standard library (`lib/std/heap.zig`), not Roc. Roc's own fix, overriding `std_options.page_size_max` for 32-bit Arm Linux, is being written in our stack; this draft is for Zig.
+> **Upstream or ours:** Upstream Zig's standard library (`lib/std/heap.zig`), not Roc. Roc's own fix, overriding `std_options.page_size_max` for 32-bit Arm Linux, is in upstream PR 14096; this draft is for Zig.
 
-> **Relevance to our arm32 work:** direct. Every arm32 `roc` command aborts on a Raspberry Pi 5 running the default 64-bit Raspberry Pi OS kernel (16 KiB pages). Found in testing-plan phase B, 2026-12-16.
+> **Relevance to our arm32 work:** direct. Without the fix, every arm32 `roc` command aborts on a Raspberry Pi 5 running the default 64-bit Raspberry Pi OS kernel (16 KiB pages). Found in testing-plan phase B, 2026-12-16.
 
 Not filed. For Zig (the project's tracker moved from GitHub to Codeberg; check where it takes issues now).
 
 | | |
 |---|---|
-| Still an issue? | Yes, in Zig 0.17.1 (`lib/std/heap.zig` lines 699 and 863). Not checked against Zig's newest `master`. |
-| Already upstream? | No match found on GitHub (`gh search issues --repo ziglang/zig` for "page_size_max", "page_size_max arm", "16K pages arm 32-bit munmap", "page size"; 2026-12-16). The closest, unrelated: 22975 (PageAllocator alignment when remapping), 7952 (cap allocator alignments to page size). Codeberg not searched. |
-| Fixed on our stack? | Being fixed for Roc's own binaries by overriding `std_options.page_size_max`; Zig's default stays wrong for everyone else. |
-| Before filing | Recheck on Zig `master`; search Codeberg. |
+| Still an issue? | Yes, in Zig 0.17.1 (`lib/std/heap.zig` lines 699 and 863). The same on Zig's `master` (2026-12-26). |
+| Already upstream? | No match found on GitHub (`gh search issues --repo ziglang/zig` for "page_size_max", "page_size_max arm", "16K pages arm 32-bit munmap", "page size"; 2026-12-16). The closest, unrelated: 22975 (PageAllocator alignment when remapping), 7952 (cap allocator alignments to page size). Codeberg: none found (2026-12-21). |
+| Fixed on our stack? | Yes, for Roc's own binaries, in upstream PR 14096, by overriding `std_options.page_size_max`; Zig's default stays wrong for everyone else. |
+| Before filing | Search Codeberg once more. |
 
 ---
 

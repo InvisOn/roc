@@ -1,30 +1,36 @@
 # Running wasm under bytebox on 32-bit hosts
 
-- **Status:** Made locally, not published (checked 2026-12-22 11:13 NZDT)
+- **Status:** Made locally, not published (checked 2026-12-26)
   - The owner chose to patch bytebox ("Bytebox: patch it").
   - bytebox: 5 commits, all tests run. The Roc commit is not compiled yet.
-  - Report: `../reviews/bytebox-32bit/report.md`.
+  - Not in upstream PR 14096, which lists the gap: on an arm32 `roc` the eval
+    tests don't run wasm.
+  - The `memory.init` crash is reported to `rdunnington/bytebox` as issue 92
+    (2026-12-22). The patch itself hasn't been offered.
 - **Scope:** Step
 - **Plan row:** follow-up to the arm32 PR (wasm on an arm32 host)
 - **Branch:**
-  - bytebox: `32-bit-hosts` at `cb01053937`, 5 commits on `a47174a91c`.
-    Local only, in worktree `bytebox-32bit`.
+  - bytebox: `32-bit-hosts`, 5 commits on `a47174a91c`. The hashes below are
+    from `cb01053937`. The newest version is `090dc3801f`, which changes the
+    first commit a little.
   - Roc: `arm32-bytebox-32-bit-hosts` at `35baa695af`, 1 commit on
-    `552b472acc`. Local only, in worktree `bytebox-r6`.
+    `552b472acc`.
+  - Both branches were deleted on 2026-12-22. The commits are kept in local
+    git bundles only.
 - **Fork PR:** not yet
 - **Parent:** the arm32 PR (fork PR #79)
 - **Base:** `d1a3d3376b`
 - **Head:** `552b472acc` (the Roc commit's parent)
-  - The arm32 PR has moved on: its rebased tip is `831cf1bfae`, 150
-    commits on upstream `c77e6c6827`.
-  - `src/eval/mod.zig` and `src/eval/wasm_runner.zig` are the same at
-    `552b472acc` and `831cf1bfae`.
+  - The arm32 PR has moved on: its head is `7b22a23dff`, 159 commits on
+    upstream `db3240967f`.
+  - `src/eval/wasm_runner.zig` is the same at `552b472acc` and `7b22a23dff`.
+    `src/eval/mod.zig` has one more line there.
 
-Roc paths below are at `552b472acc`. At `831cf1bfae` some line numbers
+Roc paths below are at `552b472acc`. At `7b22a23dff` some line numbers
 in other files have moved (for example the REPL's `toBackend` call is
-`src/cli/main.zig:20024`). bytebox paths are at the bytebox
-commit Roc pins, `a47174a91c` (`build.zig.zon:102-105`). Upstream
-`c77e6c6827` still pins the same commit.
+`src/cli/main.zig:20278`). bytebox paths are at the bytebox
+commit Roc pins, `a47174a91c` (`build.zig.zon:102-105`). The PR and upstream
+`8cff64c759` still pin the same commit.
 stable_array paths are at `62d68d6c5a` (bytebox's `build.zig.zon`).
 
 ## Abstract
@@ -119,9 +125,8 @@ Two breakages:
    - On a 32-bit host `maxInt(usize)` is 4 GiB minus 1, so this always fails.
    - Roc's eval modules declare no maximum: `memory_max_pages` starts
      as `null` (`src/backend/wasm/WasmModule.zig:591`).
-   - So bytebox fails before it reserves anything. The PR text
-     (`pr-79-body-r6.md`) now says this: bytebox refuses 4 GiB on a
-     32-bit host.
+   - So bytebox fails before it reserves anything. The PR's description
+     says this: bytebox refuses 4 GiB on a 32-bit host.
 2. **A load or store near 4 GiB overflows `usize`.**
    - The address is the stack value plus the instruction's offset,
      summed in `u64` (`src/stack_ops.zig:2974`, `3007`, `3040`).
@@ -252,7 +257,8 @@ Upstream bytebox (`rdunnington/bytebox`):
 ### D1. Where to fix it
 
 - **Status:** Accepted: the owner said "Bytebox: patch it". Made on a
-  local branch; not yet on any fork, not yet offered upstream.
+  local branch (deleted since, see "Branch" above); not on any fork, not
+  offered upstream.
 - **Context:**
   - bytebox refuses a 4 GiB maximum on 32-bit hosts, and its bounds
     check overflows there.
@@ -390,7 +396,7 @@ Roc:
 
 Not done yet: the Roc commit has only had `zig ast-check` and `zig fmt`.
 It needs a bytebox with `max_memory_bytes`; `zig build
---fork=<bytebox-32bit worktree>` gives it one without a hash bump.
+--fork=<a bytebox checkout with the patch>` gives it one without a hash bump.
 
 - Update the test at `src/eval/mod.zig:40-47` to expect wasm on every
   hosted build. (Done in `35baa695af`.)
@@ -439,13 +445,13 @@ Commits, as made (bytebox on `a47174a91c`, Roc on `552b472acc`):
   - Our own bytebox fork: What: push there and pin it. Cost: Roc would
     pin a second person's fork. Benefit: no wait.
   - Not decided.
-- **Which PR the Roc commit goes in.** The arm32 PR is frozen for
-  landing, so this is a follow-up. Its base is `552b472acc`; it needs
-  moving onto the rebased PR tip, `831cf1bfae`. The LLVM
+- **Which PR the Roc commit goes in.** The arm32 PR is open for review, so
+  this is a follow-up. Its base is `552b472acc`; it needs moving onto the
+  PR's head, `7b22a23dff`. The LLVM
   follow-up branch `arm32-llvm-follow-up` edits the next lines of
   `src/eval/mod.zig`, so the two may conflict.
 - **When to offer the patch upstream** on `rdunnington/bytebox` #56.
-  Not done.
+  Not done. Only the `memory.init` crash is reported there, as issue 92.
 - **Roc test round.** The arm32 eval runner's wasm column, the native
   wasm column and `minici` haven't run with the patch. Pi runs need the
   owner's OK.

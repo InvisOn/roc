@@ -1,7 +1,7 @@
 # Lift the arm32 32 MiB code limit
 
-- **Status:** Implemented in the arm32 PR (accepted 2026-12-21, with D4
-  changed: it goes into the arm32 PR)
+- **Status:** Implemented, in upstream PR 14096, which is open for review
+  (accepted 2026-12-21, with D4 changed: it goes into the arm32 PR)
 - **Scope:** Branch
 - **Plan row:** none; part of the arm32 PR
 - **Branch:** `arm32-ARMv7-A`
@@ -11,22 +11,24 @@
 - **Head:** `552b472acc`. Every `path:line` below is at this commit. The
   arm32 PR has moved on since: "Changes since then" lists what matters
   here.
-- **arm32 PR now:** rebased tip `831cf1bfae` (branch `arm32-r7-fix`, for
-  fork branch `arm32-ARMv7-A`), 150 commits on upstream `c77e6c6827`, the
-  fork's `main`. Hashes below are the rebased ones.
+- **arm32 PR now (2026-12-26):** head `7b22a23dff`, 159 commits on upstream
+  `db3240967f`. The commit hashes below are the ones in that PR.
 
 ## Abstract
 
-The arm32 dev backend refuses a program with more than 32 MiB - 4 bytes
-of code. This is a gap, not a design choice. A32 `b` and `bl` reach only
-32 MiB, and arm32 has no branch islands yet. aarch64 has them for its
-128 MiB `bl`. This RFC recommends the same shape for arm32: islands
+When this was written, the arm32 dev backend refused a program with more
+than 32 MiB - 4 bytes of code. That was a gap, not a design choice. A32 `b`
+and `bl` reach only 32 MiB, and arm32 had no branch islands. aarch64 has
+them for its 128 MiB `bl`. This RFC recommends the same shape for arm32: islands
 holding 12-byte position-independent veneers
 (`movw ip` / `movt ip` / `add pc, pc, ip`) for calls that do not reach.
 Code well under 32 MiB gets no veneers, so its bytes stay the same. The work
 is done, in the arm32 PR.
 
 ## Problem
+
+This section and "Background" describe the code at `552b472acc`. The limit is
+lifted now: see "Changes since then".
 
 - A user with a big program gets a hard stop on arm32 and nowhere else.
   x86_64 calls reach 2 GiB. aarch64 adds veneers.
@@ -39,18 +41,18 @@ is done, in the arm32 PR.
 
 - The limit is lifted in the arm32 PR. Calls that do not reach go
   through veneers in branch islands, as recommended here. The commits:
-  - `82dfeca86f` Share branch-site bookkeeping between instruction sets
-  - `60f9bbe2a0` Send far arm32 calls through veneers
-  - `3e909597a4` Build arm32 programs of any size
-  - `94e9f76023` Build and run a large arm32 program in the CLI tests
-  - `7dfa9324a0` Fix lint failures in the branch island and glue code
-  - `ef54f98a2d` Place branch islands in time for an excerpt's early calls
+  - `61bfe08541` Share branch-site bookkeeping between instruction sets
+  - `ecdfa81df8` Send far arm32 calls through veneers
+  - `513e7d4237` Build arm32 programs of any size
+  - `46be178584` Build and run a large arm32 program in the CLI tests
+  - `7bd3c41f23` Fix lint failures in the branch island and glue code
+  - `481494b4e7` Place branch islands in time for an excerpt's early calls
 - design.md "arm32 Limits" now describes the islands and veneers as
   built. It no longer calls the limit a gap.
 - `roc build` with no `--opt` picks the dev backend for arm32
   (`defaultBuildOpt`). So `--opt=dev` below is optional. An explicit
   `--opt=size` or `--opt=speed` is refused for arm32.
-- The wrong second report was fixed first (`3143869f73`). The program
+- The wrong second report was fixed first (`58bdf9dd44`). The program
   below now builds. The CLI test "roc build for arm32 builds a program
   with more code than a call reaches" builds it and runs it on an arm32
   host, or under `qemu-arm-static` where installed
@@ -59,6 +61,9 @@ is done, in the arm32 PR.
   32 MiB. Its messages say a function is too large and should be split.
 - `code_limit` and the whole-code checks in `NativeProcCompiler.run`,
   `ObjectFileCompiler` and `HostSplice.placeStubs` are gone.
+- `bde35fa01b` fixes a bug in unit images, on arm32 and aarch64: a call that
+  goes through a stub in an island wasn't recorded, so linking could drop or
+  move the stub.
 - A new developer-diagnostic variable, `ROC_ARM32_BRANCH_REACH_BYTES`,
   lowers the reach the island decisions assume, so small programs
   exercise islands. Release compilers don't read it.
@@ -239,8 +244,8 @@ program:
 
 ### D1. How does a far call reach its target?
 
-- **Status:** Accepted (2026-12-21); implemented in `60f9bbe2a0` and
-  `3e909597a4`
+- **Status:** Accepted (2026-12-21); implemented in `ecdfa81df8` and
+  `513e7d4237`
 - **Context:**
   - Calls between procedures are the only branches that bind.
   - aarch64 already solves this with branch islands, through hooks that
@@ -276,7 +281,7 @@ program:
 
 ### D2. What does a veneer look like?
 
-- **Status:** Accepted (2026-12-21); implemented in `60f9bbe2a0`
+- **Status:** Accepted (2026-12-21); implemented in `ecdfa81df8`
 - **Context:**
   - Excerpts are moved between programs, so a veneer must not hold an
     absolute address.
@@ -306,7 +311,7 @@ program:
 
 ### D3. Share the branch-site bookkeeping with aarch64?
 
-- **Status:** Accepted (2026-12-21); implemented in `82dfeca86f`
+- **Status:** Accepted (2026-12-21); implemented in `61bfe08541`
   (`src/backend/dev/BranchIslands.zig`)
 - **Context:**
   - aarch64's site list, open-site scan and "island needed" test are the
@@ -374,7 +379,7 @@ program:
 - **If it happens:** keep the `placeStubs` refusal until it is covered.
 - **Outcome:** in-process code calls the compiler through stubs that the
   bookkeeping keeps in reach. The `placeStubs` refusal is gone
-  (`60f9bbe2a0`).
+  (`ecdfa81df8`).
 
 ## Testing
 
@@ -402,10 +407,10 @@ zig build run-check-snapshots
   - As built: a CLI test builds a program of about 37 MB of code and
     runs it on an arm32 host, or under `qemu-arm-static` where
     installed. It checks how many of its functions ran, not a match
-    with `x64musl` (`94e9f76023`).
+    with `x64musl` (`46be178584`).
   - A second CLI test lowers the reach with
     `ROC_ARM32_BRANCH_REACH_BYTES` and checks an island comes in time
-    for a call at the start of a large function (`ef54f98a2d`).
+    for a call at the start of a large function (`481494b4e7`).
 - Full `zig build minici` before the PR.
 
 ## Recommendation
@@ -430,9 +435,9 @@ Commits:
 
 As built, in the arm32 PR:
 
-1. `82dfeca86f`
-2. and 3. `60f9bbe2a0`
-4. `3e909597a4`
-5. `94e9f76023`, as a CLI test rather than a cross-compile lane step.
-6. Follow-up fixes: `7dfa9324a0` (lints) and `ef54f98a2d` (an island
+1. `61bfe08541`
+2. and 3. `ecdfa81df8`
+4. `513e7d4237`
+5. `46be178584`, as a CLI test rather than a cross-compile lane step.
+6. Follow-up fixes: `7bd3c41f23` (lints) and `481494b4e7` (an island
    placed too late for an excerpt's early calls, on arm32 and aarch64).

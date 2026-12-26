@@ -1,6 +1,6 @@
 # Draft: Dev backend: is the padding after a tag union's discriminant always zero?
 
-> **Status 2026-12-21:** still probably not a bug (upstream `main` `61b6369956`, from reading): the lowering still reads discriminants into `U32` locals. No issue found.
+> **Status 2026-12-26:** still probably not a bug (upstream `main` `8cff64c759`, from reading): the lowering still reads discriminants into `U32` locals. The load is now at `LirCodeGen.zig:11893`. No issue found.
 
 > **Upstream or ours:** Upstream's code. Probably not a bug: see "What we found" below.
 

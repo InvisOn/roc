@@ -1,6 +1,6 @@
 # Draft: the LLVM backend segfaults when a string pattern capture outlives its heap source
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): nothing on `main` fixes it. Someone else's draft PR 14038 (open since 2026-12-19) fixes this kind of bug. Check this draft's program against it before filing.
+> **Status 2026-12-26:** still applies (upstream `main` `8cff64c759`, from reading): nothing on `main` fixes it. Someone else's PR 14038 fixes this kind of bug. It is open and no longer a draft. Check this draft's program against it before filing.
 
 > **Upstream or ours:** Upstream compiler bug, in the LLVM backend (`--opt=size` and `--opt=speed`). It reproduces on upstream `main` `b165e7051f` with the small program below, with no arm32 code involved.
 

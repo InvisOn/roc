@@ -1,19 +1,21 @@
 # Parts 11 and 12: 128-bit values, hashing, returns and entry points
 
-- **Now (2026-12-22):**
-  - Implemented. It ships in the single arm32 PR: rebased tip
-    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
-    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
-  - The PR is 150 commits on upstream `c77e6c6827`.
+- **Now (2026-12-26):**
+  - Implemented. It is in upstream PR 14096, which is open for review.
+  - The PR's branch is `arm32-ARMv7-A`, the same as fork PR 79. At its
+    head `7b22a23dff` it is 159 commits on upstream `db3240967f`.
   - The PR is dev backend only. On arm32, `roc build` uses `dev` by
     default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
-    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
+    LLVM compiles no Roc code for arm32.
   - Fork PRs 22 and 24, and their restacks 44, 45, 65 and 66, are superseded
     by PR 79. The branches, worktrees and hashes below are from the first
     stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
     and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
     (docs). Text dated 2026-12-06 or later uses today's numbers.
+- **Changed since (2026-12-26):** `Dec.abs_diff` crashes when the difference
+  doesn't fit in a `Dec`, as on the 64-bit targets. arm32's own code had
+  returned a negative number there.
 - **Status:** Accepted (2026-11-30, all decisions, with N-119 to N-133;
   N-134 to N-141 on 2026-12-01; N-142 and N-143 on 2026-12-02)
 - **Scope:** Step

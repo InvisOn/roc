@@ -1,6 +1,6 @@
 # Draft: a failed JSON primitive now skips the whole value to name its kind, so custom JSON parsers go quadratic and the interpreter overflows its stack
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): `src/build/roc/Builtin.roc:357-359` and `1163` are unchanged. 13918, the stack overflow half, is open, and upstream has a branch for it (`issue-13918/json-skip-stack`). No issue found for the quadratic time.
+> **Status 2026-12-26:** partly fixed (upstream `main` `8cff64c759`, from reading). The stack overflow (repro 2) is fixed by PR 14133, merged 2026-12-21, which closed 13918: `skip_json_value` is now a loop. The quadratic time (repro 1) still applies: `json_value_kind` (`src/build/roc/Builtin.roc:357-359`) still skips the whole value. Not run. No issue found for the quadratic time.
 
 > **Upstream or ours:** Upstream. Commit `7be76061a7` ("Report the expected and found kinds for JSON of the wrong shape", PR 13917, merged as `b165e7051f`). Shown with pure upstream compilers, none of our commits.
 
@@ -13,7 +13,7 @@ Not filed. For roc-lang/roc.
 | Still an issue? | Yes on `b165e7051f`, measured. Upstream `main` `24baf3ba40` (2026-12-16) has the same `wrong_kind`, `json_value_kind` and `skip_json_value` (checked by reading; its only JSON change since is whitespace trimming after an empty tag payload). |
 | Already upstream? | Related, not the same: open 13918, "`Json.parse` overflows the stack on deeply nested arrays in a skipped field" (`skip_json_array` recurses once per level). That needs a skipped field; since `7be76061a7` every failed primitive skips, so a depth-limited parser that never skips a field overflows too. No issue or PR for the slowdown. `gh issue list`/`gh pr list` for "wrong_kind", "skip_json_value", "json wrong shape slow", "Json parse quadratic", "json error path" (2026-12-17). |
 | Fixed on our stack? | No. Not our code. |
-| Before filing | Recheck on the newest `main`. Mention 13918 and consider whether one fix (an iterative skip plus a cheap kind check) closes both. |
+| Before filing | Rerun repro 1 on the newest `main`. Take the stack overflow out of the title and text: it is fixed. |
 
 ---
 

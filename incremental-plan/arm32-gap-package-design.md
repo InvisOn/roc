@@ -1,10 +1,11 @@
 # Design: a small Roc package for the arm32 coverage gap
 
-- **Now (2026-12-21):** written 2026-12-16, in `arm32-gap-packages/` at the
+- **Now (2026-12-26):** written 2026-12-16, in `arm32-gap-packages/` at the
   top of the notes branch. It has 154 expects, and all pass natively and
-  under qemu. No Pi run is recorded there yet.
+  under qemu. No Pi run is recorded there yet. The arm32 work they test is
+  upstream PR 14096, which is open for review.
 - **Status:** the design, 2026-12-15, from before the packages existed.
-- **Checked against:** the arm32 branch at `6a73bdaa72`. Every `path:line`
+- **Checked against:** the arm32 branch of that day, at `6a73bdaa72`. Every `path:line`
   below is at that commit. For `testing-plan.md`, go by section name.
 - **Sketch check:** every code sketch below was put in a throwaway package
   and run with that worktree's desktop `roc test` (x86_64, a Debug build,
@@ -858,7 +859,7 @@ qemu-arm-static -cpu cortex-a9 ./roc-arm32 test --no-cache --verbose arm32-gaps-
   - It is in upstream code: the same lines are at the base `444f83c5ba`
     (`Builtin.roc:25165`, `:25174`) and on `origin/main`.
   - Not an arm32 issue, so the package leaves it out. It fits an
-    upstream issue draft in `notes/upstream-issue-drafts/`.
+    upstream issue draft in `upstream-issue-drafts/`.
   - **Changed since (2026-12-21):** upstream fixed it (`e82aa4f366`), and
     the arm32 PR has the fix. Issue
     draft 54 is deleted.

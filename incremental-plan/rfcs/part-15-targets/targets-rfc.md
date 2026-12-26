@@ -1,18 +1,21 @@
 # Part 15: arm32 targets, platforms and CI
 
-- **Now (2026-12-22):**
-  - Implemented. It ships in the single arm32 PR: rebased tip
-    `831cf1bfae` (local branch `arm32-r7-fix`), for fork branch
-    `arm32-ARMv7-A`. That is fork PR 79 and upstream draft PR 14096.
-  - The PR is 150 commits on upstream `c77e6c6827`.
+- **Now (2026-12-26):**
+  - Implemented. It is in upstream PR 14096, which is open for review.
+  - The PR's branch is `arm32-ARMv7-A`, the same as fork PR 79. At its
+    head `7b22a23dff` it is 159 commits on upstream `db3240967f`.
   - The PR is dev backend only. On arm32, `roc build` uses `dev` by
     default, and `--opt=size`, `--opt=speed` and `--fuzz` are refused.
-    LLVM support for arm32 is the follow-up branch `arm32-llvm-follow-up`.
+    LLVM compiles no Roc code for arm32.
   - Fork PR 27 and its restacks 48 and 69 are superseded by PR 79. The
     branches, worktrees and hashes below are from the first stack.
   - Part numbers here are from before 2026-12-06. The old 16 is now 16, 17
     and 19 (arm32 as host), the old 17 is 18 (SIMD), and the old 18 is 20
     (docs). Text dated 2026-12-06 or later uses today's numbers.
+- **Changed since (2026-12-26):** `roc` and programs without a platform header
+  check the CPU at startup. Below the floor they print what is missing and
+  exit with status 1, instead of dying with SIGILL (design.md "arm32 CPU
+  Floor Check"). A platform's own host still has to check for itself.
 - **Status:** Done (2026-12-06; see "Outcome")
 - **Scope:** Branch
 - **Plan row:** 15 Targets, platforms and CI
@@ -332,8 +335,7 @@ commit shows each once it adds them.
     or `--opt=speed` is refused (`requireLlvmBuildTarget`), never turned
     into `dev`.
   - `roc build --fuzz` needs LLVM, so it is refused for arm32.
-  - So no arm32 build goes through LLVM in this PR. LLVM support for arm32
-    is the follow-up branch `arm32-llvm-follow-up`.
+  - So no arm32 build goes through LLVM in this PR.
 
 ### D7. The ABI shape tests and the Zig arm nested-struct bug
 

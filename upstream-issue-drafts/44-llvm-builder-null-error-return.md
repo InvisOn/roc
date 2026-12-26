@@ -1,6 +1,6 @@
 # Draft: The LLVM backend returns an error when its builder is missing, instead of asserting
 
-> **Status 2026-12-21:** still applies (upstream `main` `61b6369956`, from reading): now 119 `builder` lines, 114 `wip` lines and 102 calls to `builderAndWip` (line 14537). No issue or PR found.
+> **Status 2026-12-26:** still applies (upstream `main` `8cff64c759`, from reading): now 120 `builder` lines, 114 `wip` lines and 101 calls to `builderAndWip` (line 14601). Upstream PR 14096 has the same numbers. No issue or PR found.
 
 > **Upstream or ours:** Upstream. Found by the automated review of fork PR 23 (2026-12-02), which flagged one new copy of the pattern. PR 23 did not create the problem: it only swapped one copy for another.
 
@@ -11,9 +11,9 @@ Not filed. For roc-lang/roc.
 | | |
 |---|---|
 | Still an issue? | Yes, on upstream `main` at `5d70fbd339` (2026-12-02), by reading the code. Nothing was run. |
-| Already upstream? | Not searched yet. |
+| Already upstream? | No issue or PR found (searched 2026-12-26). |
 | Fixed on our reference branch? | No. |
-| Before filing | Search upstream's issues and PRs. Check that nothing outside code generation can reach these lines with no builder set, which would make it a user-facing failure rather than an invariant. Decide whether to file it at all or offer a fix, since a fix touches about 330 lines. |
+| Before filing | Check that nothing outside code generation can reach these lines with no builder set, which would make it a user-facing failure rather than an invariant. Decide whether to file it at all or offer a fix, since a fix touches about 330 lines. |
 
 ---
 

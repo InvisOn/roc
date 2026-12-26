@@ -1,7 +1,8 @@
 # Part 14 review: commit 1, "Refuse arm32 programs that use SIMD or outgrow its branches"
 
-- **Now (2026-12-22):** every recommended fix was taken (see the Outcome in
-  `part-14-turn-on-rfc.md`). The SIMD refusal it reviews was removed by part
+- **Now (2026-12-26):** every recommended fix was taken (see the Outcome in
+  `part-14-turn-on-rfc.md`). Part 14 is in upstream PR 14096, which is open
+  for review. The SIMD refusal it reviews was removed by part
   18. The whole-program size checks it reviews are gone too: far calls now
   go through veneers in branch islands (design.md "arm32 Limits").
 

@@ -1,10 +1,10 @@
 # Draft: The dev backend sizes target data with the compiler's own word size
 
-> **Status 2026-12-21:** mostly fixed (upstream `main` `61b6369956`, from reading): the string check, the erased-call array and the payload offsets are gone. Left: the zero-sized list limit (`LirCodeGen.zig:16243` and `16285`) and wasm availability (`src/eval/mod.zig:18`). Both are fixed on our arm32 branch. No issue found.
+> **Status 2026-12-26:** mostly fixed (upstream `main` `8cff64c759`, from reading): the string check, the erased-call array and the payload offsets are gone. Left in `src/backend/dev/LirCodeGen.zig`: the zero-sized list limit (lines 16260 and 16302), a loop step slot's size (line 8798, added 2026-12-10) and the Debug check of the hot-reload prefix (line 1347). Also left: wasm availability (`src/eval/mod.zig:18`). Upstream PR 14096 fixes all four. No issue found.
 
 > **Upstream or ours:** Upstream's code, but nothing goes wrong today. Upstream's dev backend only builds for 64-bit targets on 64-bit machines, where the two word sizes are the same.
 
-> **Relevance to our arm32 work:** A 64-bit machine compiling for arm32 is exactly the case where the two word sizes differ. Our reference branch fixes these places.
+> **Relevance to our arm32 work:** A 64-bit machine compiling for arm32 is exactly the case where the two word sizes differ. Upstream PR 14096 fixes the places that are left.
 
 Not filed. For roc-lang/roc.
 

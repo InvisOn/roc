@@ -1,19 +1,19 @@
 # Draft: A cached `roc run` host skips the missing hosted symbol check
 
-> **Status 2026-12-21:** still applies upstream (upstream `main` `61b6369956`, from reading): `shimHostExeCacheDigest` (`src/cli/main.zig:2500`) has no hosted-call input. Fixed on our arm32 branch: the called functions are in the cache key. No issue or PR found.
+> **Status 2026-12-26:** filed by us on 2026-12-24 as issue 14695, open. The related part below is issue 15004, also ours and open. Both still apply (upstream `main` `8cff64c759`, from reading): `shimHostExeCacheDigest` (`src/cli/main.zig:2501`) has no hosted-call input, and the `roc run` link (line 2764) names no hosted symbols. Upstream PR 14096 fixes both, from reading: the called functions are in the cache key, and the link asks for them by name.
 
 > **Upstream or ours:** Upstream. The check and the cache are upstream code.
 
-> **Relevance to our arm32 work:** None directly: every test host we use defines every hosted function its platform declares. Found while fixing C48-1 (our #48 made the `roc run` link root the hosted functions the app calls); the owner chose to fix only our part and note this one (2026-12-12).
+> **Relevance to our arm32 work:** None directly: every test host we use defines every hosted function its platform declares. Found while fixing C48-1 (our #48 made the `roc run` link root the hosted functions the app calls); the owner chose to fix only our part and note this one (2026-12-12). Putting the called functions in the cache key fixed this one too.
 
-Not filed. For roc-lang/roc.
+Filed: issue 14695, and issue 15004 for the related part.
 
 | | |
 |---|---|
 | Still an issue? | Yes (2026-12-12, upstream `main` at `c26ff895f6`, by reading the code; nothing was run). |
-| Already upstream? | Not searched yet. |
-| Fixed on our stack? | No, on purpose. |
-| Before filing | Search issues and PRs; write a reproduction (a platform whose host leaves out one declared hosted function). |
+| Already upstream? | Yes: issues 14695 and 15004. |
+| Fixed on our stack? | Yes, in upstream PR 14096. |
+| Before filing | Nothing: filed. Issue 14695 has a reproduction. |
 
 ---
 
