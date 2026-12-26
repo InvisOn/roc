@@ -2,7 +2,7 @@
 
 - **Status, 2026-12-26:** the arm32 work is upstream PR 14096, at
   `7b22a23dff`.
-  - **Last finished round:** `6871a5fd30` (2026-12-23). Every suite it ran
+  - **Round before this one:** `6871a5fd30` (2026-12-23). Every suite it ran
     passes under qemu and on both Pis.
     - The Pis did not run the linked and SIMD tests in it. They last ran
       those at `ace0761456`, an earlier commit, and passed.
@@ -12,7 +12,9 @@
     - Eval: 2,821 pass, 0 fail, 113 skipped.
     - Unit tests: 8,573 pass, 44 skipped. The lsp (54), lsp-integration (175)
       and glue (16) suites pass.
-  - **Round at `7b22a23dff`, both Pis: not finished.** No results yet.
+  - **Round at `7b22a23dff`, both Pis:** done, all pass. Eval and unit test
+    counts are the same as under qemu. The linked and SIMD tests were not
+    run in it.
   - **Upstream CI at `7b22a23dff`:** all jobs pass on Linux, macOS and
     Windows, with the five arm32 shards.
   - Still to do: see "Definition of done".
@@ -501,7 +503,6 @@ Still open on 2026-12-26:
 - the community packages on both Pis
 - roc-platform-template-zig and basic-cli on both Pis
 - F32 denormals in the SIMD corpus (the linked tests cover scalar ones)
-- the round at `7b22a23dff`, the PR's head, on both Pis: not finished
 
 The testing is done when all of these hold:
 

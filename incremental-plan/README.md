@@ -15,10 +15,10 @@ Written 2026-10-22. This is how the arm32 work goes to roc-lang/roc.
 > - **Tests at `7b22a23dff`:** the arm32 eval and unit tests pass under
 >   qemu, and all of upstream's CI passes on Linux, macOS and Windows, with
 >   its five arm32 jobs.
-> - **▶ Running:** a test round at `7b22a23dff` on a Raspberry Pi 3 and a
->   Raspberry Pi 5. The last finished one is `6871a5fd30`, all passing:
->   [reviews/r12-final/](reviews/r12-final/).
-> - **Next:** update the PR description (base, commit count, test results),
+> - **On a Raspberry Pi 3 and a Raspberry Pi 5, at `7b22a23dff`:** every
+>   suite run passes, with the same counts as under qemu. The linked and
+>   SIMD tests last ran there at `ace0761456`.
+> - **▶ Next:** update the PR description (base, commit count, test results),
 >   then answer the review.
 > - **Watch:** upstream PR 15011, by someone else, adds microcontroller
 >   targets (32-bit Arm and RISC-V). It conflicts with ours in 17 files, 11
