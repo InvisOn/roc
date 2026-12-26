@@ -226,6 +226,7 @@ fn getLlvmDataLayout(target: std.Target) []const u8 {
             .wiiu, .@"switch", .gba, .psx, .tios, .ashetos, .other, .contiki, .fuchsia, .hermit, .managarm, .haiku, .hurd, .illumos, .plan9, .rtems, .serenity, .dragonfly, .driverkit, .maccatalyst, .tvos, .visionos, .watchos, .uefi, .@"3ds", .ps3, .ps4, .ps5, .psp, .vita, .emscripten, .wasi, .amdhsa, .amdpal, .cuda, .mesa3d, .nvcl, .opencl, .opengl, .vulkan => unsupportedLlvmDataLayout(target),
         };
     }
+    if (target.cpu.arch == .arm and target.os.tag == .linux) return "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64";
     return unsupportedLlvmDataLayout(target);
 }
 
@@ -294,6 +295,9 @@ pub const MonoLlvmCodeGen = struct {
     /// Per proc, whether it is marked always-inline; see
     /// `computeInlineEverywhere`.
     inline_everywhere: std.ArrayList(bool) = .empty,
+    /// The procedures that can reach the host other than through its
+    /// allocator, which a list literal's allocation may not move across.
+    host_reach: lir.HostReach.Summary = .{},
     /// Set when compiling for a wasm platform that reserves low memory, whose
     /// stack sits above static data where nothing traps an overflow, so
     /// generated code checks the stack bounds; see `emitStackCheck`.
@@ -491,6 +495,10 @@ pub const MonoLlvmCodeGen = struct {
     /// concatenation's builtin reads its parts before returning, so every
     /// concatenation in the procedure reuses the same frame bytes.
     str_parts_slot: ?LlvmBuilder.Value = null,
+    /// By `assign_list` statement, the data pointer of its allocation, from
+    /// the first statement that defines an element there until the literal
+    /// is emitted.
+    list_literal_data: std.AutoHashMapUnmanaged(u32, LlvmBuilder.Value) = .empty,
     /// By local id, the current definition of each SSA local. Rows are set
     /// from the procedure's own plan and cleared from its SSA inventory.
     local_value_storage: std.ArrayList(LocalValue) = .empty,
@@ -787,11 +795,13 @@ pub const MonoLlvmCodeGen = struct {
         self.frame_runs.deinit(self.allocator);
         self.frame_callable_locals.deinit(self.allocator);
         self.inline_everywhere.deinit(self.allocator);
+        self.host_reach.deinit(self.allocator);
         self.stack_check_procs.deinit(self.allocator);
         self.local_slot_storage.deinit(self.allocator);
         self.value_plan.deinit();
         self.local_value_storage.deinit(self.allocator);
         self.value_journal.deinit(self.allocator);
+        self.list_literal_data.deinit(self.allocator);
         self.merge_states.deinit(self.allocator);
         self.merge_arena.deinit();
         self.fast_signatures.deinit(self.allocator);
@@ -1142,6 +1152,29 @@ pub const MonoLlvmCodeGen = struct {
                 \\    mov x8, #94
                 \\    svc #0
                 \\    brk #0
+                \\.size _start, .-_start
+                \\
+            , .{ shim_symbols.roc_default_linux_relocate, shim_symbols.roc_default_runtime_init, shim_symbols.roc_shim_default_main }) catch return error.OutOfMemory;
+        } else if (self.target.cpu.arch == .arm) {
+            // Realigns the stack to 16 bytes, as the x86_64 entry does: the
+            // alignment every arm32 frame Roc generates keeps.
+            w.print(
+                \\.text
+                \\.globl _start
+                \\.type _start,%function
+                \\_start:
+                \\    mov r4, sp
+                \\    bic sp, sp, #15
+                \\    ldr r0, [r4]
+                \\    add r1, r4, #4
+                \\    bl {s}
+                \\    bl {s}
+                \\    ldr r0, [r4]
+                \\    add r1, r4, #4
+                \\    bl {s}
+                \\    mov r7, #248
+                \\    svc #0
+                \\    udf #0
                 \\.size _start, .-_start
                 \\
             , .{ shim_symbols.roc_default_linux_relocate, shim_symbols.roc_default_runtime_init, shim_symbols.roc_shim_default_main }) catch return error.OutOfMemory;
@@ -1856,7 +1889,6 @@ pub const MonoLlvmCodeGen = struct {
         const builder, const wip = try self.builderAndWip();
         const scope = self.current_subprogram.unwrap() orelse return;
         const file = try self.debugFileFor(builder, self.current_debug_file);
-        const empty_expr = builder.debugExpression(&.{}) catch return error.OutOfMemory;
         const previous_debug_location = wip.debug_location;
         wip.debug_location = .{ .location = .{
             .line = proc_line,
@@ -1882,20 +1914,32 @@ pub const MonoLlvmCodeGen = struct {
                 self.local_values[@backingInt(local_id)].debug_variable = variable.toOptional();
                 continue;
             }
-            const local_slot = self.local_slots[@backingInt(local_id)];
-            _ = wip.callIntrinsic(
-                .normal,
-                .none,
-                .@"dbg.declare",
-                &.{},
-                &.{
-                    (wip.debugValue(local_slot.ptr) catch return error.OutOfMemory).toValue(),
-                    variable.toValue(),
-                    empty_expr.toValue(),
-                },
-                "",
-            ) catch return error.OutOfMemory;
+            // Storage in a list's allocation begins at a statement, which
+            // declares the variable there.
+            if (self.value_plan.place(self.value_plan.storageRoot(local_id)) == .element) {
+                self.local_values[@backingInt(local_id)].debug_variable = variable.toOptional();
+                continue;
+            }
+            try self.emitDebugIntrinsic(.@"dbg.declare", self.local_slots[@backingInt(local_id)].ptr, variable);
         }
+    }
+
+    /// Emit `intrinsic`, a debugger record that `variable` has the value (or,
+    /// for `dbg.declare`, the address) `value`, at the current debug location.
+    fn emitDebugIntrinsic(self: *MonoLlvmCodeGen, intrinsic: LlvmBuilder.Intrinsic, value: LlvmBuilder.Value, variable: LlvmBuilder.Metadata) Error!void {
+        const builder, const wip = try self.builderAndWip();
+        _ = wip.callIntrinsic(
+            .normal,
+            .none,
+            intrinsic,
+            &.{},
+            &.{
+                (wip.debugValue(value) catch return error.OutOfMemory).toValue(),
+                variable.toValue(),
+                (builder.debugExpression(&.{}) catch return error.OutOfMemory).toValue(),
+            },
+            "",
+        ) catch return error.OutOfMemory;
     }
 
     /// Declares and compiles every procedure in dependency-index order.
@@ -1906,6 +1950,9 @@ pub const MonoLlvmCodeGen = struct {
     fn compileProcSpecs(self: *MonoLlvmCodeGen, procs: []const LirProcSpec, entrypoints: []const Entrypoint) Error!void {
         try self.ensureLocalScratch();
         try self.computeInlineEverywhere(procs, entrypoints);
+        self.host_reach.deinit(self.allocator);
+        self.host_reach = .{};
+        self.host_reach = try lir.HostReach.compute(self.allocator, self.store);
         if (self.stack_checks) try self.computeStackCheckProcs(procs);
         try self.computeTailScratch(procs);
         const order = try self.procEmitOrder(procs);
@@ -2631,7 +2678,7 @@ pub const MonoLlvmCodeGen = struct {
             .indirect => 1,
             .registers => |registers| switch (registers.carrier) {
                 .piecewise => @intCast(registers.pieces.len),
-                .structure, .integer, .array => 1,
+                .structure, .integer, .array, .words => 1,
             },
         };
     }
@@ -3183,7 +3230,10 @@ pub const MonoLlvmCodeGen = struct {
 
     fn clearValuePlan(self: *MonoLlvmCodeGen) void {
         self.str_parts_slot = null;
-        for (self.value_plan.ssaLocals()) |local| self.local_values[@backingInt(local)] = .{};
+        self.list_literal_data.clearRetainingCapacity();
+        // An SSA local's value, and the debug variable of a local whose
+        // storage begins at a statement.
+        for (self.value_plan.inventory.items) |local| self.local_values[@backingInt(local)] = .{};
         self.value_plan.clear();
         self.value_journal.clearRetainingCapacity();
         self.merge_states.clearRetainingCapacity();
@@ -3296,6 +3346,27 @@ pub const MonoLlvmCodeGen = struct {
 
         pub fn slotSize(self: PlanOps, local: LocalId) u32 {
             return self.codegen.sizeAlignOf(self.codegen.localLayout(local)).size;
+        }
+
+        /// The alignment in bytes of `local`'s storage, at least 1.
+        pub fn slotAlignment(self: PlanOps, local: LocalId) u32 {
+            return @intCast(self.codegen.alignmentForLayout(self.codegen.localLayout(local)).toByteUnits() orelse 1);
+        }
+
+        /// Whether executing `stmt` can reach the host other than through
+        /// its allocator.
+        pub fn reachesHost(self: PlanOps, stmt: CFStmtId) bool {
+            return self.codegen.host_reach.stmtReachesHost(self.codegen.store, self.codegen.store.getCFStmt(stmt));
+        }
+
+        /// A list literal stores an element as exactly its storage when the
+        /// element has the list's static, nonempty element layout.
+        pub fn storesElement(self: PlanOps, list: LocalId, local: LocalId) bool {
+            const cg = self.codegen;
+            if (cg.localDyn(list) != null or cg.localDyn(local) != null) return false;
+            const abi = cg.layouts().builtinListAbi(cg.localLayout(list));
+            const elem_layout = abi.elem_layout_idx orelse return false;
+            return abi.elem_size != 0 and cg.localLayout(local) == elem_layout;
         }
 
         /// The prologue reads register pieces and copies packed or erased
@@ -3840,23 +3911,30 @@ pub const MonoLlvmCodeGen = struct {
         for (self.value_plan.inventory.items) |local| {
             const view = switch (self.value_plan.place(local)) {
                 .view, .part, .carried => |view| view,
-                .slot, .parameter, .result => continue,
+                .slot, .parameter, .result, .element => continue,
             };
             const kind: SharedOwners = switch (self.value_plan.place(view.source)) {
                 .slot, .result => .owned,
                 .parameter => .borrowed,
+                // The list's allocation begins later (`beginListElement`).
+                .element => continue,
                 .view, .part, .carried => unreachable, // a storage root owns its bytes
             };
             if (kind != owners) continue;
-            const sa = self.sizeAlignOf(self.localLayout(local));
-            self.local_slots[@backingInt(local)] = .{
-                .ptr = try self.offsetPtr(self.slot(view.source).ptr, view.offset),
-                .layout_idx = self.localLayout(local),
-                .size = sa.size,
-                .alignment = self.llvmAlignment(sa.alignment),
-                .allocated = true,
-            };
+            try self.bindLocalStorage(local, self.slot(view.source).ptr, view.offset);
         }
+    }
+
+    /// Make `local`'s storage the bytes at `offset` from `base`.
+    fn bindLocalStorage(self: *MonoLlvmCodeGen, local: LocalId, base: LlvmBuilder.Value, offset: u32) Error!void {
+        const sa = self.sizeAlignOf(self.localLayout(local));
+        self.local_slots[@backingInt(local)] = .{
+            .ptr = try self.offsetPtr(base, offset),
+            .layout_idx = self.localLayout(local),
+            .size = sa.size,
+            .alignment = self.llvmAlignment(sa.alignment),
+            .allocated = true,
+        };
     }
 
     fn allocProcLocalSlot(self: *MonoLlvmCodeGen, local_id: LocalId) Error!void {
@@ -3865,7 +3943,7 @@ pub const MonoLlvmCodeGen = struct {
         const in_result = switch (self.value_plan.place(local_id)) {
             .slot => false,
             .result => true,
-            .parameter, .view, .part, .carried => return,
+            .parameter, .element, .view, .part, .carried => return,
         };
 
         const local = self.store.getLocal(local_id);
@@ -4605,7 +4683,7 @@ pub const MonoLlvmCodeGen = struct {
         .str_static_small_word_caseless_eq = .inline_only,
         .str_concat = .runtime_call,
         .str_append = .runtime_call,
-        .str_contains = .inline_only,
+        .str_contains = .runtime_call,
         .str_trim = .runtime_call,
         .str_trim_start = .runtime_call,
         .str_trim_end = .runtime_call,
@@ -4931,7 +5009,7 @@ pub const MonoLlvmCodeGen = struct {
 
     fn lowLevelEmitsCall(self: *const MonoLlvmCodeGen, assign: @FieldType(lir.LIR.CFStmt, "assign_low_level")) bool {
         const extra = self.store.stmtRowOrDefault(assign.extra);
-        if (extra.dyn_elem_desc) return true;
+        if (extra.dyn_elem_desc or self.localDyn(assign.target) != null) return true;
         return switch (low_level_call_kind[@backingInt(assign.op)]) {
             .inline_only => false,
             .runtime_call => true,
@@ -5241,6 +5319,7 @@ pub const MonoLlvmCodeGen = struct {
         self.current_source_stmt = stmt_id;
         try self.setStmtDebugLocation(stmt_id);
         try self.emitSlotLifetimeMarkers(stmt_id);
+        if (self.value_plan.elementStart(stmt_id)) |owner| try self.beginListElement(owner);
         switch (stmt) {
             .dyn => |dyn_stmt| {
                 try self.emitDyn(dyn_stmt.target, self.store.stmtRow(dyn_stmt.data));
@@ -5314,12 +5393,15 @@ pub const MonoLlvmCodeGen = struct {
             .assign_low_level => |assign| if (self.store.stmtRowOrDefault(assign.extra).dyn_elem_desc) {
                 try self.emitDynElemLowLevel(assign.target, assign.op, assign.args, self.store.stmtRowOrDefault(assign.extra));
                 try work.append(wa, .{ .node = assign.next });
+            } else if (self.localDyn(assign.target) != null) {
+                try self.emitDynCaptureLoad(assign.target, assign.op, assign.args);
+                try work.append(wa, .{ .node = assign.next });
             } else {
                 try self.emitLowLevel(assign.target, assign.op, assign.args, self.store.stmtRowOrDefault(assign.extra).unique_args, self.store.stmtRowOrDefault(assign.extra).interchangeable, self.store.stmtRowOrDefault(assign.extra).simd_concat_count);
                 try work.append(wa, .{ .node = assign.next });
             },
             .assign_list => |assign| {
-                try self.emitListLiteral(assign.target, assign.elems);
+                try self.emitListLiteral(stmt_id, assign.target, assign.elems);
                 try work.append(wa, .{ .node = assign.next });
             },
             .assign_struct => |assign| {
@@ -6066,7 +6148,42 @@ pub const MonoLlvmCodeGen = struct {
         try self.storePointer(self.slot(target).ptr, data_ptr);
     }
 
-    fn emitListLiteral(self: *MonoLlvmCodeGen, target: LocalId, elems: LocalSpan) Error!void {
+    /// Bind the storage group of `owner`, a list literal's element, to the
+    /// element's bytes in the list's allocation, which the list's first
+    /// element to begin creates.
+    fn beginListElement(self: *MonoLlvmCodeGen, owner: LocalId) Error!void {
+        const element = self.value_plan.place(owner).element;
+        const list = self.store.getCFStmt(element.list).assign_list;
+        const entry = try self.list_literal_data.getOrPut(self.allocator, @backingInt(element.list));
+        if (!entry.found_existing) entry.value_ptr.* = try self.allocateListLiteral(list.target, list.elems.len);
+        const abi = self.layouts().builtinListAbi(self.localLayout(list.target));
+        const element_ptr = try self.offsetPtr(entry.value_ptr.*, element.index * abi.elem_size);
+        var members = self.value_plan.storageGroup(owner);
+        while (members.next()) |local| {
+            try self.bindLocalStorage(local, element_ptr, self.value_plan.storageOffset(local));
+            const variable = self.local_values[@backingInt(local)].debug_variable.unwrap() orelse continue;
+            try self.emitProcDebugIntrinsic(.@"dbg.declare", self.slot(local).ptr, variable);
+        }
+    }
+
+    /// Allocate the data of a list literal of `len` elements with nonzero
+    /// size, with exactly that capacity.
+    fn allocateListLiteral(self: *MonoLlvmCodeGen, target: LocalId, len: usize) Error!LlvmBuilder.Value {
+        const builder = self.builder orelse return error.CompilationFailed;
+        const abi = self.layouts().builtinListAbi(self.localLayout(target));
+        return self.callBuiltin(
+            .allocate_with_refcount,
+            try self.ptrType(),
+            &.{ self.ptrSizedIntType(), .i32, .i1 },
+            &.{
+                builder.intValue(self.ptrSizedIntType(), @as(u64, len) * abi.elem_size) catch return error.OutOfMemory,
+                builder.intValue(.i32, abi.elem_alignment) catch return error.OutOfMemory,
+                builder.intValue(.i1, @intFromBool(abi.contains_refcounted)) catch return error.OutOfMemory,
+            },
+        );
+    }
+
+    fn emitListLiteral(self: *MonoLlvmCodeGen, stmt_id: CFStmtId, target: LocalId, elems: LocalSpan) Error!void {
         try self.prepareLocalWrite(target);
         const builder = self.builder orelse return error.CompilationFailed;
         const elem_locals = self.store.getLocalSpan(elems);
@@ -6078,28 +6195,22 @@ pub const MonoLlvmCodeGen = struct {
             try self.zeroBytes(target_ptr, self.layoutByteSize(target_layout));
             return;
         }
-        if (abi.elem_size == 0) {
-            try self.storeListFields(target_ptr, builder.nullValue(try self.ptrType()) catch return error.OutOfMemory, elem_locals.len, RocList.encodeCapacityForWidth(elem_locals.len));
-            return;
+        const data = if (abi.elem_size == 0)
+            builder.nullValue(try self.ptrType()) catch return error.OutOfMemory
+        else if (self.list_literal_data.fetchRemove(@backingInt(stmt_id))) |begun|
+            begun.value
+        else
+            try self.allocateListLiteral(target, elem_locals.len);
+        if (abi.elem_size != 0) {
+            for (0..elem_locals.len) |i| {
+                const elem_local = GuardedList.at(elem_locals, i);
+                const index: u32 = @intCast(i);
+                if (self.value_plan.isListElement(elem_local, .{ .list = stmt_id, .index = index })) continue;
+                const dst = try self.offsetPtr(data, index * abi.elem_size);
+                try self.storeLocalToMemory(dst, elem_local, abi.elem_size, self.alignmentForLayout(abi.elem_layout_idx.?));
+            }
         }
-        try self.callBuiltinVoid(
-            LowLevelBuiltins.listOp(.list_with_capacity),
-            &.{ try self.ptrType(), .i64, .i32, self.ptrSizedIntType(), .i1 },
-            &.{
-                target_ptr,
-                builder.intValue(.i64, elem_locals.len) catch return error.OutOfMemory,
-                builder.intValue(.i32, abi.elem_alignment) catch return error.OutOfMemory,
-                builder.intValue(self.ptrSizedIntType(), abi.elem_size) catch return error.OutOfMemory,
-                builder.intValue(.i1, @intFromBool(abi.contains_refcounted)) catch return error.OutOfMemory,
-            },
-        );
-        const bytes_ptr = try self.loadPointer(target_ptr);
-        for (0..elem_locals.len) |i| {
-            const elem_local = GuardedList.at(elem_locals, i);
-            const dst = try self.offsetPtr(bytes_ptr, @as(u32, @intCast(i)) * abi.elem_size);
-            try self.storeLocalToMemory(dst, elem_local, abi.elem_size, self.alignmentForLayout(abi.elem_layout_idx.?));
-        }
-        try self.storeListLen(target_ptr, builder.intValue(self.ptrSizedIntType(), elem_locals.len) catch return error.OutOfMemory);
+        try self.storeListFields(target_ptr, data, elem_locals.len, RocList.encodeCapacityForWidth(elem_locals.len));
     }
 
     fn emitStructLiteral(self: *MonoLlvmCodeGen, target: LocalId, fields: LocalSpan) Error!void {
@@ -6220,7 +6331,7 @@ pub const MonoLlvmCodeGen = struct {
     fn definedInPlace(self: *const MonoLlvmCodeGen, operand: LocalId, target: LocalId, offset: u32) bool {
         switch (self.value_plan.place(operand)) {
             .part, .view, .carried => {},
-            .slot, .parameter, .result => return false,
+            .slot, .parameter, .result, .element => return false,
         }
         const plan = &self.value_plan;
         return plan.storageRoot(operand) == plan.storageRoot(target) and plan.storageOffset(operand) == plan.storageOffset(target) + offset;
@@ -8593,7 +8704,7 @@ pub const MonoLlvmCodeGen = struct {
     /// from the larger at the operand's own width, which yields every bit of
     /// the difference even when it exceeds the operand type's signed range.
     fn emitNumericAbsDiff(self: *MonoLlvmCodeGen, target: LocalId, args: anytype) Error!void {
-        const wip = self.wip orelse return error.CompilationFailed;
+        const builder, const wip = try self.builderAndWip();
         const operand_layout = self.localLayout(GuardedList.at(args, 0));
         const lhs = try self.loadLocalScalar(GuardedList.at(args, 0), operand_layout);
         const rhs = try self.loadLocalScalar(GuardedList.at(args, 1), self.localLayout(GuardedList.at(args, 1)));
@@ -8607,6 +8718,14 @@ pub const MonoLlvmCodeGen = struct {
             const rhs_minus_lhs = wip.bin(.sub, rhs, lhs, "") catch return error.OutOfMemory;
             break :blk wip.select(.normal, lhs_ge_rhs, lhs_minus_rhs, rhs_minus_lhs, "") catch return error.OutOfMemory;
         };
+
+        if (operand_layout == .dec) {
+            // The difference is never negative, so a negative Dec result is a
+            // difference greater than Dec.highest.
+            const zero = builder.zeroInitValue(result.typeOfWip(wip)) catch return error.OutOfMemory;
+            const is_negative = wip.icmp(.slt, result, zero, "") catch return error.OutOfMemory;
+            try self.emitCrashIf(is_negative, CheckedArithmetic.decAbsDiffOverflowMessage());
+        }
 
         try self.storeLocalScalar(target, self.localLayout(target), result);
     }
@@ -10086,58 +10205,6 @@ pub const MonoLlvmCodeGen = struct {
         }
     }
 
-    fn emitFindFirstByte(
-        self: *MonoLlvmCodeGen,
-        bytes: LlvmBuilder.Value,
-        cursor_ptr: LlvmBuilder.Value,
-        limit: LlvmBuilder.Value,
-        byte: LlvmBuilder.Value,
-        found_block: LlvmBuilder.Function.Block.Index,
-        miss_block: LlvmBuilder.Function.Block.Index,
-    ) Error!void {
-        const builder, const wip = try self.builderAndWip();
-        const usize_ty = self.ptrSizedIntType();
-        const width = self.strMatchScanWidth();
-
-        const decide_block = wip.block(0, "str_find_byte_decide") catch return error.OutOfMemory;
-        const word_loop_block = wip.block(2, "str_find_byte_word") catch return error.OutOfMemory;
-        const word_after_block = wip.block(0, "str_find_byte_word_after") catch return error.OutOfMemory;
-        const tail_block = wip.block(3, "str_find_byte_tail") catch return error.OutOfMemory;
-
-        _ = wip.br(decide_block) catch return error.OutOfMemory;
-
-        wip.cursor = .{ .block = decide_block };
-        const initial_cursor = try self.loadUsize(cursor_ptr);
-        const initial_count = try self.emitStrMatchCandidateCount(initial_cursor, limit);
-        const initial_tail_pred = try self.emitStrMatchBranchForCandidateCount(initial_count, width, word_loop_block, tail_block, miss_block);
-
-        wip.cursor = .{ .block = word_loop_block };
-        const word_cursor_phi = wip.phi(usize_ty, "str_find_byte_word_cursor") catch return error.OutOfMemory;
-        const word_cursor = word_cursor_phi.toValue();
-        try self.emitStrMatchWordProbeDelimiterValue(bytes, word_cursor, cursor_ptr, byte, width, found_block, word_after_block);
-
-        wip.cursor = .{ .block = word_after_block };
-        const next_word_cursor = wip.bin(.add, word_cursor, builder.intValue(usize_ty, width) catch return error.OutOfMemory, "") catch return error.OutOfMemory;
-        const remaining_count = try self.emitStrMatchCandidateCount(next_word_cursor, limit);
-        const word_tail_pred = try self.emitStrMatchBranchForCandidateCount(remaining_count, width, word_loop_block, tail_block, miss_block);
-
-        word_cursor_phi.finish(&.{ initial_cursor, next_word_cursor }, &.{ decide_block, word_after_block }, wip);
-
-        wip.cursor = .{ .block = tail_block };
-        const tail_cursor_phi = wip.phi(usize_ty, "str_find_byte_tail_cursor") catch return error.OutOfMemory;
-        const tail_cursor = tail_cursor_phi.toValue();
-        const tail_after_probe_block = wip.block(0, "str_find_byte_tail_after_probe") catch return error.OutOfMemory;
-        try self.emitStrMatchProbeDelimiterByteValue(bytes, tail_cursor, cursor_ptr, byte, found_block, tail_after_probe_block);
-
-        wip.cursor = .{ .block = tail_after_probe_block };
-        const next_tail_cursor = wip.bin(.add, tail_cursor, builder.intValue(usize_ty, 1) catch return error.OutOfMemory, "") catch return error.OutOfMemory;
-        const next_tail_count = try self.emitStrMatchCandidateCount(next_tail_cursor, limit);
-        const has_next_tail = wip.icmp(.ne, next_tail_count, builder.intValue(usize_ty, 0) catch return error.OutOfMemory, "") catch return error.OutOfMemory;
-        _ = wip.brCond(has_next_tail, tail_block, miss_block, .none) catch return error.OutOfMemory;
-
-        tail_cursor_phi.finish(&.{ initial_cursor, next_word_cursor, next_tail_cursor }, &.{ initial_tail_pred, word_tail_pred, tail_after_probe_block }, wip);
-    }
-
     fn emitStoreStrMatchCapture(
         self: *MonoLlvmCodeGen,
         target_ptr: LlvmBuilder.Value,
@@ -11244,51 +11311,18 @@ pub const MonoLlvmCodeGen = struct {
         try self.emitStrBoolJoin(target, true_block, false_block, after_block);
     }
 
+    /// `Str.contains` calls the builtin, whose Two-Way search keeps the work
+    /// linear in the haystack and needle for every input.
     fn emitStrContains(self: *MonoLlvmCodeGen, target: LocalId, args: anytype) Error!void {
-        const builder, const wip = try self.builderAndWip();
-        const usize_ty = self.ptrSizedIntType();
-        const haystack = try self.emitStrByteSliceForLocal(GuardedList.at(args, 0));
-        const needle = try self.emitStrByteSliceForLocal(GuardedList.at(args, 1));
-
-        const true_block = wip.block(0, "str_contains_true") catch return error.OutOfMemory;
-        const false_block = wip.block(0, "str_contains_false") catch return error.OutOfMemory;
-        const nonempty_needle_block = wip.block(0, "str_contains_nonempty_needle") catch return error.OutOfMemory;
-        const search_init_block = wip.block(0, "str_contains_search_init") catch return error.OutOfMemory;
-        const scan_block = wip.block(0, "str_contains_scan") catch return error.OutOfMemory;
-        const found_block = wip.block(0, "str_contains_candidate") catch return error.OutOfMemory;
-        const candidate_miss_block = wip.block(0, "str_contains_candidate_miss") catch return error.OutOfMemory;
-        const after_block = wip.block(0, "str_contains_after") catch return error.OutOfMemory;
-
-        const zero = builder.intValue(usize_ty, 0) catch return error.OutOfMemory;
-        const needle_is_empty = wip.icmp(.eq, needle.len, zero, "") catch return error.OutOfMemory;
-        _ = wip.brCond(needle_is_empty, true_block, nonempty_needle_block, .none) catch return error.OutOfMemory;
-
-        wip.cursor = .{ .block = nonempty_needle_block };
-        const len_ok = wip.icmp(.uge, haystack.len, needle.len, "") catch return error.OutOfMemory;
-        _ = wip.brCond(len_ok, search_init_block, false_block, .then_likely) catch return error.OutOfMemory;
-
-        wip.cursor = .{ .block = search_init_block };
-        const cursor_ptr = try self.allocEntryBlockSlot(usize_ty, 1, self.targetPointerAlignment(), "str_contains_cursor");
-        try self.storeUsize(cursor_ptr, zero);
-        const limit = wip.bin(.sub, haystack.len, needle.len, "") catch return error.OutOfMemory;
-        const first_byte = wip.load(.normal, .i8, needle.bytes, LlvmBuilder.Alignment.fromByteUnits(1), "") catch return error.OutOfMemory;
-        _ = wip.br(scan_block) catch return error.OutOfMemory;
-
-        wip.cursor = .{ .block = scan_block };
-        try self.emitFindFirstByte(haystack.bytes, cursor_ptr, limit, first_byte, found_block, false_block);
-
-        wip.cursor = .{ .block = found_block };
-        const found_cursor = try self.loadUsize(cursor_ptr);
-        const candidate = try self.offsetPtrValue(haystack.bytes, found_cursor);
-        try self.emitByteSlicesEqualBranch(candidate, needle.bytes, needle.len, true_block, candidate_miss_block);
-
-        wip.cursor = .{ .block = candidate_miss_block };
-        const next_cursor = wip.bin(.add, try self.loadUsize(cursor_ptr), builder.intValue(usize_ty, 1) catch return error.OutOfMemory, "") catch return error.OutOfMemory;
-        try self.storeUsize(cursor_ptr, next_cursor);
-        const has_next_candidate = wip.icmp(.ule, next_cursor, limit, "") catch return error.OutOfMemory;
-        _ = wip.brCond(has_next_candidate, scan_block, false_block, .then_likely) catch return error.OutOfMemory;
-
-        try self.emitStrBoolJoin(target, true_block, false_block, after_block);
+        var call_args = try self.rocStrArgs2(GuardedList.at(args, 0), GuardedList.at(args, 1), false);
+        defer call_args.deinit(self.allocator);
+        const result = try self.callBuiltin(
+            LowLevelBuiltins.strOp(.str_contains),
+            .i1,
+            call_args.types.items,
+            call_args.values.items,
+        );
+        try self.storeLocalBool(target, result);
     }
 
     fn emitStrCaselessAsciiEquals(self: *MonoLlvmCodeGen, target: LocalId, args: anytype) Error!void {
@@ -13747,6 +13781,18 @@ pub const MonoLlvmCodeGen = struct {
                         try self.nullPtr(),
                         try self.nullPtr(),
                     }));
+                } else if (c.frame != null and c.heap_if_refcounted) {
+                    // Placed by the runtime from the capture record's
+                    // descriptor.
+                    try self.bindWord(target, try self.callBoxyRuntime("roc_desc_closure_frame_or_heap", ptr_ty, &.{ ptr_ty, ptr_ty, ptr_ty, ptr_ty, ptr_ty, ptr_ty, ptr_ty }, &.{
+                        worker.toValue(builder),
+                        try self.bytesAddress(c.capture),
+                        try self.dynAddress(c.frame.?),
+                        try self.nullPtr(),
+                        try self.nullPtr(),
+                        try self.nullPtr(),
+                        try self.nullPtr(),
+                    }));
                 } else if (c.frame) |frame| {
                     try self.bindWord(target, try self.callBoxyRuntime("roc_desc_closure_frame", ptr_ty, &.{ ptr_ty, ptr_ty, ptr_ty, ptr_ty, ptr_ty }, &.{
                         worker.toValue(builder),
@@ -13772,6 +13818,28 @@ pub const MonoLlvmCodeGen = struct {
                 try self.bytesAddress(a.src),
             }),
         }
+    }
+
+    /// An erased worker's dynamic capture record loaded into its frame
+    /// storage, borrowed or taken (`roc_desc_capture_load`); the only
+    /// low-level operation with a dynamic target and no element descriptor.
+    fn emitDynCaptureLoad(self: *MonoLlvmCodeGen, target: LocalId, op: lir.LowLevel, args_span: LocalSpan) Error!void {
+        if (op != .erased_capture_load_borrowed and op != .erased_capture_take) {
+            llvmInvariantFmt("{s} has a dynamic target", .{@tagName(op)});
+        }
+        const take = op == .erased_capture_take;
+        const args = self.store.getLocalSpan(args_span);
+        try self.materializeLocalSpanIfDeferred(args);
+        const ptr_ty = try self.ptrType();
+        // Generated code reserves no hot-reload header before an erased
+        // callable's captures.
+        _ = try self.callBoxyRuntime("roc_desc_capture_load", .void, &.{ ptr_ty, ptr_ty, ptr_ty, .i8, .i8 }, &.{
+            try self.targetAddress(target),
+            try self.wordValue(GuardedList.at(args, 0)),
+            try self.wordValue(GuardedList.at(args, 1)),
+            try self.intValue(.i8, @intFromBool(take)),
+            try self.intValue(.i8, 0),
+        });
     }
 
     /// The runtime list operation a list low-level a `.boxy` generic body
@@ -14710,7 +14778,7 @@ pub const MonoLlvmCodeGen = struct {
             }
         }
         try self.setSsaValue(local, value);
-        if (entry.debug_variable.unwrap()) |variable| try self.emitDebugValue(value, variable);
+        if (entry.debug_variable.unwrap()) |variable| try self.emitProcDebugIntrinsic(.@"dbg.value", value, variable);
     }
 
     fn setSsaValue(self: *MonoLlvmCodeGen, local: LocalId, value: LlvmBuilder.Value) Error!void {
@@ -14845,8 +14913,9 @@ pub const MonoLlvmCodeGen = struct {
         try self.defineSsa(local, try self.toSsaType(loaded, self.local_values[@backingInt(local)].ty, false));
     }
 
-    fn emitDebugValue(self: *MonoLlvmCodeGen, value: LlvmBuilder.Value, variable: LlvmBuilder.Metadata) Error!void {
-        const builder, const wip = try self.builderAndWip();
+    /// `emitDebugIntrinsic` at a location in the physical procedure.
+    fn emitProcDebugIntrinsic(self: *MonoLlvmCodeGen, intrinsic: LlvmBuilder.Intrinsic, value: LlvmBuilder.Value, variable: LlvmBuilder.Metadata) Error!void {
+        const wip = self.wip orelse return error.CompilationFailed;
         if (wip.strip) return;
         const scope = self.current_subprogram.unwrap() orelse return;
         // The variable belongs to the physical procedure, so its location
@@ -14864,18 +14933,7 @@ pub const MonoLlvmCodeGen = struct {
             .scope = scope.toOptional(),
             .inlined_at = .none,
         } };
-        _ = wip.callIntrinsic(
-            .normal,
-            .none,
-            .@"dbg.value",
-            &.{},
-            &.{
-                (wip.debugValue(value) catch return error.OutOfMemory).toValue(),
-                variable.toValue(),
-                (builder.debugExpression(&.{}) catch return error.OutOfMemory).toValue(),
-            },
-            "",
-        ) catch return error.OutOfMemory;
+        try self.emitDebugIntrinsic(intrinsic, value, variable);
     }
 
     /// Record the edge from the current block to the merge point `stmt`: the
@@ -15449,6 +15507,16 @@ pub const MonoLlvmCodeGen = struct {
         }
     }
 
+    /// Whether this backend compiles Roc procedures for a target with this
+    /// architecture and pointer width: wasm32 and 64-bit targets only. This
+    /// backend's procedure code does not support arm32, and arm32 has no LLVM
+    /// private runtime (`RocTarget.llvmPrivateRuntimeTarget`), so everything
+    /// that would compile procedures checks this before it does. The run shim
+    /// compiles no procedures, so it is generated for arm32 too.
+    pub fn compilesProceduresFor(arch: std.Target.Cpu.Arch, ptr_bit_width: u16) bool {
+        return arch == .wasm32 or ptr_bit_width == 64;
+    }
+
     /// The C-ABI target this build is compiling for.
     fn abiTarget(self: *const MonoLlvmCodeGen) layout.abi.Target {
         const arch = self.target.cpu.arch;
@@ -15456,6 +15524,8 @@ pub const MonoLlvmCodeGen = struct {
             return layout.abi.aarch64Target(self.target.os.tag);
         } else if (arch == .x86_64) {
             return if (self.target.os.tag == .windows) .x86_64_windows else .x86_64_sysv;
+        } else if (arch == .arm) {
+            return .arm32;
         } else if (arch == .wasm32) {
             // WebAssembly 1.0 has no vector values, so a target without
             // simd128 passes vectors by lane, as the other backends do.
@@ -15571,17 +15641,43 @@ pub const MonoLlvmCodeGen = struct {
                 }
                 return builder.structType(.normal, field_types) catch return error.OutOfMemory;
             },
-            .integer => {
-                var byte_size: u32 = 0;
-                for (registers.pieces) |piece| byte_size = @max(byte_size, piece.offset + piece.size);
-                return builder.intType(@as(u24, @intCast(byte_size)) * 8) catch return error.OutOfMemory;
-            },
+            .integer => builder.intType(@as(u24, @intCast(registerByteSize(registers))) * 8) catch return error.OutOfMemory,
             .array => {
                 std.debug.assert(registers.pieces.len > 0);
                 const elem_ty = try self.cAbiPieceLlvmType(builder, registers.pieces[0]);
                 return builder.arrayType(registers.pieces.len, elem_ty) catch return error.OutOfMemory;
             },
+            .words => builder.arrayType(wordCount(registers), try wordLlvmType(builder, registers)) catch return error.OutOfMemory,
         };
+    }
+
+    /// The size in bytes of a register-passed value, from the end of its last
+    /// register piece.
+    fn registerByteSize(registers: layout.abi.RegisterPlacement) u32 {
+        var byte_size: u32 = 0;
+        for (registers.pieces) |piece| byte_size = @max(byte_size, piece.offset + piece.size);
+        return byte_size;
+    }
+
+    /// How many elements a `words` carrier's LLVM array has: the value's
+    /// bytes, in words of the carrier's width.
+    fn wordCount(registers: layout.abi.RegisterPlacement) u32 {
+        return std.math.divCeil(u32, registerByteSize(registers), registers.carrier.words) catch unreachable; // a words carrier is 4 or 8 bytes wide, never 0
+    }
+
+    /// The bytes of the value that element `i` of a `words` carrier's LLVM
+    /// array holds. The last element holds fewer than a full word when the
+    /// value's size is not a multiple of the word width, such as a struct
+    /// of three 16-bit fields.
+    fn wordPiece(registers: layout.abi.RegisterPlacement, i: u32) layout.abi.RegPiece {
+        const word_bytes = registers.carrier.words;
+        const offset = i * word_bytes;
+        return .{ .class = .integer, .offset = offset, .size = @intCast(@min(word_bytes, registerByteSize(registers) - offset)) };
+    }
+
+    /// The LLVM type of one element of a `words` carrier's array.
+    fn wordLlvmType(builder: *LlvmBuilder, registers: layout.abi.RegisterPlacement) Error!LlvmBuilder.Type {
+        return builder.intType(@as(u24, registers.carrier.words) * 8) catch return error.OutOfMemory;
     }
 
     fn appendCAbiRegisterParamTypes(
@@ -15595,7 +15691,7 @@ pub const MonoLlvmCodeGen = struct {
             .piecewise => for (registers.pieces) |piece| {
                 try param_types.append(self.allocator, try self.cAbiPieceLlvmType(builder, piece));
             },
-            .structure, .integer, .array => {
+            .structure, .integer, .array, .words => {
                 if (registers.carrier == .array) {
                     if (registers.carrier.array) |alignment| {
                         try attrs.addParamAttr(param_types.items.len, .{
@@ -15639,6 +15735,17 @@ pub const MonoLlvmCodeGen = struct {
                     const piece_dst = try self.offsetPtr(dst, piece.offset);
                     const store_val = try self.coerceCAbiPiece(field, try pieceLlvmType(builder, piece), piece, self.cAbiPieceIsSigned(arg_layout));
                     _ = wip.store(.normal, store_val, piece_dst, self.alignmentForLayoutOffset(arg_layout, piece.offset)) catch return error.OutOfMemory;
+                }
+            },
+            .words => {
+                const aggregate = wip.arg(param_cursor.*);
+                param_cursor.* += 1;
+                for (0..wordCount(registers)) |i| {
+                    const word = wordPiece(registers, @intCast(i));
+                    const field = wip.extractValue(aggregate, &.{@intCast(i)}, "") catch return error.OutOfMemory;
+                    const word_dst = try self.offsetPtr(dst, word.offset);
+                    const store_val = try self.coerceCAbiPiece(field, try pieceLlvmType(builder, word), word, false);
+                    _ = wip.store(.normal, store_val, word_dst, self.alignmentForLayoutOffset(arg_layout, word.offset)) catch return error.OutOfMemory;
                 }
             },
         }
@@ -15703,6 +15810,17 @@ pub const MonoLlvmCodeGen = struct {
                     chunks[i] = .{ .value = try self.coerceCAbiPiece(field, try pieceLlvmType(builder, piece), piece, self.cAbiPieceIsSigned(arg_layout)), .offset = piece.offset };
                 }
             },
+            .words => {
+                // A 128-bit integer or Dec, a composite on arm32.
+                const aggregate = wip.arg(param_cursor.*);
+                param_cursor.* += 1;
+                const count = wordCount(registers);
+                for (0..count) |i| {
+                    const field = wip.extractValue(aggregate, &.{@intCast(i)}, "") catch return error.OutOfMemory;
+                    chunks[i] = .{ .value = field, .offset = wordPiece(registers, @intCast(i)).offset };
+                }
+                return self.assembleScalar(chunks[0..count], memory_ty);
+            },
         }
         return self.assembleScalar(chunks[0..registers.pieces.len], memory_ty);
     }
@@ -15717,6 +15835,7 @@ pub const MonoLlvmCodeGen = struct {
         memory_ty: LlvmBuilder.Type,
     ) Error!LlvmBuilder.Value {
         const wip = self.wip orelse return error.CompilationFailed;
+        if (registers.carrier == .words) unreachable; // arm32 returns a composite over 4 bytes in memory
         if (registers.carrier == .integer) {
             return self.assembleScalar(&.{.{ .value = result, .offset = registers.pieces[0].offset }}, memory_ty);
         }
@@ -15799,6 +15918,18 @@ pub const MonoLlvmCodeGen = struct {
                 try param_types.append(self.allocator, carrier_ty);
                 try call_args.append(self.allocator, aggregate);
             },
+            .words => {
+                const carrier_ty = try self.cAbiRegisterCarrierType(builder, registers);
+                var aggregate = builder.poisonValue(carrier_ty) catch return error.OutOfMemory;
+                for (0..wordCount(registers)) |i| {
+                    const word = wordPiece(registers, @intCast(i));
+                    const val = try self.loadPiece(source, word.offset, try pieceLlvmType(builder, word), arg_layout);
+                    const field = try self.coerceCAbiPiece(val, try wordLlvmType(builder, registers), word, false);
+                    aggregate = wip.insertValue(aggregate, field, &.{@intCast(i)}, "") catch return error.OutOfMemory;
+                }
+                try param_types.append(self.allocator, carrier_ty);
+                try call_args.append(self.allocator, aggregate);
+            },
         }
     }
 
@@ -15816,6 +15947,7 @@ pub const MonoLlvmCodeGen = struct {
                 const dst = try self.offsetPtr(ret_ptr, registers.pieces[0].offset);
                 _ = wip.store(.normal, result, dst, self.alignmentForLayoutOffset(ret_layout, registers.pieces[0].offset)) catch return error.OutOfMemory;
             },
+            .words => unreachable, // arm32 returns a composite over 4 bytes in memory
             .piecewise, .structure, .array => {
                 if (registers.carrier == .piecewise and registers.pieces.len == 1) {
                     const piece = registers.pieces[0];
@@ -15847,6 +15979,7 @@ pub const MonoLlvmCodeGen = struct {
             .integer => {
                 return self.loadPiece(source, registers.pieces[0].offset, carrier_ty, ret_layout);
             },
+            .words => unreachable, // arm32 returns a composite over 4 bytes in memory
             .piecewise, .structure, .array => {
                 if (registers.carrier == .piecewise and registers.pieces.len == 1) {
                     const piece = registers.pieces[0];
@@ -18258,11 +18391,15 @@ test "only loop-free, call-free helpers qualify as always-inline leaves" {
     }
 }
 
-test "wasm C-ABI classification follows the target's SIMD support" {
+test "C-ABI classification follows the target" {
     const allocator = std.testing.allocator;
     const cases = [_]struct { target: roc_target.RocTarget, abi: layout.abi.Target }{
+        // wasm follows the target's SIMD support.
         .{ .target = .wasm32, .abi = .wasm32 },
         .{ .target = .wasm32v1, .abi = .wasm32v1 },
+        // The run shim for an arm32 host is generated with the arm32 C ABI.
+        .{ .target = .arm32musl, .abi = .arm32 },
+        .{ .target = .arm32linux, .abi = .arm32 },
     };
     for (cases) |case| {
         var store = lir.LirStore.init(allocator);
@@ -18272,4 +18409,207 @@ test "wasm C-ABI classification follows the target's SIMD support" {
         defer codegen.deinit();
         try std.testing.expectEqual(case.abi, codegen.abiTarget());
     }
+}
+
+test "arm32 C-ABI parameter types match clang's" {
+    // The expected types are what clang emits for the same C parameters on
+    // arm-linux-musleabihf, so the shim's entry points and hosted calls
+    // pass each value where the platform host's C code expects it.
+    const allocator = std.testing.allocator;
+    var store = lir.LirStore.init(allocator);
+    defer store.deinit();
+    var layouts = try layout.Store.init(allocator, .u32);
+    defer layouts.deinit();
+    const target = try std.zig.system.resolveTargetQuery(std.testing.io, roc_target.RocTarget.arm32musl.llvmTargetQuery());
+    var codegen = MonoLlvmCodeGen.initForLinkedObject(allocator, &store, target);
+    defer codegen.deinit();
+    codegen.layout_store = &layouts;
+    try std.testing.expectEqual(layout.abi.Target.arm32, codegen.abiTarget());
+    var builder = try codegen.createBuilder("arm32_c_abi");
+    defer builder.deinit();
+
+    const i32_i64 = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .i32 }, .{ .index = 1, .layout = .i64 } });
+    const f64_f32 = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .f64 }, .{ .index = 1, .layout = .f32 } });
+    const triple = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .i32 }, .{ .index = 1, .layout = .i32 }, .{ .index = 2, .layout = .i32 } });
+    const floats = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .f32 }, .{ .index = 1, .layout = .f32 }, .{ .index = 2, .layout = .f32 } });
+    const shorts = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .u16 }, .{ .index = 1, .layout = .u16 }, .{ .index = 2, .layout = .u16 } });
+    const bytes = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .u8 }, .{ .index = 1, .layout = .u8 }, .{ .index = 2, .layout = .u8 }, .{ .index = 3, .layout = .u8 }, .{ .index = 4, .layout = .u8 } });
+    const cases = [_]struct { arg: layout.Idx, clang: LlvmBuilder.Type }{
+        // struct { int32_t a; int64_t b; }
+        .{ .arg = i32_i64, .clang = try builder.arrayType(2, .i64) },
+        // struct { double a; float b; }
+        .{ .arg = f64_f32, .clang = try builder.arrayType(2, .i64) },
+        // struct { int32_t a, b, c; }
+        .{ .arg = triple, .clang = try builder.arrayType(3, .i32) },
+        // struct { float a, b, c; }
+        .{ .arg = floats, .clang = try builder.structType(.normal, &.{ .float, .float, .float }) },
+        // struct { uint16_t a, b, c; }
+        .{ .arg = shorts, .clang = try builder.arrayType(2, .i32) },
+        // struct { uint8_t a, b, c, d, e; }
+        .{ .arg = bytes, .clang = try builder.arrayType(2, .i32) },
+        // int64_t
+        .{ .arg = .i64, .clang = .i64 },
+        // double
+        .{ .arg = .f64, .clang = .double },
+    };
+
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    for (cases) |case| {
+        const lowered = try layout.abi.lower(arena_state.allocator(), &layouts, .arm32, &.{case.arg}, .i32, false);
+        var param_types = std.ArrayList(LlvmBuilder.Type).empty;
+        defer param_types.deinit(allocator);
+        var attrs: LlvmBuilder.FunctionAttributes.Wip = .{};
+        defer attrs.deinit(&builder);
+        try codegen.appendCAbiRegisterParamTypes(&builder, &attrs, &param_types, lowered.args[0].registers);
+        try std.testing.expectEqual(@as(usize, 1), param_types.items.len);
+        try std.testing.expectEqual(case.clang, param_types.items[0]);
+    }
+}
+
+test "arm32 words carriers split the value into word pieces of the carrier's width" {
+    // Each element of a words carrier's LLVM array holds one word of the
+    // value; the last holds only the value's own bytes when the size is not
+    // a multiple of the width.
+    const allocator = std.testing.allocator;
+    var layouts = try layout.Store.init(allocator, .u32);
+    defer layouts.deinit();
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+
+    const shorts = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .u16 }, .{ .index = 1, .layout = .u16 }, .{ .index = 2, .layout = .u16 } });
+    const bytes = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .u8 }, .{ .index = 1, .layout = .u8 }, .{ .index = 2, .layout = .u8 }, .{ .index = 3, .layout = .u8 }, .{ .index = 4, .layout = .u8 } });
+    const i32_i64 = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .i32 }, .{ .index = 1, .layout = .i64 } });
+    const Word = struct { offset: u32, size: u8 };
+    const cases = [_]struct { arg: layout.Idx, width: u8, words: []const Word }{
+        // 6 bytes in 4-byte words: the last word holds bytes 4 and 5.
+        .{ .arg = shorts, .width = 4, .words = &.{ .{ .offset = 0, .size = 4 }, .{ .offset = 4, .size = 2 } } },
+        // 5 bytes in 4-byte words: the last word holds byte 4.
+        .{ .arg = bytes, .width = 4, .words = &.{ .{ .offset = 0, .size = 4 }, .{ .offset = 4, .size = 1 } } },
+        // 8-aligned composites are 8-byte words.
+        .{ .arg = i32_i64, .width = 8, .words = &.{ .{ .offset = 0, .size = 8 }, .{ .offset = 8, .size = 8 } } },
+        .{ .arg = .dec, .width = 8, .words = &.{ .{ .offset = 0, .size = 8 }, .{ .offset = 8, .size = 8 } } },
+    };
+    for (cases) |case| {
+        const lowered = try layout.abi.lower(arena_state.allocator(), &layouts, .arm32, &.{case.arg}, .i32, false);
+        const registers = lowered.args[0].registers;
+        try std.testing.expectEqual(layout.abi.RegisterCarrier{ .words = case.width }, registers.carrier);
+        try std.testing.expectEqual(@as(u32, @intCast(case.words.len)), MonoLlvmCodeGen.wordCount(registers));
+        for (case.words, 0..) |word, i| {
+            const piece = MonoLlvmCodeGen.wordPiece(registers, @intCast(i));
+            try std.testing.expectEqual(layout.abi.RegClass.integer, piece.class);
+            try std.testing.expectEqual(word.offset, piece.offset);
+            try std.testing.expectEqual(word.size, piece.size);
+        }
+    }
+}
+
+test "arm32 moves only the value's own bytes in the last word of a words carrier" {
+    // A struct of three 16-bit fields is 6 bytes, passed as [2 x i32]: the
+    // second word holds only bytes 4 and 5.
+    const allocator = std.testing.allocator;
+    var store = lir.LirStore.init(allocator);
+    defer store.deinit();
+    var layouts = try layout.Store.init(allocator, .u32);
+    defer layouts.deinit();
+    const target = try std.zig.system.resolveTargetQuery(std.testing.io, roc_target.RocTarget.arm32musl.llvmTargetQuery());
+    var codegen = MonoLlvmCodeGen.initForLinkedObject(allocator, &store, target);
+    defer codegen.deinit();
+    codegen.layout_store = &layouts;
+    var builder = try codegen.createBuilder("arm32_partial_word");
+    defer builder.deinit();
+    codegen.builder = &builder;
+
+    const shorts = try layouts.putStructFields(&.{ .{ .index = 0, .layout = .u16 }, .{ .index = 1, .layout = .u16 }, .{ .index = 2, .layout = .u16 } });
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const lowered = try layout.abi.lower(arena_state.allocator(), &layouts, .arm32, &.{shorts}, .i32, false);
+    const registers = lowered.args[0].registers;
+    const carrier_ty = try codegen.cAbiRegisterCarrierType(&builder, registers);
+
+    const function = try builder.addFunction(try builder.fnType(.void, &.{ carrier_ty, .ptr, .ptr }, .normal), try builder.strtabString("partial"), .default);
+    var wip = try LlvmBuilder.WipFunction.init(&builder, .{ .function = function, .strip = true });
+    defer wip.deinit();
+    codegen.wip = &wip;
+    defer codegen.wip = null;
+    const entry = try wip.block(0, "entry");
+    wip.cursor = .{ .block = entry };
+
+    // Receiving the parameter: the second word is cut to 16 bits before it
+    // is stored.
+    var param_cursor: u32 = 0;
+    try codegen.storeCAbiRegisterParam(&builder, registers, &param_cursor, wip.arg(1), shorts);
+    // Passing the value to a call: the second word is loaded as 16 bits and
+    // widened.
+    var param_types = std.ArrayList(LlvmBuilder.Type).empty;
+    defer param_types.deinit(allocator);
+    var call_args = std.ArrayList(LlvmBuilder.Value).empty;
+    defer call_args.deinit(allocator);
+    var attrs: LlvmBuilder.FunctionAttributes.Wip = .{};
+    defer attrs.deinit(&builder);
+    try codegen.appendCAbiRegisterCallArg(&builder, &attrs, &param_types, &call_args, registers, .{ .memory = wip.arg(2) }, shorts);
+    _ = try wip.retVoid();
+
+    var truncs: std.ArrayList(LlvmBuilder.Type) = .empty;
+    defer truncs.deinit(allocator);
+    var loads: std.ArrayList(LlvmBuilder.Type) = .empty;
+    defer loads.deinit(allocator);
+    var zexts: std.ArrayList(LlvmBuilder.Type) = .empty;
+    defer zexts.deinit(allocator);
+    for (entry.ptrConst(&wip).instructions.items) |instruction| {
+        const ty = instruction.toValue().typeOfWip(&wip);
+        const tag = wip.instructions.get(@backingInt(instruction)).tag;
+        if (tag == .trunc) {
+            try truncs.append(allocator, ty);
+        } else if (tag == .load) {
+            try loads.append(allocator, ty);
+        } else if (tag == .zext) {
+            try zexts.append(allocator, ty);
+        }
+    }
+    try std.testing.expectEqualSlices(LlvmBuilder.Type, &.{.i16}, truncs.items);
+    try std.testing.expectEqualSlices(LlvmBuilder.Type, &.{ .i32, .i16 }, loads.items);
+    try std.testing.expectEqualSlices(LlvmBuilder.Type, &.{.i32}, zexts.items);
+    try codegen.finishCurrentWipFunction();
+
+    // A Dec is an 8-aligned composite, passed as [2 x i64]. An SSA Dec
+    // parameter is rebuilt from its two words, and an SSA Dec call argument
+    // is cut into them: the high word is bits 64 to 127 both ways.
+    const dec_lowered = try layout.abi.lower(arena_state.allocator(), &layouts, .arm32, &.{.dec}, .i32, false);
+    const dec_registers = dec_lowered.args[0].registers;
+    const dec_carrier_ty = try codegen.cAbiRegisterCarrierType(&builder, dec_registers);
+    try std.testing.expectEqual(try builder.arrayType(2, .i64), dec_carrier_ty);
+    const dec_function = try builder.addFunction(try builder.fnType(.void, &.{ dec_carrier_ty, .i128 }, .normal), try builder.strtabString("dec_words"), .default);
+    var dec_wip = try LlvmBuilder.WipFunction.init(&builder, .{ .function = dec_function, .strip = true });
+    defer dec_wip.deinit();
+    codegen.wip = &dec_wip;
+    const dec_entry = try dec_wip.block(0, "entry");
+    dec_wip.cursor = .{ .block = dec_entry };
+    var dec_param_cursor: u32 = 0;
+    const rebuilt = try codegen.scalarFromCAbiParams(&builder, dec_registers, &dec_param_cursor, .dec, .i128);
+    try std.testing.expectEqual(LlvmBuilder.Type.i128, rebuilt.typeOfWip(&dec_wip));
+    var dec_param_types = std.ArrayList(LlvmBuilder.Type).empty;
+    defer dec_param_types.deinit(allocator);
+    var dec_call_args = std.ArrayList(LlvmBuilder.Value).empty;
+    defer dec_call_args.deinit(allocator);
+    var dec_attrs: LlvmBuilder.FunctionAttributes.Wip = .{};
+    defer dec_attrs.deinit(&builder);
+    try codegen.appendCAbiRegisterCallArg(&builder, &dec_attrs, &dec_param_types, &dec_call_args, dec_registers, .{ .bits = dec_wip.arg(1) }, .dec);
+    try std.testing.expectEqualSlices(LlvmBuilder.Type, &.{dec_carrier_ty}, dec_param_types.items);
+    _ = try dec_wip.retVoid();
+    try codegen.finishCurrentWipFunction();
+
+    var ir: std.Io.Writer.Allocating = .init(allocator);
+    defer ir.deinit();
+    try builder.print(&ir.writer);
+    const dec_ir = ir.written()[std.mem.find(u8, ir.written(), "@dec_words").?..];
+    // Rebuilding: the two words are widened and the high one shifted up.
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, dec_ir, "extractvalue [2 x i64] %0, 0"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, dec_ir, "extractvalue [2 x i64] %0, 1"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, dec_ir, "shl i128"));
+    const shl = dec_ir[std.mem.find(u8, dec_ir, "shl i128").?..];
+    try std.testing.expectStringStartsWith(shl[std.mem.findScalar(u8, shl, ',').?..], ", 64\n");
+    // Cutting: the high word is the bits shifted down.
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, dec_ir, "lshr i128 %1, 64\n"));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, dec_ir, "insertvalue [2 x i64]"));
 }

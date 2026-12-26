@@ -451,7 +451,6 @@ fn hostTarget(state: unit_walk.Walk.State, site: UnitImage.Site) ?usize {
         .host => |symbol| @intCast(symbol),
         .app, .pool => null,
         .missing => unreachable, // the host lookup finds every symbol the host may define
-        .unbound => unreachable, // the walk resolved imports with the host
     };
 }
 
@@ -470,7 +469,9 @@ fn placedSite(view: UnitImage.View, state: unit_walk.Walk.State, slots: []const 
 
 fn findHostSymbol(context: *const anyopaque, name: []const u8) ?u64 {
     const symbols: *const []const []const u8 = @ptrCast(@alignCast(context));
-    return unit_walk.findSorted(symbols.*, name);
+    // A ?usize does not coerce to ?u64 on a 32-bit host; a usize does.
+    const index = unit_walk.findSorted(symbols.*, name) orelse return null;
+    return index;
 }
 
 /// Write the planned composition into `composed`, an image
@@ -577,7 +578,6 @@ pub fn write(self: *const Plan, std_io: std.Io, inputs: Inputs, composed: RunIma
                     continue;
                 },
                 .missing => unreachable, // the host lookup finds every symbol the host may define
-                .unbound => unreachable, // the walk resolved imports with the host
                 .pool => |entry| self.pool.address(entry, bases.writable + self.pool_offset),
             } else regionBase(place, bases, @fromBackingInt(site.target_region));
             const value = @as(i64, @intCast(target_offset)) + site.addend;

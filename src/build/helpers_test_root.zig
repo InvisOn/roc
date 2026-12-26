@@ -13,4 +13,6 @@ test {
     std.testing.refAllDecls(@import("compiler_identity.zig"));
     std.testing.refAllDecls(@import("link_artifact.zig"));
     std.testing.refAllDecls(@import("unreachable_rationale.zig"));
+    std.testing.refAllDecls(@import("class_comparisons.zig"));
+    std.testing.refAllDecls(@import("zig_libc_runtime.zig"));
 }

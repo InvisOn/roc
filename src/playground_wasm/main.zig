@@ -21,6 +21,7 @@ const parse = @import("parse");
 const reporting = @import("reporting");
 const eval = @import("eval");
 const lir = @import("lir");
+const shim_io = @import("shim_io");
 const GuardedList = lir.LirStore.GuardedList;
 const types = @import("types");
 const can = @import("can");
@@ -63,6 +64,7 @@ const PlaygroundEvaluateTestsError = PlaygroundCompileError || lir.CheckedPipeli
 pub const std_options: std.Options = .{
     .log_level = .warn,
     .logFn = logFn,
+    .page_size_max = shim_io.page_size_max,
 };
 
 const logFn = if (builtin.target.os.tag == .freestanding)
@@ -980,7 +982,8 @@ fn findDefByName(module_env: *const ModuleEnv, name: []const u8) ?can.CIR.Def.Id
     return null;
 }
 
-fn compileReplInspectedModule(source: []const u8) PlaygroundCompileError!ReplCompiledModule {
+/// Compile `source` for running its zero-argument definition `root_name`.
+fn compileReplInspectedModule(source: []const u8, root_name: []const u8) PlaygroundCompileError!ReplCompiledModule {
     var checked_module = try compileCheckedReplModuleSource(source);
     errdefer checked_module.deinit();
 
@@ -1020,10 +1023,10 @@ fn compileReplInspectedModule(source: []const u8) PlaygroundCompileError!ReplCom
         .view = check.CheckedArtifact.importedView(&builtin_artifact),
     }};
 
-    const main_def = findDefByName(checked_module.module_env, "main") orelse return error.TypeCheckError;
+    const root_def = findDefByName(checked_module.module_env, root_name) orelse return error.TypeCheckError;
     var explicit_roots = [_]check.CheckedArtifact.ExplicitRootRequestInput{.{
         .kind = .dev_expr,
-        .source = .{ .def = main_def },
+        .source = .{ .def = root_def },
         .abi = .roc,
         .exposure = .private,
     }};
@@ -1149,24 +1152,20 @@ fn runReplExpression(
     input: []const u8,
     response_buffer: []u8,
 ) ResponseWriteError!void {
-    const main_source = std.fmt.allocPrint(allocator, "main = || Str.inspect(({s}))", .{input}) catch |err| {
+    const definitions = buildReplModuleSource(session, null, null, null) catch |err| {
         try writeReplStaticError(response_buffer, @errorName(err), .runtime);
         return;
     };
-    defer allocator.free(main_source);
+    defer allocator.free(definitions);
 
-    const source = buildReplModuleSource(
-        session,
-        .{ .kind = .value, .name = "main" },
-        main_source,
-        null,
-    ) catch |err| {
+    const root_name = parse.ReplRootName.fresh(&.{ definitions, input });
+    const source = std.fmt.allocPrint(allocator, "{s}{s} = || Str.inspect(({s}))\n", .{ definitions, root_name.slice(), input }) catch |err| {
         try writeReplStaticError(response_buffer, @errorName(err), .runtime);
         return;
     };
     defer allocator.free(source);
 
-    var compiled = compileReplInspectedModule(source) catch |err| {
+    var compiled = compileReplInspectedModule(source, root_name.slice()) catch |err| {
         try writeReplStaticError(response_buffer, @errorName(err), .typecheck);
         return;
     };

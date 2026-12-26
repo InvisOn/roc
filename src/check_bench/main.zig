@@ -16,6 +16,13 @@ const base = @import("base");
 const parse = @import("parse");
 const can_mod = @import("can");
 const check = @import("check");
+const shim_io = @import("shim_io");
+
+/// Lets a 32-bit Arm build ask the kernel its page size (see
+/// `shim_io.page_size_max`).
+pub const std_options: std.Options = .{
+    .page_size_max = shim_io.page_size_max,
+};
 
 const CIR = can_mod.CIR;
 const Can = can_mod.Can;
@@ -279,7 +286,7 @@ pub fn main(init: std.process.Init) MainError!void {
     defer builtin_module.deinit();
 
     var stdout_buffer: [4096]u8 = undefined;
-    var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buffer);
+    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &stdout_buffer);
     const out = &stdout_writer.interface;
     try out.print("{s:<32} {s:>9} {s:>9} {s:>12} {s:>12} {s:>12} {s:>12}\n", .{ "program", "parse+can", "check", "check min", "check med", "total min", "total med" });
     try out.flush();

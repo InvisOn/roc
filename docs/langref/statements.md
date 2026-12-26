@@ -92,8 +92,9 @@ y = x + 1
 In contrast, this gives no error because all the assignments in the cycle are assigning to functions:
 
 ```roc
-x = |arg| if arg >= 1 { y(arg + 1) } else { 0 }
-y = |arg| if arg <= 9 { x(arg + 1) } else { 0 }
+x = |arg| if (arg >= 1) y(arg + 1) else 0
+
+y = |arg| if (arg <= 9) x(arg + 1) else 0
 ```
 
 ### Reassignment with `var` {#reassignment}
@@ -349,7 +350,7 @@ the program is compiled (for example, during `roc check` or `roc build`), rather
 program runs. `dbg` statements that run at runtime print their output each time they run.
 
 `dbg` is intended for temporary debugging, so building an optimized program (which is what `roc build`
-does by default) gives a warning for each `dbg` statement it contains.
+does by default, except for 32-bit Arm) gives a warning for each `dbg` statement it contains.
 
 ## `expect` {#expect}
 
@@ -464,6 +465,9 @@ implements those effects. A platform opts in by providing an
 runs). A module that's tested without any platform, like a [type module](modules#type-modules) in a
 package, runs its `expect!`s using the same built-in host that provides `echo!`.
 
+An isolated host is also what lets [`roc repl`](repl#running-effects) run a platform's effects at
+its prompt.
+
 ### Inline `expect`
 
 An `expect` inside a function body checks an assumption each time that code runs:
@@ -482,7 +486,7 @@ the program continues running as if the `expect` had not been there. (Unlike
 reported is up to the platform.
 
 Inline `expect`s are for catching bugs during development, so they are omitted from optimized
-builds (such as the default for `roc build`). As such, programs should never depend on
+builds (such as the default for `roc build`, except for 32-bit Arm). As such, programs should never depend on
 an `expect` running.
 
 ### Control flow and variables inside `expect` {#expect-control-flow}

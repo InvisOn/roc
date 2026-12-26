@@ -154,6 +154,7 @@ test {
     std.testing.refAllDecls(SmallBlockAllocator);
     std.testing.refAllDecls(cpu_count);
     std.testing.refAllDecls(dev_diagnostics);
+    std.testing.refAllDecls(process_memory);
     std.testing.refAllDecls(TypeDigestHasher);
     std.testing.refAllDecls(recursive_digest);
     std.testing.refAllDecls(@import("sha256.zig"));
@@ -270,6 +271,7 @@ test "base tests" {
     std.testing.refAllDecls(@import("StringLiteral.zig"));
     std.testing.refAllDecls(@import("table_storage_death_test.zig"));
     std.testing.refAllDecls(@import("target.zig"));
+    std.testing.refAllDecls(@import("annotation_positions.zig"));
     std.testing.refAllDecls(@import("url.zig"));
     std.testing.refAllDecls(@import("doc_comment.zig"));
 }

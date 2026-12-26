@@ -346,9 +346,6 @@ pub const KeyInput = struct {
     pie: bool = false,
     /// For a shared library, the symbols it exports; sorted, distinct.
     exports: []const []const u8 = &.{},
-    /// A Mach-O host's unwind room class (`macho/HostPrelink.zig`); 0 for
-    /// every other host, which has no room.
-    unwind_class: u8 = 0,
     /// The platform's link items as its header names them, relative to its
     /// target directory, in order, with the app's position.
     link_items: []const []const u8,
@@ -382,7 +379,6 @@ pub fn key(input: KeyInput) [32]u8 {
     hasher.update(&.{@intFromBool(input.shared)});
     hasher.update(&.{@intFromBool(input.pie)});
     hashList(&hasher, input.exports);
-    hasher.update(&.{input.unwind_class});
     hashList(&hasher, input.link_items);
     if (input.bundle_hash) |bundle| {
         hasher.update(&.{1});
@@ -1171,9 +1167,9 @@ test "Debug builds reject a host record whose ranges overrun it" {
     // A record of a fixed executable with four program headers, one
     // (null) section and an empty string table.
     const host_size = 64 + 4 * phdr_size;
-    const sht_offset = std.mem.alignForward(u64, host_offset + host_size, 8);
+    const sht_offset = std.mem.alignForward(usize, host_offset + host_size, 8);
     const strings_offset = sht_offset + 64;
-    const total = std.mem.alignForward(u64, strings_offset + 1, 16);
+    const total = std.mem.alignForward(usize, strings_offset + 1, 16);
     const record = try std.testing.allocator.alignedAlloc(u8, .@"16", total);
     defer std.testing.allocator.free(record);
     @memset(record, 0);

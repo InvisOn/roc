@@ -142,6 +142,12 @@ pub const CliProblem = union(enum) {
         limit: u32,
     },
 
+    /// A function of the program, or of `module`, has more code than arm32's
+    /// jumps reach
+    arm32_function_too_large: struct {
+        module: ?[]const u8,
+    },
+
     // File I/O Problems
 
     /// File was not found at the specified path
@@ -323,6 +329,13 @@ pub const CliProblem = union(enum) {
         target: []const u8,
     },
 
+    /// The platform's `provides` names symbols its checked module does not
+    /// define
+    provides_undefined: struct {
+        symbols: []const []const u8,
+        target: []const u8,
+    },
+
     /// Parts of a wasm program need data symbols or tables nothing that
     /// may define them defines
     wasm_symbols_undefined: struct {
@@ -495,6 +508,7 @@ pub const CliProblem = union(enum) {
             // Fatal errors - cannot continue
             .invalid_arguments,
             .wasm_host_parameter_limit,
+            .arm32_function_too_large,
             .file_not_found,
             .no_platform_found,
             .isolated_effects_unsupported,
@@ -512,6 +526,7 @@ pub const CliProblem = union(enum) {
             .dev_program_too_large,
             .wasm_engine_limit,
             .wasm_exports_undefined,
+            .provides_undefined,
             .wasm_symbols_undefined,
             .wasm_import_conflict,
             .wasm_memory_layout,
@@ -561,6 +576,7 @@ pub const CliProblem = union(enum) {
         return switch (self) {
             .invalid_arguments => |problem| try createInvalidArgumentsReport(allocator, problem),
             .wasm_host_parameter_limit => |info| try createWasmHostParameterLimitReport(allocator, info),
+            .arm32_function_too_large => |info| try createArm32FunctionTooLargeReport(allocator, info),
             .file_not_found => |info| try createFileNotFoundReport(allocator, info),
             .file_read_failed => |info| try createFileReadFailedReport(allocator, info),
             .file_write_failed => |info| try createFileWriteFailedReport(allocator, info),
@@ -589,6 +605,7 @@ pub const CliProblem = union(enum) {
             .dev_program_too_large => |info| try createDevProgramTooLargeReport(allocator, info),
             .wasm_engine_limit => |info| try createWasmEngineLimitReport(allocator, info),
             .wasm_exports_undefined => |info| try createWasmExportsUndefinedReport(allocator, info),
+            .provides_undefined => |info| try createProvidesUndefinedReport(allocator, info),
             .wasm_symbols_undefined => |info| try createWasmSymbolsUndefinedReport(allocator, info),
             .wasm_import_conflict => |info| try createWasmImportConflictReport(allocator, info),
             .wasm_memory_layout => |info| try createWasmMemoryLayoutReport(allocator, info),
@@ -1019,6 +1036,18 @@ fn createWasmHostParameterLimitReport(allocator: Allocator, info: anytype) Alloc
     return report;
 }
 
+fn createArm32FunctionTooLargeReport(allocator: Allocator, info: anytype) Allocator.Error!Report {
+    const headline = if (info.module) |module|
+        try std.fmt.allocPrint(allocator, "A function in module {s} compiles to more code than arm32's jumps reach.", .{module})
+    else
+        try allocator.dupe(u8, "A function in this program compiles to more code than arm32's jumps reach.");
+    defer allocator.free(headline);
+    var report = try Report.init(allocator, "Function Too Large", headline, .fatal, .build);
+    try report.document.addText("A jump inside a function reaches about 32 MiB. Split the function into smaller ones.");
+
+    return report;
+}
+
 fn createDirectoryNotFoundReport(allocator: Allocator, info: anytype) Allocator.Error!Report {
     var report = try Report.init(allocator, "Directory Not Found", "The directory does not exist.", .runtime_error, .build);
 
@@ -1290,6 +1319,22 @@ fn createWasmEngineLimitReport(allocator: Allocator, info: anytype) Allocator.Er
     try report.document.addText("Build with ");
     try report.document.addAnnotated("--opt=size", .emphasized);
     try report.document.addText(", whose optimizer removes and merges code, or split the program.");
+    return report;
+}
+
+fn createProvidesUndefinedReport(allocator: Allocator, info: anytype) Allocator.Error!Report {
+    const headline = try std.fmt.allocPrint(allocator, "The platform provides these symbols to its host for target {s}, and the errors in their definitions leave them without a value.", .{info.target});
+    defer allocator.free(headline);
+    var report = try Report.init(allocator, "Undefined Provided Symbols", headline, .fatal, .build);
+    for (info.symbols) |symbol| {
+        try report.document.addLineBreak();
+        try report.document.addText("    ");
+        try report.document.addAnnotated(symbol, .emphasized);
+    }
+    try report.document.addLineBreaks(2);
+    try report.document.addText("The host cannot be linked without every name in the platform header's ");
+    try report.document.addAnnotated("provides", .emphasized);
+    try report.document.addText(" list.");
     return report;
 }
 
@@ -1900,6 +1945,25 @@ const test_opt_choices = [_]cli_args.Choice{
     .{ .name = "speed", .description = "LLVM, optimized for execution speed" },
     .{ .name = "size", .description = "LLVM, optimized for binary size" },
 };
+
+test "arm32_function_too_large names the module that holds the function" {
+    const module = try renderPlainForTest(.{ .arm32_function_too_large = .{ .module = "Big" } });
+    defer std.testing.allocator.free(module);
+    try std.testing.expectEqualStrings(
+        \\── ✗ function too large ────────────────────────────────────────────────────────
+        \\
+        \\A function in module Big compiles to more code than arm32's jumps reach.
+        \\
+        \\A jump inside a function reaches about 32 MiB. Split the function into smaller
+        \\ones.
+        \\
+        \\
+    , module);
+
+    const program = try renderPlainForTest(.{ .arm32_function_too_large = .{ .module = null } });
+    defer std.testing.allocator.free(program);
+    try std.testing.expect(std.mem.find(u8, program, "A function in this program compiles to more code than arm32's jumps reach.") != null);
+}
 
 test "invalid_flag_value lists every valid value when none is close" {
     const rendered = try renderPlainForTest(.{ .invalid_arguments = .{ .invalid_flag_value = .{

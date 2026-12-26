@@ -83,6 +83,22 @@ pub const record_field_release_test = TestSpec{
     .description = "Regression test: a record's field is released right after its last read, not at the record's last read",
 };
 
+/// A returned record that stores a value both directly and inside a nested
+/// record keeps the nested record's other fields.
+pub const result_shares_nested_part_test = TestSpec{
+    .roc_file = "test/fx/result_shares_nested_part.roc",
+    .io_spec = "1>{ name: \"Sam+1+2+3\", rival: \"Sam+1+2\", tag: (\"Sam+1+2+3\", \"level 3\") }|1>{ a: { x: 1, y: 2 }, b: 100, c: { p: { x: 1, y: 2 }, q: 7 } }|1>{ a: { x: 0, y: 0 }, b: 0, c: { p: { x: 1, y: 2 }, q: 7 } }",
+    .description = "Regression test: a returned record stores a value directly and inside a nested record",
+};
+
+/// A tail call that passes a constant list for an argument keeps the count of
+/// the list the caller passed.
+pub const constant_loop_argument_test = TestSpec{
+    .roc_file = "test/fx/constant_loop_argument.roc",
+    .io_spec = "1>[7, 8] [7, 8, 100] [57, 60]|1>[0] [0, 100] [57, 60]|1>long enough to be on the heap 7",
+    .description = "Regression test: a tail call with a constant argument keeps the reference count of the caller's argument",
+};
+
 /// A loop whose only operation on its list is `append_le_bytes_to`: the
 /// promoter guards each append with a word of slack and runs it unchecked,
 /// so the bytes must match a byte-at-a-time construction across growth.
@@ -170,6 +186,11 @@ pub const io_spec_tests = [_]TestSpec{
         .roc_file = "test/fx/boxy_boxable_field_take.roc",
         .io_spec = "0<seed|1>unique: seed tag 2|1>shared: seed kept tag 1 seed kept tag 2|1>items only: 2|1>tag only: seed taken tag|1>nested: seed inner/1 1|1>payload: 3 0|1>plain: seed plain 2",
         .description = "Generic functions move fields and tag payloads out of slots that are recursion boxes, releasing the boxes",
+    },
+    .{
+        .roc_file = "test/fx/pattern_in_parentheses.roc",
+        .io_spec = "1>parameter: 6|1>branch: 1 14|1>loop: 6|1>top level: 9",
+        .description = "A single pattern in parentheses is just that pattern",
     },
     .{
         .roc_file = "test/fx/var_reassign_in_nested_block_expr.roc",
@@ -345,6 +366,11 @@ pub const io_spec_tests = [_]TestSpec{
         .io_spec = "1>Hello Alice!|1>Hey Bob!",
         .description = "Pattern matching on string literals",
     },
+    .{
+        .roc_file = "test/fx/string_pattern_captures.roc",
+        .io_spec = "1>L/R|1>-a-longer-left-part-/-right-|1>miss",
+        .description = "String patterns with captures, from small and heap sources",
+    },
 
     // Basic output tests
     .{
@@ -378,6 +404,18 @@ pub const io_spec_tests = [_]TestSpec{
         .roc_file = "test/fx/str_interp_valid.roc",
         .io_spec = "1>Hello, World!",
         .description = "String interpolation",
+    },
+
+    .{
+        .roc_file = "test/fx/abi_call_shapes.roc",
+        .io_spec = "1>i32_i64: 35000000003 -35000000003|1>three_i32_i64: 4000000000321|1>two_i32_triple: 54321|1>f64_f32_f64: 336.5|1>f32_f64_f32: 335.5|1>nine_f64: 285|1>triple_from: 7 14 21|1>quad_from: 1.5 3 4.5 6|1>f64 round trip: -4613937818241073152 -1.5",
+        .description = "Hosted calls whose C signatures are the call shapes a native backend must place exactly (register pairs, stack spill, split records, float back-fill, hidden result pointer, four-float aggregate result)",
+    },
+
+    .{
+        .roc_file = "test/fx/stack_alignment.roc",
+        .io_spec = "1>1.0 True|1>2.0 True.|1>3.0 True..|1>4.0 True...|1>5.0 True 1!|1>6.0 True 2!!",
+        .description = "A Dec record result comes back through a hidden result pointer at every call depth; only on arm32 does the host check that its slot is 16-aligned",
     },
 
     // Host-interop layout: a nominal record with an unnamed padding field and a
