@@ -18,6 +18,8 @@ const linker = @import("linker.zig");
 const lir = @import("lir");
 const unbundle = @import("unbundle");
 const cli_args = @import("cli_args.zig");
+const compile = @import("compile");
+const install_store = @import("install.zig");
 
 /// A symbol a wasm image needs that nothing it may resolve to defines.
 pub const WasmMissingSymbol = struct {
@@ -108,6 +110,7 @@ pub const ReportedError =
         ProcessExitCodeFailed,
         ProcessWaitFailed,
         ReadFailed,
+        RelativeXdgCacheHome,
         ResolutionFailed,
         RuntimeError,
         TempDirCreation,
@@ -123,6 +126,9 @@ pub const ReportedError =
         UnsupportedWatchMode,
         WasmOutputWriteFailed,
     };
+
+/// The setting that chose the folder a program is linked into
+pub const OutputFolderChoice = enum { output, cache, install };
 
 /// Structured CLI errors with context for helpful error messages
 pub const CliProblem = union(enum) {
@@ -140,6 +146,12 @@ pub const CliProblem = union(enum) {
         direction: WasmHostDirection,
         param_count: u32,
         limit: u32,
+    },
+
+    /// A function of the program, or of `module`, has more code than arm32's
+    /// jumps reach
+    arm32_function_too_large: struct {
+        module: ?[]const u8,
     },
 
     // File I/O Problems
@@ -181,6 +193,12 @@ pub const CliProblem = union(enum) {
     /// Cache directory unavailable
     cache_dir_unavailable: struct {
         reason: []const u8,
+    },
+
+    /// An XDG base directory variable holds a relative path
+    relative_xdg_dir: struct {
+        location: XdgLocation,
+        value: []const u8,
     },
 
     // Platform Problems
@@ -279,6 +297,13 @@ pub const CliProblem = union(enum) {
     linker_failed: struct {
         err: ReportedError,
         target: []const u8,
+    },
+
+    /// The linker cannot write into a folder with a `%` in its name
+    /// (`linker.percentFolder`)
+    percent_in_output_folder: struct {
+        folder: []const u8,
+        chosen_by: OutputFolderChoice,
     },
 
     /// The link needed symbols in the compiler's own namespace that nothing
@@ -502,6 +527,7 @@ pub const CliProblem = union(enum) {
             // Fatal errors - cannot continue
             .invalid_arguments,
             .wasm_host_parameter_limit,
+            .arm32_function_too_large,
             .file_not_found,
             .no_platform_found,
             .isolated_effects_unsupported,
@@ -513,6 +539,7 @@ pub const CliProblem = union(enum) {
             .compilation_failed,
             .unreported_error,
             .linker_failed,
+            .percent_in_output_folder,
             .undefined_compiler_symbols,
             .missing_host_symbols,
             .provided_value_too_large,
@@ -533,6 +560,7 @@ pub const CliProblem = union(enum) {
             .directory_not_found,
             .temp_dir_failed,
             .cache_dir_unavailable,
+            .relative_xdg_dir,
             .platform_source_not_found,
             .missing_platform_module,
             .missing_type_in_module,
@@ -569,6 +597,7 @@ pub const CliProblem = union(enum) {
         return switch (self) {
             .invalid_arguments => |problem| try createInvalidArgumentsReport(allocator, problem),
             .wasm_host_parameter_limit => |info| try createWasmHostParameterLimitReport(allocator, info),
+            .arm32_function_too_large => |info| try createArm32FunctionTooLargeReport(allocator, info),
             .file_not_found => |info| try createFileNotFoundReport(allocator, info),
             .file_read_failed => |info| try createFileReadFailedReport(allocator, info),
             .file_write_failed => |info| try createFileWriteFailedReport(allocator, info),
@@ -576,6 +605,7 @@ pub const CliProblem = union(enum) {
             .directory_not_found => |info| try createDirectoryNotFoundReport(allocator, info),
             .temp_dir_failed => |info| try createTempDirFailedReport(allocator, info),
             .cache_dir_unavailable => |info| try createCacheDirUnavailableReport(allocator, info),
+            .relative_xdg_dir => |info| try createRelativeXdgDirReport(allocator, info.location, info.value),
             .no_platform_found => |info| try createNoPlatformFoundReport(allocator, info),
             .isolated_effects_unsupported => |info| try createIsolatedEffectsUnsupportedReport(allocator, info),
             .repl_effects_unsupported => |info| try createReplEffectsUnsupportedReport(allocator, info),
@@ -591,6 +621,7 @@ pub const CliProblem = union(enum) {
             .compilation_failed => |info| try createCompilationFailedReport(allocator, info),
             .unreported_error => |info| try createUnreportedErrorReport(allocator, info),
             .linker_failed => |info| try createLinkerFailedReport(allocator, info),
+            .percent_in_output_folder => |info| try createPercentInOutputFolderReport(allocator, info.folder, info.chosen_by),
             .undefined_compiler_symbols => |info| try createUndefinedCompilerSymbolsReport(allocator, info),
             .missing_host_symbols => |info| try createMissingHostSymbolsReport(allocator, info),
             .provided_value_too_large => |info| try createProvidedValueTooLargeReport(allocator, info),
@@ -624,6 +655,20 @@ pub const CliProblem = union(enum) {
             .expected_platform_string => |info| try createExpectedPlatformStringReport(allocator, info),
             .module_init_failed => |info| try createModuleInitFailedReport(allocator, info),
             .no_exports_found => |info| try createNoExportsFoundReport(allocator, info),
+        };
+    }
+};
+
+/// What Roc keeps under an XDG base directory.
+pub const XdgLocation = enum {
+    cache,
+    install,
+
+    /// The environment variable that names the base directory.
+    pub fn envVar(self: XdgLocation) []const u8 {
+        return switch (self) {
+            .cache => compile.config.xdg_cache_home_env_var,
+            .install => install_store.xdg_data_home_env_var,
         };
     }
 };
@@ -926,6 +971,7 @@ fn createFileWriteFailedReport(allocator: Allocator, info: anytype) Allocator.Er
         error.LLVMCompilationFailed,
         error.LLVMNotAvailable,
         error.LinkFailed,
+        error.PercentInOutputFolder,
         error.LinkQuotaExceeded,
         error.LocalhostWasNotLoopback,
         error.LockViolation,
@@ -945,6 +991,7 @@ fn createFileWriteFailedReport(allocator: Allocator, info: anytype) Allocator.Er
         error.NoDevice,
         error.NoHashInUrl,
         error.NoHomeDirectory,
+        error.RelativeXdgCacheHome,
         error.NoPlatformSource,
         error.NoSpaceLeft,
         error.NotAnAppHeader,
@@ -1028,6 +1075,18 @@ fn createWasmHostParameterLimitReport(allocator: Allocator, info: anytype) Alloc
     return report;
 }
 
+fn createArm32FunctionTooLargeReport(allocator: Allocator, info: anytype) Allocator.Error!Report {
+    const headline = if (info.module) |module|
+        try std.fmt.allocPrint(allocator, "A function in module {s} compiles to more code than arm32's jumps reach.", .{module})
+    else
+        try allocator.dupe(u8, "A function in this program compiles to more code than arm32's jumps reach.");
+    defer allocator.free(headline);
+    var report = try Report.init(allocator, "Function Too Large", headline, .fatal, .build);
+    try report.document.addText("A jump inside a function reaches about 32 MiB. Split the function into smaller ones.");
+
+    return report;
+}
+
 fn createDirectoryNotFoundReport(allocator: Allocator, info: anytype) Allocator.Error!Report {
     var report = try Report.init(allocator, "Directory Not Found", "The directory does not exist.", .runtime_error, .build);
 
@@ -1046,6 +1105,21 @@ fn createCacheDirUnavailableReport(allocator: Allocator, info: anytype) Allocato
 
     try report.document.addText("Reason: ");
     try report.document.addText(info.reason);
+
+    return report;
+}
+
+fn createRelativeXdgDirReport(allocator: Allocator, location: XdgLocation, value: []const u8) Allocator.Error!Report {
+    const title, const advice = switch (location) {
+        .cache => .{ "Relative Cache Path", "Either set it to an absolute path, or unset it to use the default cache directory." },
+        .install => .{ "Relative Install Path", "Either set it to an absolute path, or unset it to use the default install directory." },
+    };
+    const before = try std.fmt.allocPrint(allocator, "{s} must be an absolute path, but it is set to ", .{location.envVar()});
+    defer allocator.free(before);
+    var report = try Report.initWithPath(allocator, title, before, value, ".", .runtime_error, .build);
+    errdefer report.deinit();
+
+    try report.document.addText(advice);
 
     return report;
 }
@@ -1417,6 +1491,32 @@ fn createLinkerFailedReport(allocator: Allocator, info: anytype) Allocator.Error
     return createErrorNameReport(allocator, "Linker Failed", "The linker failed while building for target {s}.", .{info.target}, .fatal, @errorName(info.err));
 }
 
+fn createPercentInOutputFolderReport(allocator: Allocator, folder: []const u8, chosen_by: OutputFolderChoice) Allocator.Error!Report {
+    var report = try Report.initWithPath(allocator, "Percent Sign in Folder Name", "I can't link a program into ", folder, " because the linker can't write into a folder with a % in its name.", .fatal, .build);
+    errdefer report.deinit();
+
+    switch (chosen_by) {
+        .output => {
+            try report.document.addText("Use ");
+            try report.document.addAnnotated("--output", .emphasized);
+            try report.document.addText(" to build into a folder whose path has no %. If you need this folder, run roc from inside it and give ");
+            try report.document.addAnnotated("--output", .emphasized);
+            try report.document.addText(" only a file name.");
+        },
+        .cache => {
+            try report.document.addText("Roc links programs in its cache folder. Set the ");
+            try report.document.addAnnotated("ROC_CACHE_DIR", .emphasized);
+            try report.document.addText(" environment variable to a folder whose path has no %.");
+        },
+        .install => {
+            try report.document.addText("Set the ");
+            try report.document.addAnnotated("ROC_INSTALL_DIR", .emphasized);
+            try report.document.addText(" environment variable to a folder whose path has no %.");
+        },
+    }
+    return report;
+}
+
 fn createObjectCompilationFailedReport(allocator: Allocator, info: anytype) Allocator.Error!Report {
     return createPathErrorNameReport(allocator, "Object Compilation Failed", "Failed to compile object file for ", info.path, ".", .runtime_error, @errorName(info.err));
 }
@@ -1528,6 +1628,7 @@ fn createDownloadFailedReport(allocator: Allocator, info: anytype) Allocator.Err
         error.LLVMCompilationFailed,
         error.LLVMNotAvailable,
         error.LinkFailed,
+        error.PercentInOutputFolder,
         error.LinkQuotaExceeded,
         error.LocalhostWasNotLoopback,
         error.LockViolation,
@@ -1547,6 +1648,7 @@ fn createDownloadFailedReport(allocator: Allocator, info: anytype) Allocator.Err
         error.NoDevice,
         error.NoHashInUrl,
         error.NoHomeDirectory,
+        error.RelativeXdgCacheHome,
         error.NoPlatformSource,
         error.NoSpaceLeft,
         error.NotAnAppHeader,
@@ -1909,6 +2011,21 @@ test "severity returns correct values" {
     );
 }
 
+test "percent_in_output_folder names the setting that chose the folder" {
+    const allocator = std.testing.allocator;
+    const settings = [_]struct { OutputFolderChoice, []const u8 }{
+        .{ .output, "--output" },
+        .{ .cache, "ROC_CACHE_DIR" },
+        .{ .install, "ROC_INSTALL_DIR" },
+    };
+    for (settings) |setting| {
+        const rendered = try renderPlainForTest(.{ .percent_in_output_folder = .{ .folder = "p%c", .chosen_by = setting[0] } });
+        defer allocator.free(rendered);
+        try std.testing.expect(std.mem.find(u8, rendered, "p%c") != null);
+        try std.testing.expect(std.mem.find(u8, rendered, setting[1]) != null);
+    }
+}
+
 fn renderPlainForTest(problem: CliProblem) (Allocator.Error || error{WriteFailed})![]u8 {
     const allocator = std.testing.allocator;
     var report = try problem.toReport(allocator);
@@ -1925,6 +2042,25 @@ const test_opt_choices = [_]cli_args.Choice{
     .{ .name = "speed", .description = "LLVM, optimized for execution speed" },
     .{ .name = "size", .description = "LLVM, optimized for binary size" },
 };
+
+test "arm32_function_too_large names the module that holds the function" {
+    const module = try renderPlainForTest(.{ .arm32_function_too_large = .{ .module = "Big" } });
+    defer std.testing.allocator.free(module);
+    try std.testing.expectEqualStrings(
+        \\── ✗ function too large ────────────────────────────────────────────────────────
+        \\
+        \\A function in module Big compiles to more code than arm32's jumps reach.
+        \\
+        \\A jump inside a function reaches about 32 MiB. Split the function into smaller
+        \\ones.
+        \\
+        \\
+    , module);
+
+    const program = try renderPlainForTest(.{ .arm32_function_too_large = .{ .module = null } });
+    defer std.testing.allocator.free(program);
+    try std.testing.expect(std.mem.find(u8, program, "A function in this program compiles to more code than arm32's jumps reach.") != null);
+}
 
 test "invalid_flag_value lists every valid value when none is close" {
     const rendered = try renderPlainForTest(.{ .invalid_arguments = .{ .invalid_flag_value = .{
@@ -2016,4 +2152,18 @@ test "unexpected_argument names the command and points at its help" {
     defer std.testing.allocator.free(bare);
     try std.testing.expect(std.mem.find(u8, bare, "roc received an unexpected argument: `x`") != null);
     try std.testing.expect(std.mem.find(u8, bare, "Run `roc --help`") != null);
+}
+
+test "relative_xdg_dir names the variable, its value and what it must be" {
+    const allocator = std.testing.allocator;
+
+    const cache = try renderPlainForTest(.{ .relative_xdg_dir = .{ .location = .cache, .value = "relcache" } });
+    defer allocator.free(cache);
+    try std.testing.expect(std.mem.find(u8, cache, "relative cache path") != null);
+    try std.testing.expect(std.mem.find(u8, cache, "XDG_CACHE_HOME must be an absolute path, but it is set to relcache.") != null);
+
+    const install = try renderPlainForTest(.{ .relative_xdg_dir = .{ .location = .install, .value = "reldata" } });
+    defer allocator.free(install);
+    try std.testing.expect(std.mem.find(u8, install, "relative install path") != null);
+    try std.testing.expect(std.mem.find(u8, install, "XDG_DATA_HOME must be an absolute path, but it is set to reldata.") != null);
 }

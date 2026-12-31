@@ -12,6 +12,10 @@ inputs:
     description: 'Whether to install Valgrind and gdb (for run-check-str-eq-same-allocation, run-check-dev-range-loop-cost and run-check-record-consumer-copies)'
     required: false
     default: 'false'
+  qemu:
+    description: 'Whether to install qemu-arm-static (for the arm32 jobs, which run arm32 executables under it)'
+    required: false
+    default: 'false'
 runs:
   using: 'composite'
   steps:
@@ -32,7 +36,7 @@ runs:
         use-tool-cache: 'true'
 
     - name: Download MiniCI build artifact
-      uses: actions/download-artifact@v8.0.1 # ratchet:actions/download-artifact@v8.0.1
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v8.0.1
       with:
         name: minici-build-${{ inputs.shard }}
         path: .
@@ -70,6 +74,18 @@ runs:
         sudo apt-get update && sudo apt-get install -y libc6-dbg valgrind gdb
         valgrind --version
         gdb --version
+
+    # Cortex-A9 is the arm32 CPU floor the arm32 jobs run on, so the step
+    # fails here if this qemu cannot emulate it.
+    - name: Install qemu (arm32)
+      if: inputs.qemu == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y qemu-user-static
+        # `-cpu help` exits with status 1 after it lists the CPUs.
+        cpus="$(qemu-arm-static -cpu help)" || test $? -eq 1
+        grep -E '^ *cortex-a9$' <<<"$cpus"
 
     # The embedded lld-link resolves /defaultlib via the LIB env and roc's
     # linker locates the Windows SDK/MSVC libpaths at runtime (needed by
@@ -215,7 +231,7 @@ runs:
     # shard compiled and which it took from the build job's cache.
     - name: Upload MiniCI report and logs
       if: ${{ !cancelled() }}
-      uses: actions/upload-artifact@v7.0.1 # ratchet:actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v7.0.1
       with:
         name: minici-${{ inputs.shard }}
         path: zig-out/minici/

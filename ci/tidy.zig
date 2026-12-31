@@ -97,6 +97,12 @@ fn runTidy(gpa: Allocator, io: std.Io) !void {
     const zig_version = minimumZigVersion(zon_text) orelse
         std.debug.panic("{s} does not state a minimum_zig_version", .{zig_version_source});
 
+    var target_roots: std.ArrayList(TargetRoot) = .empty;
+    defer {
+        for (target_roots.items) |root| gpa.free(root.path);
+        target_roots.deinit(gpa);
+    }
+
     for (paths) |file_path| {
         const bytes_read = (std.Io.Dir.cwd().readFile(io, file_path, file_buffer) catch |err| {
             std.debug.print("Error reading {s}: {}\n", .{ file_path, err });
@@ -122,9 +128,22 @@ fn runTidy(gpa: Allocator, io: std.Io) !void {
         const source_file = SourceFile{ .path = file_path, .text = file_buffer[0..bytes_read :0] };
         try tidyFile(gpa, &counter, source_file, &errors);
         tidyZigVersionPins(source_file, zig_version, &errors);
+        tidyActionPins(source_file, &errors);
         if (std.mem.eql(u8, file_path, glossary_path)) {
             tidyGlossaryLinks(io, source_file, &errors);
         }
+        if (std.mem.eql(u8, file_path, "build.zig")) {
+            try collectTargetRoots(gpa, source_file, &target_roots, &errors);
+        }
+    }
+
+    for (target_roots.items) |root| {
+        const text = std.Io.Dir.cwd().readFile(io, root.path, file_buffer) catch |err| {
+            std.debug.print("Error reading {s}: {}\n", .{ root.path, err });
+            errors.addRootWithoutPageSizeMax(root);
+            continue;
+        };
+        if (!setsPageSizeMax(text)) errors.addRootWithoutPageSizeMax(root);
     }
 
     checkNoCommittedScratchFiles(paths, &errors);
@@ -151,6 +170,224 @@ fn checkNoCommittedScratchFiles(paths: []const []const u8, errors: *Errors) void
             .{line},
         );
     }
+}
+
+/// The line every executable root build.zig builds for the target must hold,
+/// so a 32-bit Arm build asks the kernel its page size (see
+/// `shim_io.page_size_max`). Host tools are exempt: they run where they are
+/// built.
+const page_size_max_setting = "page_size_max = shim_io.page_size_max";
+
+/// The root file of an executable build.zig builds for the target.
+const TargetRoot = struct {
+    /// Owned by the list that holds it.
+    path: []u8,
+    /// The build.zig line that calls `b.addExecutable` for it.
+    line: usize,
+};
+
+/// Appends the root of every `b.addExecutable` in build.zig whose root module
+/// has a `root_source_file` and is not built for the host. An executable whose
+/// root this cannot read is reported, so the check never skips one silently.
+fn collectTargetRoots(gpa: Allocator, file: SourceFile, roots: *std.ArrayList(TargetRoot), errors: *Errors) Allocator.Error!void {
+    const call = "b.addExecutable(";
+    var scanner: CodeScanner = .{ .text = file.text };
+    while (scanner.next()) |offset| {
+        if (!std.mem.startsWith(u8, file.text[offset..], call)) continue;
+        const open = offset + call.len - 1;
+        const close = matchingClose(file.text, open) orelse {
+            errors.addUnreadableRoot(file, offset);
+            continue;
+        };
+        const module = executableRootModule(file.text, file.text[open + 1 .. close]) orelse {
+            errors.addUnreadableRoot(file, offset);
+            continue;
+        };
+        const root_source = topLevelField(module, ".root_source_file") orelse continue;
+        const target = topLevelField(module, ".target") orelse continue;
+        if (isHostTarget(target)) continue;
+        const path = bPathLiteral(root_source) orelse {
+            errors.addUnreadableRoot(file, offset);
+            continue;
+        };
+        try roots.append(gpa, .{ .path = try gpa.dupe(u8, path), .line = file.lineNumber(offset) });
+    }
+}
+
+/// The struct literal of an executable's root module: inline as
+/// `b.createModule(.{ ... })`, or a `const` of that form named by
+/// `.root_module`.
+fn executableRootModule(text: []const u8, options: []const u8) ?[]const u8 {
+    const create = "b.createModule(";
+    const value = topLevelField(options, ".root_module") orelse return null;
+    const call = if (std.mem.startsWith(u8, value, create)) value else blk: {
+        for (value) |byte| {
+            if (!std.ascii.isAlphanumeric(byte) and byte != '_') return null;
+        }
+        var declaration_buffer: [128]u8 = undefined;
+        const declaration = std.fmt.bufPrint(&declaration_buffer, "const {s} = {s}", .{ value, create }) catch return null;
+        const declaration_offset = findCode(text, declaration) orelse return null;
+        break :blk text[declaration_offset + declaration.len - create.len ..];
+    };
+    const open = create.len - 1;
+    const close = matchingClose(call, open) orelse return null;
+    return std.mem.trim(u8, call[open + 1 .. close], " \t\r\n");
+}
+
+/// A target expression build.zig uses for code that runs where it is built.
+fn isHostTarget(target: []const u8) bool {
+    if (std.mem.startsWith(u8, target, "hostToolTarget(")) return true;
+    // A query that names no CPU architecture and no OS is the host.
+    const query = "b.resolveTargetQuery(";
+    if (!std.mem.startsWith(u8, target, query)) return false;
+    const close = matchingClose(target, query.len - 1) orelse return false;
+    const fields = target[query.len..close];
+    return topLevelField(fields, ".cpu_arch") == null and topLevelField(fields, ".os_tag") == null;
+}
+
+/// The path in `b.path("...")`.
+fn bPathLiteral(value: []const u8) ?[]const u8 {
+    const prefix = "b.path(\"";
+    const suffix = "\")";
+    if (!std.mem.startsWith(u8, value, prefix) or !std.mem.endsWith(u8, value, suffix)) return null;
+    return value[prefix.len .. value.len - suffix.len];
+}
+
+/// Whether a line of code, not a comment, in `text` sets `page_size_max`.
+fn setsPageSizeMax(text: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, std.mem.trimStart(u8, line, " \t"), "//")) continue;
+        if (std.mem.find(u8, line, page_size_max_setting) != null) return true;
+    }
+    return false;
+}
+
+/// The value of field `name` (such as ".target") in the struct literal
+/// `.{ ... }` that `init` holds, not counting fields of nested literals.
+fn topLevelField(init: []const u8, name: []const u8) ?[]const u8 {
+    var scanner: CodeScanner = .{ .text = init };
+    var depth: usize = 0;
+    var value_start: ?usize = null;
+    while (scanner.next()) |index| {
+        switch (init[index]) {
+            '(', '[', '{' => depth += 1,
+            ')', ']', '}' => {
+                if (depth == 0) return null;
+                depth -= 1;
+                if (depth == 0) if (value_start) |start| return std.mem.trim(u8, init[start..index], " \t\r\n");
+            },
+            ',' => if (depth == 1) if (value_start) |start| return std.mem.trim(u8, init[start..index], " \t\r\n"),
+            '.' => if (depth == 1 and value_start == null and std.mem.startsWith(u8, init[index..], name)) {
+                const after = std.mem.trimStart(u8, init[index + name.len ..], " \t\r\n");
+                if (after.len > 1 and after[0] == '=' and after[1] != '=') {
+                    value_start = init.len - after.len + 1;
+                    scanner.pos = value_start.?;
+                }
+            },
+            else => {},
+        }
+    }
+    return null;
+}
+
+/// The index of the bracket that closes the one at `open`.
+fn matchingClose(text: []const u8, open: usize) ?usize {
+    var scanner: CodeScanner = .{ .text = text, .pos = open };
+    var depth: usize = 0;
+    while (scanner.next()) |index| {
+        switch (text[index]) {
+            '(', '[', '{' => depth += 1,
+            ')', ']', '}' => {
+                if (depth == 0) return null;
+                depth -= 1;
+                if (depth == 0) return index;
+            },
+            else => {},
+        }
+    }
+    return null;
+}
+
+/// The first offset of `needle` in `text` outside comments and literals.
+fn findCode(text: []const u8, needle: []const u8) ?usize {
+    var scanner: CodeScanner = .{ .text = text };
+    while (scanner.next()) |index| {
+        if (std.mem.startsWith(u8, text[index..], needle)) return index;
+    }
+    return null;
+}
+
+/// Walks the bytes of Zig source that are code: it skips comments,
+/// multiline string lines and string and character literals.
+const CodeScanner = struct {
+    text: []const u8,
+    pos: usize = 0,
+
+    fn next(scanner: *CodeScanner) ?usize {
+        const text = scanner.text;
+        while (scanner.pos < text.len) {
+            const index = scanner.pos;
+            const byte = text[index];
+            if ((byte == '/' or byte == '\\') and index + 1 < text.len and text[index + 1] == byte) {
+                scanner.pos = std.mem.findScalarPos(u8, text, index, '\n') orelse text.len;
+                continue;
+            }
+            if (byte == '"' or byte == '\'') {
+                var end = index + 1;
+                while (end < text.len and text[end] != byte) end += if (text[end] == '\\') 2 else 1;
+                scanner.pos = end + 1;
+                continue;
+            }
+            scanner.pos = index + 1;
+            return index;
+        }
+        return null;
+    }
+};
+
+test "target executable roots are read from build.zig" {
+    const gpa = std.testing.allocator;
+    const text =
+        \\const tool = b.addExecutable(.{ .name = "tool", .root_module = b.createModule(.{
+        \\    .root_source_file = b.path("ci/tool.zig"), // b.addExecutable(
+        \\    .target = hostToolTarget(b, .debug),
+        \\}) });
+        \\const baseline = b.addExecutable(.{ .root_module = b.createModule(.{
+        \\    .root_source_file = b.path("ci/baseline.zig"),
+        \\    .target = b.resolveTargetQuery(.{ .cpu_model = .baseline }),
+        \\}) });
+        \\const named_root = b.createModule(.{
+        \\    .imports = &.{.{ .name = "x", .module = b.createModule(.{ .target = hostToolTarget(b, .debug) }) }},
+        \\    .target = target,
+        \\    .root_source_file = b.path("ci/named.zig"),
+        \\});
+        \\const named = b.addExecutable(.{ .name = "named", .root_module = named_root });
+        \\const wasm = b.addExecutable(.{ .root_module = b.createModule(.{
+        \\    .root_source_file = b.path("ci/wasm.zig"),
+        \\    .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding }),
+        \\}) });
+        \\const c_only = b.addExecutable(.{ .root_module = b.createModule(.{ .target = target }) });
+        \\
+    ;
+    var roots: std.ArrayList(TargetRoot) = .empty;
+    defer {
+        for (roots.items) |root| gpa.free(root.path);
+        roots.deinit(gpa);
+    }
+    var errors: Errors = .{};
+    try collectTargetRoots(gpa, .{ .path = "build.zig", .text = text }, &roots, &errors);
+    try std.testing.expectEqual(0, errors.count);
+    try std.testing.expectEqual(2, roots.items.len);
+    try std.testing.expectEqualStrings("ci/named.zig", roots.items[0].path);
+    try std.testing.expectEqualStrings("ci/wasm.zig", roots.items[1].path);
+}
+
+test "only a line of code sets page_size_max" {
+    try std.testing.expect(setsPageSizeMax("    .page_size_max = shim_io.page_size_max,\n"));
+    try std.testing.expect(setsPageSizeMax("    options.page_size_max = shim_io.page_size_max;\n"));
+    try std.testing.expect(!setsPageSizeMax("    // .page_size_max = shim_io.page_size_max,\n"));
+    try std.testing.expect(!setsPageSizeMax("pub const std_options: std.Options = .{};\n"));
 }
 
 /// The file whose `minimum_zig_version` is the one Zig version pin the
@@ -277,6 +514,73 @@ test "a flake's Zig package is compared by major and minor version" {
     try std.testing.expect(!isMajorMinorOf("0_15", "0.16.0"));
     try std.testing.expect(!isMajorMinorOf("0_1", "0.16.0"));
     try std.testing.expect(!isMajorMinorOf("", "0.16.0"));
+}
+
+/// The value of the `uses:` key on this YAML line, without quotes or a trailing
+/// comment, or null if the line has no such key. The key may follow a `- ` item
+/// marker or sit inside a `{ ... }` mapping.
+fn usesRef(line: []const u8) ?[]const u8 {
+    const key = "uses:";
+    const key_start = std.mem.find(u8, line, key) orelse return null;
+    const before = line[0..key_start];
+    if (std.mem.findScalar(u8, before, '#') != null) return null;
+    if (before.len > 0 and std.mem.findScalar(u8, " \t{,", before[before.len - 1]) == null) return null;
+    const value = std.mem.trimStart(u8, line[key_start + key.len ..], " \t");
+    const value_end = std.mem.findAny(u8, value, " \t\r,}") orelse value.len;
+    return std.mem.trim(u8, value[0..value_end], "\"'");
+}
+
+/// Whether a `uses:` ref always runs the same code: either it names a path in
+/// this repository, or it names a full 40-digit commit SHA.
+fn isImmutableActionRef(ref: []const u8) bool {
+    if (std.mem.startsWith(u8, ref, "./")) return true;
+    _, const revision = cut(ref, "@") orelse return false;
+    if (revision.len != 40) return false;
+    for (revision) |c| {
+        if (!std.ascii.isHex(c)) return false;
+    }
+    return true;
+}
+
+/// Every external action used by a workflow or composite action is pinned to a
+/// full commit SHA. A tag or branch can be moved to a different commit, which CI
+/// would then run.
+fn tidyActionPins(file: SourceFile, errors: *Errors) void {
+    if (!std.mem.startsWith(u8, file.path, ".github/")) return;
+    if (!file.hasExtension(".yml") and !file.hasExtension(".yaml")) return;
+
+    var line_start: usize = 0;
+    while (line_start < file.text.len) {
+        const line_end = std.mem.findScalarPos(u8, file.text, line_start, '\n') orelse file.text.len;
+        if (usesRef(file.text[line_start..line_end])) |ref| {
+            if (!isImmutableActionRef(ref)) {
+                errors.emit(
+                    "{s}:{d}: error: action `{s}` is not pinned to a full commit SHA; " ++
+                        "use `<action>@<sha> # ratchet:<action>@<tag>`\n",
+                    .{ file.path, file.lineNumber(line_start), ref },
+                );
+            }
+        }
+        line_start = line_end + 1;
+    }
+}
+
+test "only local paths and full commit SHAs are immutable action refs" {
+    const sha = "de0fac2e4500dabe0009e67214ff5f5447ce83dd";
+    try std.testing.expectEqualStrings("actions/checkout@" ++ sha, usesRef("      - uses: actions/checkout@" ++ sha ++ "  # ratchet:actions/checkout@v6.0.2").?);
+    try std.testing.expectEqualStrings("actions/cache@v6.1.0", usesRef("        uses: \"actions/cache@v6.1.0\"\r").?);
+    try std.testing.expectEqualStrings("actions/cache@v6.1.0", usesRef("      - {name: Cache, uses: actions/cache@v6.1.0}").?);
+    try std.testing.expectEqualStrings("", usesRef("        uses:").?);
+    try std.testing.expectEqual(@as(?[]const u8, null), usesRef("      # uses: actions/cache@v6.1.0"));
+    try std.testing.expectEqual(@as(?[]const u8, null), usesRef("          reuses: actions/cache@v6.1.0"));
+
+    try std.testing.expect(isImmutableActionRef("actions/checkout@" ++ sha));
+    try std.testing.expect(isImmutableActionRef("./.github/actions/flaky-retry"));
+    try std.testing.expect(isImmutableActionRef("./.github/workflows/ci_zig.yml"));
+    try std.testing.expect(!isImmutableActionRef("actions/cache/restore@v6.1.0"));
+    try std.testing.expect(!isImmutableActionRef("gaurav-nelson/github-action-markdown-link-check@v1"));
+    try std.testing.expect(!isImmutableActionRef("actions/checkout@de0fac2"));
+    try std.testing.expect(!isImmutableActionRef("actions/checkout"));
 }
 
 const glossary_path = "Glossary.md";
@@ -524,6 +828,22 @@ const Errors = struct {
                 "unless a user-facing method needs it and would break without it—in which case nest it under a " ++
                 "logical Builtin type instead (e.g. DictBucket under Dict, ParseTagUnionSpec under Encoding).\n",
             .{ file.path, file.lineNumber(offset), name, name },
+        );
+    }
+
+    pub fn addRootWithoutPageSizeMax(errors: *Errors, root: TargetRoot) void {
+        errors.emit(
+            "build.zig:{d}: error: this executable is built for the target, so its root {s} must set " ++
+                "`" ++ page_size_max_setting ++ "` in its std_options (see `shim_io.page_size_max`)\n",
+            .{ root.line, root.path },
+        );
+    }
+
+    pub fn addUnreadableRoot(errors: *Errors, file: SourceFile, offset: usize) void {
+        errors.emit(
+            "{s}:{d}: error: cannot read this executable's root module; give it `.root_module = b.createModule(.{{ ... }})` " ++
+                "or a `const` of that form, with `.root_source_file = b.path(\"...\")`\n",
+            .{ file.path, file.lineNumber(offset) },
         );
     }
 
@@ -1463,7 +1783,7 @@ const DeadFilesDetector = struct {
         const entry_points: []const []const u8 = &.{
             "main.zig", // CLI, playground_wasm, interpreter_shim, etc.
             "static_lib.zig", // Builtins static library
-            "shim_io.zig", // Minimal std.Io impl for shims; imported as named module via build.zig
+            "shim_io.zig", // Minimal std.Io impl for shims, and the shared page_size_max; imported as named module via build.zig
             "tracy.zig", // Profiler module (added via b.addModule)
             "tracy_stub.zig", // No-op tracy stub for standalone static library builds (added via b.addModule)
             "watch.zig", // File watcher entry point
